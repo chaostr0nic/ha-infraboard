@@ -18,5 +18,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.ref_name }}
         run: |
-          gh release create "$VERSION" dist/infraboard-card.js \
-            --verify-tag --title "InfraBoard $VERSION" --generate-notes
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" dist/infraboard-card.js --clobber
+            if [ "$VERSION" = "0.2.0" ]; then
+              gh release edit "$VERSION" --title "InfraBoard $VERSION" --notes \
+                "Includes building metrics and visibility settings, global topology and tabs, Portainer and Mobile App state mappings, and a visual editor with entity selection and more-info actions. If you already installed the earlier 0.2.0 bundle, redownload it in HACS and refresh your dashboard."
+            fi
+          else
+            gh release create "$VERSION" dist/infraboard-card.js \
+              --verify-tag --title "InfraBoard $VERSION" --generate-notes
+          fi

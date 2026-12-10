@@ -1,18 +1,22 @@
-import type { Building, Device, Mapping, Source } from '../config/building.js';
+import type { Building, Device } from '../config/building.js';
+import type { Mapping, Source } from '../config/shared.js';
 
 export type States = Record<string, { state: string; attributes: Record<string, unknown> } | undefined>;
 export interface LiveDevice extends Device { address?: string; online?: boolean; metricLines: string[] }
 
-function value(source: Source | undefined, states: States) {
+export function rawValue(source: Source | undefined, states: States) {
   if (!source) return;
   const entity = states[source.entity];
   if (!entity || ['unavailable', 'unknown'].includes(entity.state)) return;
-  const raw = source.attribute ? entity.attributes[source.attribute] : entity.state;
+  return source.attribute ? entity.attributes[source.attribute] : entity.state;
+}
+export function value(source: Source | undefined, states: States) {
+  const raw = rawValue(source, states);
   if (!['string', 'number', 'boolean'].includes(typeof raw)) return;
   const result = String(raw).trim();
   return result && !['unavailable', 'unknown'].includes(result) ? result : undefined;
 }
-function mapped(mapping: Mapping | undefined, states: States) {
+export function mapped(mapping: Mapping | undefined, states: States) {
   const state = value(mapping, states);
   if (!mapping || state === undefined) return;
   if (mapping.online.includes(state)) return true;

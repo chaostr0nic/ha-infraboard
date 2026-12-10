@@ -102,14 +102,7 @@ function unique(ids, path) {
     }
     return seen;
 }
-function parseConfig(input) {
-    const config = object(input, 'config');
-    const views = list(config.views, 'views');
-    if (views.length !== 1)
-        fail('views', 'expected exactly one building view per card');
-    const v = object(views[0], 'views[0]');
-    if (v.layout !== 'building')
-        fail('layout', 'expected building');
+function bindings() {
     const entities = new Set();
     function source(value, path) {
         const obj = typeof value === 'string' ? { entity: value } : object(value, path);
@@ -127,6 +120,18 @@ function parseConfig(input) {
             fail(path, 'online and offline values overlap');
         return { ...source(m, path), online, offline };
     }
+    return { entities, source, mapping };
+}
+
+function parseConfig(input) {
+    const config = object(input, 'config');
+    const views = list(config.views, 'views');
+    if (views.length !== 1)
+        fail('views', 'expected exactly one building view per card');
+    const v = object(views[0], 'views[0]');
+    if (v.layout !== 'building')
+        fail('layout', 'expected building');
+    const { entities, source, mapping } = bindings();
     function entries(key) {
         return list(v[key] ?? [], key).map((item, i) => object(item, `${key}[${i}]`));
     }
@@ -135,6 +140,7 @@ function parseConfig(input) {
             id: text(d.id, 'device.id'), name: text(d.name, 'device.name'), type: text(d.type, 'device.type'),
             floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
             ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
+            detail_entity: optional(d.detail_entity, 'detail_entity'),
             ip_entity: d.ip_entity === undefined ? undefined : source(d.ip_entity, 'ip_entity'),
             status: mapping(d.status, 'status'),
             metrics: d.metrics === undefined ? undefined : list(d.metrics, 'metrics').map((item, index) => {
@@ -239,13 +245,73 @@ function parseConfig(input) {
         show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections') };
 }
 
-function value(source, states) {
+function parseTopology(view) {
+    const { entities, source, mapping } = bindings();
+    function node(input, path) {
+        const n = object(input, path);
+        const field = (key) => optional(n[key], `${path}.${key}`);
+        let containers;
+        if (n.containers !== undefined) {
+            const c = object(n.containers, `${path}.containers`);
+            containers = { ...source(c, 'containers'), name_key: optional(c.name_key, 'name_key') ?? 'name',
+                domain_key: optional(c.domain_key, 'domain_key') };
+            if (!containers.attribute)
+                fail('containers.attribute', 'expected an HA attribute containing a list');
+        }
+        return { name: text(n.name, `${path}.name`), icon: field('icon'), hostname: field('hostname'),
+            ip: field('ip'), domain: field('domain'), subnet: field('subnet'), detail_entity: field('detail_entity'),
+            ip_entity: n.ip_entity === undefined ? undefined : source(n.ip_entity, 'ip_entity'),
+            status: mapping(n.status, 'status'), containers,
+            summary: list(n.summary ?? [], 'summary').map(s => text(s, 'summary')),
+            children: list(n.children ?? [], 'children').map((child, i) => node(child, `${path}.children[${i}]`)) };
+    }
+    const hosts = list(view.devices ?? [], 'devices').map((input, i) => {
+        const n = object(input, `devices[${i}]`);
+        if (n.type !== 'building' && n.type !== 'server')
+            fail('type', 'expected building or server');
+        return { ...node(n, `devices[${i}]`), id: text(n.id, 'device.id'), type: n.type };
+    });
+    const mobiles = list(view.mobiles ?? [], 'mobiles').map((input, i) => {
+        const n = object(input, `mobiles[${i}]`);
+        return { ...node(n, `mobiles[${i}]`), id: text(n.id, 'mobile.id'),
+            presence: mapping(n.presence, 'presence') ?? fail('mobile.presence', 'expected an explicit presence mapping'),
+            network: n.network === undefined ? undefined : source(n.network, 'network') };
+    });
+    unique([...hosts, ...mobiles].map(n => n.id), 'topology devices');
+    return { id: text(view.id, 'view.id'), name: text(view.name, 'view.name'), hosts, mobiles, entities };
+}
+
+function parseCard(input) {
+    const c = object(input, 'config');
+    const views = list(c.views, 'views').map((raw, i) => {
+        const v = object(raw, `views[${i}]`), icon = optional(v.icon, 'view.icon');
+        if (v.layout === 'topology')
+            return { layout: 'topology', config: parseTopology(v), icon };
+        return { layout: 'building', config: parseConfig({ views: [v] }), icon };
+    });
+    if (!views.length)
+        fail('views', 'expected at least one view');
+    const ids = unique(views.map(v => v.config.id), 'views');
+    const appearance = object(c.appearance ?? {}, 'appearance');
+    const defaultView = optional(appearance.default_view, 'default_view') ?? views[0].config.id;
+    if (!ids.has(defaultView))
+        fail('default_view', 'unknown view ID');
+    const tabs = appearance.tabs === undefined ? true : appearance.tabs;
+    if (typeof tabs !== 'boolean')
+        fail('appearance.tabs', 'expected a boolean');
+    return { views, defaultView, tabs };
+}
+
+function rawValue(source, states) {
     if (!source)
         return;
     const entity = states[source.entity];
     if (!entity || ['unavailable', 'unknown'].includes(entity.state))
         return;
-    const raw = source.attribute ? entity.attributes[source.attribute] : entity.state;
+    return source.attribute ? entity.attributes[source.attribute] : entity.state;
+}
+function value(source, states) {
+    const raw = rawValue(source, states);
     if (!['string', 'number', 'boolean'].includes(typeof raw))
         return;
     const result = String(raw).trim();
@@ -482,6 +548,10 @@ const styles = i$3 `
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,#8995a5); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
+  [data-detail] { cursor:pointer; }
+  nav { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
+  nav button { font:inherit; border:0; color:inherit; background:none; padding:8px; cursor:pointer; }
+  nav button[aria-pressed=true] { color:var(--primary-color); border-bottom:2px solid currentColor; }
 `;
 function renderRow(r, g) {
     const { x, y, w: w$1, h, device: d } = r;
@@ -494,7 +564,9 @@ function renderRow(r, g) {
     const address = g.showAddress ? d.address ?? d.domain : undefined;
     const metrics = inline ? [] : d.metricLines;
     const secondaryY = ap ? 30 : 22;
-    return w `<g><title>${[d.name, address, ...metrics].filter(Boolean).join(' · ')}</title>
+    return w `<g data-detail=${d.detail_entity ?? A} role=${d.detail_entity ? 'button' : A}
+    tabindex=${d.detail_entity ? '0' : A} aria-label=${d.detail_entity ? `Details: ${d.name}` : A}>
+    <title>${[d.name, address, ...metrics].filter(Boolean).join(' · ')}</title>
     ${r.style === 'child' ? A : w `<rect class="frame" x=${x} y=${y} width=${w$1} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? '#3788d8' : '#64748b'} fill-opacity=${ap ? .09 : .12}/>`}
     <foreignObject x=${iconX} y=${y + (h - size) / 2} width=${size} height=${size}>
@@ -516,7 +588,7 @@ function renderRow(r, g) {
 }
 function diagram(g) {
     const colors = { lan: '#3788d8', logical: '#8995a5', wan: '#d97706' };
-    return b `<ha-card><svg viewBox=${`0 0 ${g.width} ${g.height}`} role="img" aria-label=${g.title}>
+    return b `<ha-card><svg viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <path d=${`M5 65 L${g.width / 2} 5 L${g.width - 5} 65 Z`} fill="none" stroke="#64748b"/>
     <text x=${g.width / 2} y="46" font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
     ${g.floors.map(f => w `<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
@@ -536,36 +608,338 @@ function diagram(g) {
   </svg></ha-card>`;
 }
 
+function resolveTopology(config, states) {
+    function resolve(n, icon, home = false) {
+        const children = n.children.map(child => resolve(child, 'mdi:cube-outline'));
+        if (n.containers) {
+            const items = rawValue(n.containers, states);
+            if (Array.isArray(items)) {
+                for (const item of items) {
+                    const name = typeof item === 'string' ? item : item?.[n.containers.name_key];
+                    if (typeof name !== 'string' || !name.trim())
+                        continue;
+                    const domain = n.containers.domain_key && item?.[n.containers.domain_key];
+                    children.push({ name, icon: 'mdi:cube-outline', labels: typeof domain === 'string' && domain ? [domain] : [], summary: [], children: [] });
+                }
+            }
+        }
+        const address = value(n.ip_entity, states) ?? n.ip;
+        const labels = [n.hostname, home ? undefined : address, n.domain].filter((s) => !!s);
+        return { name: n.name, icon: n.icon ?? icon, online: mapped(n.status, states), detail: n.detail_entity,
+            labels, summary: n.summary, children, subnet: n.subnet, externalIp: home ? address : undefined };
+    }
+    return { title: config.name,
+        homes: config.hosts.filter(n => n.type === 'building').map(n => resolve(n, 'mdi:home-outline', true)),
+        servers: config.hosts.filter(n => n.type === 'server').map(n => resolve(n, 'mdi:server')),
+        mobiles: config.mobiles.filter(n => mapped(n.presence, states) === false).map(n => {
+            const mobile = resolve(n, 'mdi:cellphone');
+            const network = value(n.network, states);
+            if (network)
+                mobile.labels.push(network);
+            return mobile;
+        }) };
+}
+
+function panel(n, x, y, w$1, house = false) {
+    const top = y + (house ? 36 : 0);
+    let cursor = top + 28;
+    const ipTop = cursor;
+    if (n.externalIp)
+        cursor += 30;
+    const labels = n.labels.map(line => {
+        const baseline = cursor + 8;
+        cursor += 14;
+        return w `<text class="secondary" x="12" y=${baseline - y}>${line}</text>`;
+    });
+    const summaryTop = cursor;
+    cursor += Math.ceil(n.summary.length / 2) * 21;
+    const subnetTop = cursor;
+    if (n.subnet)
+        cursor += 21;
+    const childrenTop = cursor;
+    const contents = n.children.map(child => {
+        const inset = Math.min(10, Math.max(0, (w$1 - 100) / 2));
+        const block = panel(child, inset, cursor - y, w$1 - 2 * inset);
+        const branch = w `<path d=${`M${inset / 2} ${childrenTop - y} V${cursor - y + 16} H${inset}`}
+      fill="none" stroke="#8995a5" stroke-width="1"/>`;
+        cursor = y + block.bottom + 5;
+        return w `${branch}${block.graphic}`;
+    });
+    const bottom = cursor + 6;
+    return { bottom, graphic: w `<svg x=${x} y=${y} width=${w$1} height=${bottom - y}>
+    ${house ? w `<path class="frame" fill="none" d=${`M1 36 L${w$1 / 2} 1 L${w$1 - 1} 36 Z`}/>` : A}
+    <g data-detail=${n.detail ?? A} role=${n.detail ? 'button' : A} tabindex=${n.detail ? '0' : A}
+       aria-label=${n.detail ? `Details: ${n.name}` : A}>
+      <title>${[n.name, n.externalIp, ...n.labels, n.subnet].filter(Boolean).join(' · ')}</title>
+      <rect x="1" y=${top - y} width=${w$1 - 2} height=${bottom - top - 1} rx="4" class="frame" fill="#64748b" fill-opacity=".09"/>
+      <foreignObject x="10" y=${top - y + 6} width="16" height="16">
+        ${b `<ha-icon style="--mdc-icon-size:16px" .icon=${n.icon}></ha-icon>`}
+      </foreignObject>
+      <svg x="32" y=${top - y} width=${w$1 - 48} height="25"><text y="17" font-size="12" font-weight="bold">${n.name}</text></svg>
+      ${labels}
+      ${n.externalIp ? w `<text class="secondary" x="12" y=${ipTop - y + 6} font-size="9">EXTERNAL IP</text>
+        <text x="12" y=${ipTop - y + 22} font-weight="bold">${n.externalIp}</text>` : A}
+      ${n.summary.map((s, i) => w `<svg x=${10 + (i % 2) * (w$1 / 2)} y=${summaryTop - y + Math.floor(i / 2) * 21}
+        width=${w$1 / 2 - 12} height="20"><text y="13">• ${s}</text></svg>`)}
+      ${n.subnet ? w `<rect x="10" y=${subnetTop - y} width=${w$1 - 20} height="18" rx="4" fill="#3788d8" fill-opacity=".09"/>
+        <text x=${w$1 / 2} y=${subnetTop - y + 13} text-anchor="middle">${n.subnet}</text>` : A}
+      ${n.online === undefined ? A : w `<circle cx=${w$1 - 10} cy=${top - y + 12} r="2.7" fill=${n.online ? '#22a06b' : '#dc4545'}/>`}
+    </g>${contents}
+  </svg>` };
+}
+function topologyDiagram(scene) {
+    const blocks = [], cables = [];
+    function column(nodes, x, top, house) {
+        let y = top;
+        for (const [i, n] of nodes.entries()) {
+            const block = panel(n, x, y, 204, house);
+            blocks.push(block.graphic);
+            const center = x + 102;
+            cables.push(i === 0 ? `M240 60 V84 H${center} V${y}` :
+                `M240 84 V${y + (house ? 48 : 16)} H${x < 240 ? x + 204 : x}`);
+            y = block.bottom + 14;
+        }
+        return y;
+    }
+    const left = column(scene.homes, 8, 105, true);
+    const right = column(scene.servers, 268, 108, false);
+    let bottom = Math.max(left, right);
+    if (scene.mobiles.length) {
+        const y = left + 10;
+        const mobilePanel = panel({ name: 'Mobile devices · away', icon: 'mdi:cellphone', labels: [], summary: [], children: scene.mobiles }, 8, y, 204);
+        cables.push(`M240 60 V${y - 8} H110 V${y}`);
+        blocks.push(mobilePanel.graphic);
+        bottom = Math.max(bottom, mobilePanel.bottom + 12);
+    }
+    return { width: 480, height: bottom, content: b `<ha-card><svg viewBox=${`0 0 480 ${bottom}`} role="group" aria-label=${scene.title} font-size="10">
+    ${cables.map(d => w `<path d=${d} fill="none" stroke="#3788d8" stroke-width="1.7" stroke-linejoin="round"/>`)}
+    <rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
+    <foreignObject x="183" y="23" width="24" height="24">${b `<ha-icon .icon=${'mdi:web'}></ha-icon>`}</foreignObject>
+    <text x="215" y="34" font-size="12" font-weight="bold">Internet</text><text x="215" y="48" class="secondary">WAN</text>
+    ${blocks}</svg></ha-card>` };
+}
+
+const named = { id: 'text', name: 'text' };
+const source = { entity: 'entity', attribute: 'text' };
+const view = { ...named, icon: 'text', layout: 'layout' };
+const device = { ...named, type: 'text', floor: 'text', parent: 'text', icon: 'text', ip: 'text', domain: 'text',
+    ip_entity: 'source', status: 'mapping', detail_entity: 'entity', metrics: 'metric[]' };
+const node = { name: 'text', hostname: 'text', ip: 'text', domain: 'text', subnet: 'text', icon: 'text',
+    summary: 'text[]', children: 'node[]', containers: 'containers', ip_entity: 'source', status: 'mapping', detail_entity: 'entity' };
+const fields = {
+    card: { views: 'view[]', appearance: 'appearance' }, appearance: { default_view: 'text', tabs: 'boolean' },
+    building: { ...view, title: 'text', floors: 'floor[]', devices: 'device[]', groups: 'group[]', connections: 'connection[]',
+        clients: 'client[]', unknown_ap: 'unknown_ap', wan: 'wan', show_address: 'boolean', show_connections: 'boolean', show_status: 'boolean' },
+    topology: { ...view, devices: 'host[]', mobiles: 'mobile[]' }, device, node,
+    host: { ...node, ...named, type: 'hostType' }, mobile: { ...node, ...named, presence: 'mapping', network: 'source' },
+    floor: { id: 'text', label: 'text', min_height: 'number', lan_gap: 'number', wlan_gap: 'number' },
+    group: { ...named, floor: 'text', parent: 'text' }, connection: { source: 'text', target: 'text', type: 'linkType' },
+    client: { ...device, ap: 'source', ap_map: 'dictionary', presence: 'mapping' },
+    source, mapping: { ...source, online: 'text[]', offline: 'text[]' }, metric: { ...source, label: 'text', unit: 'text' },
+    containers: { ...source, name_key: 'text', domain_key: 'text' }, wan: { source: 'text', type: 'wanType', label: 'text' }
+};
+const choices = { layout: ['building', 'topology'], hostType: ['building', 'server'],
+    linkType: ['lan', 'wlan'], unknown_ap: ['unassigned', 'omit'], wanType: ['copper'] };
+function initial(kind) {
+    if (kind.endsWith('[]'))
+        return [];
+    if (kind === 'view')
+        return { id: 'view', name: 'New view', layout: 'building', floors: ['Floor'] };
+    if (kind === 'floor')
+        return { id: 'floor', label: 'Floor' };
+    if (kind === 'mapping' || kind === 'source' || kind === 'containers' || kind === 'metric')
+        return { entity: '' };
+    if (kind === 'host')
+        return { id: 'host', name: 'Host', type: 'server' };
+    if (kind === 'device')
+        return { id: 'device', name: 'Device', type: 'server', floor: '' };
+    if (kind === 'node')
+        return { name: 'Service' };
+    if (kind === 'mobile')
+        return { id: 'mobile', name: 'Mobile', presence: { entity: '', offline: [] } };
+    if (kind === 'boolean')
+        return true;
+    if (kind === 'number')
+        return 0;
+    if (kind === 'dictionary' || fields[kind])
+        return {};
+    return choices[kind]?.[0] ?? '';
+}
+const stubConfig = () => ({ type: 'custom:infraboard-card', views: [{ id: 'home', name: 'Home', layout: 'building', floors: ['Ground floor'] }] });
+class InfraBoardEditor extends i {
+    static styles = i$3 `
+    :host {display:block;color:var(--primary-text-color);font:inherit}
+    fieldset,details {min-width:0;margin:6px 0;padding:6px;border:1px solid var(--divider-color,#8886);border-radius:4px}
+    summary,button,select {cursor:pointer} label {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    input,select,button {font:inherit;color:inherit;background:var(--card-background-color,white);max-width:100%}
+    input {flex:1;min-width:5em} input[type=checkbox]{flex:none}
+    .row {display:flex;gap:6px;align-items:baseline;margin:6px 0}.field{flex:1;min-width:0}
+    [role=alert]{color:var(--error-color,#b00020)}
+  `;
+    draft = stubConfig();
+    message = '';
+    states = {};
+    set hass(ha) { this.states = ha.states; this.requestUpdate(); }
+    setConfig(config) {
+        this.draft = structuredClone(config);
+        this.message = '';
+        this.requestUpdate();
+    }
+    change(path, value) {
+        const draft = structuredClone(this.draft);
+        let parent = draft;
+        for (const key of path.slice(0, -1))
+            parent = parent[key];
+        const last = path[path.length - 1];
+        if (value !== undefined)
+            parent[last] = value;
+        else if (Array.isArray(parent))
+            parent.splice(Number(last), 1);
+        else
+            delete parent[last];
+        this.draft = draft;
+        try {
+            parseCard(draft);
+            this.message = '';
+            this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: structuredClone(draft) }, bubbles: true, composed: true }));
+        }
+        catch (e) {
+            this.message = e instanceof Error ? e.message : String(e);
+        }
+        this.requestUpdate();
+    }
+    field(kind, value, path, label) {
+        const set = (v) => this.change(path, v);
+        if (Array.isArray(value)) {
+            const itemKind = kind.replace(/\[\]$/, '');
+            return b `<details><summary>${label} (${value.length})</summary>
+        ${value.map((item, i) => this.row(itemKind, item, [...path, i], String(i + 1)))}
+        <button @click=${() => set([...value, initial(itemKind)])}>Add item</button></details>`;
+        }
+        if (value !== null && typeof value === 'object') {
+            const schema = fields[kind === 'view' ? String(value.layout) : kind] ?? {};
+            const available = Object.keys(schema).filter(k => !(k in value));
+            const entries = Object.entries(value).filter(([k]) => kind !== 'card' || k !== 'type');
+            const body = b `${entries.map(([key, item]) => this.row(schema[key] ?? 'text', item, [...path, key], key))}
+        ${available.length ? b `<select aria-label="Add field" @change=${(e) => {
+                const el = e.target, key = el.value;
+                if (key)
+                    this.change([...path, key], initial(schema[key]));
+                el.value = '';
+            }}><option value="">Add field…</option>${available.map(k => b `<option>${k}</option>`)}</select>` : A}
+        ${kind === 'dictionary' ? b `<input placeholder="Observed AP identifier" aria-label="Observed AP identifier"
+          @change=${(e) => {
+                const el = e.target, key = el.value.trim();
+                if (key && !(key in value))
+                    this.change([...path, key], '');
+                el.value = '';
+            }}>` : A}`;
+            if (kind === 'card')
+                return body;
+            return b `<details><summary>${label}${value.name ? ` · ${value.name}` : ''}</summary>${body}</details>`;
+        }
+        if (choices[kind])
+            return b `<label>${label}<select .value=${value} @change=${(e) => set(e.target.value)}>
+      ${choices[kind].map(k => b `<option .selected=${value === k}>${k}</option>`)}</select></label>`;
+        if (kind === 'boolean')
+            return b `<label>${label}<input type="checkbox" .checked=${value} @change=${(e) => set(e.target.checked)}></label>`;
+        // Both floor and source accept shorthand strings in existing YAML.
+        const entity = kind === 'entity' || kind === 'source';
+        return b `<label>${label}<input type=${kind === 'number' ? 'number' : 'text'} list=${entity ? 'entities' : A}
+      .value=${String(value)} @change=${(e) => {
+            const el = e.target;
+            set(kind === 'number' ? el.valueAsNumber : el.value);
+        }}></label>`;
+    }
+    row(kind, value, path, label) {
+        const index = path[path.length - 1];
+        const promote = () => {
+            const parent = path.slice(0, -1);
+            let items = this.draft;
+            for (const key of parent)
+                items = items[key];
+            if (!Array.isArray(items) || typeof index !== 'number' || index < 1)
+                return;
+            const ordered = [...items];
+            [ordered[index - 1], ordered[index]] = [ordered[index], ordered[index - 1]];
+            this.change(parent, ordered);
+        };
+        return b `<div class="row"><div class="field">${this.field(kind, value, path, label)}</div>
+      ${typeof index === 'number' && index > 0 ? b `<button aria-label=${`Move ${label} up`} @click=${promote}>↑</button>` : A}
+      <button aria-label=${`Remove ${label}`} @click=${() => this.change(path)}>×</button></div>`;
+    }
+    render() {
+        return b `${this.field('card', this.draft, [], 'Card')}
+      ${this.message ? b `<p role="alert">${this.message}</p>` : A}
+      <datalist id="entities">${Object.keys(this.states).sort().map(id => b `<option value=${id}>${this.states[id]?.attributes.friendly_name ?? ''}</option>`)}</datalist>`;
+    }
+}
+if (!customElements.get('infraboard-editor'))
+    customElements.define('infraboard-editor', InfraBoardEditor);
+
 class InfraBoardCard extends i {
     static styles = styles;
+    static getConfigElement() { return document.createElement('infraboard-editor'); }
+    static getStubConfig() { return stubConfig(); }
     config;
+    active;
     states = {};
-    geometry;
+    scene;
     setConfig(input) {
-        this.config = parseConfig(input);
+        const config = parseCard(input);
+        const selected = this.config?.defaultView === config.defaultView && config.tabs ? this.active?.config.id : undefined;
+        this.active = config.views.find(v => v.config.id === selected) ?? config.views.find(v => v.config.id === config.defaultView);
+        this.config = config;
         this.refresh();
     }
     set hass(hass) {
         const previous = this.states;
         this.states = hass.states;
-        if (this.config && [...this.config.entities].some(id => previous[id] !== this.states[id]))
+        if (this.active && [...this.active.config.entities].some(id => previous[id] !== this.states[id]))
             this.refresh();
     }
     refresh() {
-        if (!this.config)
+        if (!this.active)
             return;
-        this.geometry = layout(resolve(this.config, this.states));
+        if (this.active.layout === 'building') {
+            const g = layout(resolve(this.active.config, this.states));
+            this.scene = { width: g.width, height: g.height, content: diagram(g) };
+        }
+        else
+            this.scene = topologyDiagram(resolveTopology(this.active.config, this.states));
         this.requestUpdate();
     }
     getCardSize() {
-        if (!this.geometry)
+        if (!this.scene)
             return 1;
-        const width = this.clientWidth || this.geometry.width;
-        return Math.ceil(this.geometry.height * width / this.geometry.width / 50);
+        const width = this.clientWidth || this.scene.width;
+        const nav = this.config?.tabs && this.config.views.length > 1 ? 44 : 0;
+        return Math.ceil((this.scene.height * width / this.scene.width + nav) / 50);
     }
-    render() { return this.geometry ? diagram(this.geometry) : A; }
+    details(e) {
+        if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ')
+            return;
+        const node = e.composedPath().find((el) => el instanceof Element && el.hasAttribute('data-detail'));
+        if (!node)
+            return;
+        e.preventDefault();
+        this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: node.getAttribute('data-detail') }, bubbles: true, composed: true }));
+    }
+    render() {
+        if (!this.config || !this.scene)
+            return A;
+        return b `${this.config.tabs && this.config.views.length > 1 ? b `<nav aria-label="Infrastructure views">
+      ${this.config.views.map(v => b `<button aria-pressed=${v === this.active} @click=${() => { this.active = v; this.refresh(); }}>
+        ${v.icon ? b `<ha-icon .icon=${v.icon}></ha-icon>` : A}${v.config.name}</button>`)}</nav>` : A}
+      <div @click=${this.details} @keydown=${this.details}>${this.scene.content}</div>`;
+    }
 }
 if (!customElements.get('infraboard-card'))
     customElements.define('infraboard-card', InfraBoardCard);
+const dashboard = window;
+dashboard.customCards ??= [];
+if (!dashboard.customCards.some(card => card.type === 'infraboard-card')) {
+    dashboard.customCards.push({ type: 'infraboard-card', name: 'InfraBoard', description: 'Building and global infrastructure views' });
+}
 
 export { InfraBoardCard };

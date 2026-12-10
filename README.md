@@ -1,5 +1,5 @@
 # InfraBoard
-A generic Home Assistant Lovelace custom card for physical home infrastructure and, later, global IT topology. Repository name ha-infraboard; custom:infraboard-card; bundle infraboard-card.js. Licensed under the MIT License (see LICENSE). The project name is selected; trademark clearance has not been performed.
+A Home Assistant Lovelace custom card for physical home infrastructure and global IT topology. Repository name ha-infraboard; custom:infraboard-card; bundle infraboard-card.js. Licensed under the MIT License (see LICENSE).
 
 ## Install with HACS
 
@@ -27,7 +27,7 @@ It works as a static diagram without entity mappings.
 
 ## Building configuration
 
-Use `type: custom:infraboard-card` with one entry in `views`. Set its `id`, `name`,
+Use `type: custom:infraboard-card` with a building entry in `views`. Set its `id`, `name`,
 `layout: building` and ordered `floors` (top to bottom). `title` overrides the roof
 label. A floor may be an ID string or `{id, label, min_height, lan_gap, wlan_gap}`.
 The optional dimensions are SVG units: minimum floor height, clearance after
@@ -113,6 +113,63 @@ metrics:
 `label` and `unit` are optional. Set `attribute` to read an attribute instead
 of the entity state. Missing, unknown and unavailable readings take no space.
 
+## Global views, tabs and editor (expanded 0.2.0)
+
+If you installed the earlier 0.2.0 build, use **Redownload** in HACS and
+refresh the dashboard to load the expanded bundle under the same version.
+
+Paste `examples/global.yaml` into a Manual card for a standalone topology.
+Alternatively, append its view under the same `views` list as your building.
+Give every view a unique `id` and `name`. Multiple views show switch buttons
+in list order, optionally with a view `icon`. Each card has independent selection.
+At card level, `appearance: {default_view: global, tabs: false}` displays just
+that view. Omit `appearance` to start at the first view and show tabs.
+
+In a `layout: topology` view, `devices` of type `building` appear on the left,
+and `server` hosts appear on the right. Use `summary` for short home labels,
+`subnet` for its network, `hostname` for the server and `children` for nested
+services. `ip_entity`, `ip` and `status` use the building mapping formats.
+Omit a service's `domain` to leave it blank.
+
+To map Portainer, configure individual services as `children` with optional
+HA status mappings, or read a list already exposed by an HA entity attribute:
+
+```yaml
+# Inside a server or a Docker child node
+containers:
+  entity: "<entity exposing the container list>"
+  attribute: "<list attribute>"
+  name_key: "<container name field>"
+  domain_key: "<optional domain field>"
+```
+
+Lists of strings work directly. For records, `name_key` defaults to `name`;
+omit `domain_key` if there is no domain. An unavailable source produces no
+dynamic rows. Static children remain. Use one mapping per service to avoid
+listing it twice.
+
+For Mobile App presence, add this list to the **topology view**. Only an
+explicitly matched `offline` (away) value places a mobile on the Internet
+branch. Home, unknown, missing and unavailable states never imply away.
+
+```yaml
+mobiles:
+  - id: phone
+    name: Phone
+    presence:
+      entity: "<presence entity>"
+      offline: ["<observed away value>"]
+    network: "<optional network label entity>"
+```
+
+In **Edit dashboard → Add card → InfraBoard**, expand **views** to edit the
+configuration visually. Use **Add field** for optional settings, **Add item**
+for list entries, and **↑** to reorder. Entity fields suggest IDs already in
+Home Assistant; nothing is added automatically. Validation errors stay in the
+editor until corrected. YAML remains supported. Set `detail_entity` on a device,
+service or mobile to open HA's more-info dialog by clicking or pressing Enter
+on its row.
+
 See `docs/design/preview.html` for the two design references and `docs/TASKS.md`
-for verification status. `examples/global.yaml` is a future schema sketch.
+for verification status.
 The public examples use documentation addresses and example domains.

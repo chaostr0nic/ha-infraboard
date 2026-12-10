@@ -14,6 +14,10 @@ export const styles = css`
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,#8995a5); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
+  [data-detail] { cursor:pointer; }
+  nav { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
+  nav button { font:inherit; border:0; color:inherit; background:none; padding:8px; cursor:pointer; }
+  nav button[aria-pressed=true] { color:var(--primary-color); border-bottom:2px solid currentColor; }
 `;
 function renderRow(r: Row, g: Geometry) {
   const { x,y,w,h,device:d } = r;
@@ -26,7 +30,9 @@ function renderRow(r: Row, g: Geometry) {
   const address = g.showAddress ? d.address ?? d.domain : undefined;
   const metrics = inline ? [] : d.metricLines;
   const secondaryY = ap ? 30 : 22;
-  return svg`<g><title>${[d.name,address,...metrics].filter(Boolean).join(' · ')}</title>
+  return svg`<g data-detail=${d.detail_entity ?? nothing} role=${d.detail_entity ? 'button' : nothing}
+    tabindex=${d.detail_entity ? '0' : nothing} aria-label=${d.detail_entity ? `Details: ${d.name}` : nothing}>
+    <title>${[d.name,address,...metrics].filter(Boolean).join(' · ')}</title>
     ${r.style === 'child' ? nothing : svg`<rect class="frame" x=${x} y=${y} width=${w} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? '#3788d8' : '#64748b'} fill-opacity=${ap ? .09 : .12}/>`}
     <foreignObject x=${iconX} y=${y+(h-size)/2} width=${size} height=${size}>
@@ -48,7 +54,7 @@ function renderRow(r: Row, g: Geometry) {
 }
 export function diagram(g: Geometry) {
   const colors = { lan:'#3788d8', logical:'#8995a5', wan:'#d97706' };
-  return html`<ha-card><svg viewBox=${`0 0 ${g.width} ${g.height}`} role="img" aria-label=${g.title}>
+  return html`<ha-card><svg viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <path d=${`M5 65 L${g.width/2} 5 L${g.width-5} 65 Z`} fill="none" stroke="#64748b"/>
     <text x=${g.width/2} y="46" font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
     ${g.floors.map(f => svg`<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>

@@ -1,9 +1,8 @@
-export interface Source { entity: string; attribute?: string }
+import { bindings, fail, list, object, optional, text, unique, type Source, type Mapping } from './shared.js';
 export interface Metric extends Source { label?: string; unit?: string }
-export interface Mapping extends Source { online: string[]; offline: string[] }
 export interface Device {
   id: string; name: string; type: string; icon?: string; floor?: string; parent?: string;
-  ip?: string; domain?: string; ip_entity?: Source; status?: Mapping; metrics?: Metric[];
+  ip?: string; domain?: string; ip_entity?: Source; status?: Mapping; metrics?: Metric[]; detail_entity?: string;
 }
 export interface Group { id: string; name: string; floor?: string; parent?: string }
 export interface Connection { source: string; target: string; type: 'lan' | 'wlan' }
@@ -21,50 +20,13 @@ export interface Building {
   entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean;
 }
 
-function fail(path: string, message: string): never { throw new Error(`InfraBoard: ${path}: ${message}`); }
-function object(value: unknown, path: string): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) fail(path, 'expected a mapping');
-  return value as Record<string, unknown>;
-}
-function list(value: unknown, path: string): unknown[] {
-  if (!Array.isArray(value)) fail(path, 'expected a list');
-  return value;
-}
-function text(value: unknown, path: string): string {
-  if (typeof value !== 'string' || !value.trim()) fail(path, 'expected non-empty text');
-  return value;
-}
-function optional(value: unknown, path: string) { return value === undefined ? undefined : text(value, path); }
-function unique(ids: string[], path: string) {
-  const seen = new Set<string>();
-  for (const id of ids) {
-    if (seen.has(id)) fail(path, `duplicate ID "${id}"`);
-    seen.add(id);
-  }
-  return seen;
-}
-
 export function parseConfig(input: unknown): Building {
   const config = object(input, 'config');
   const views = list(config.views, 'views');
   if (views.length !== 1) fail('views', 'expected exactly one building view per card');
   const v = object(views[0], 'views[0]');
   if (v.layout !== 'building') fail('layout', 'expected building');
-  const entities = new Set<string>();
-  function source(value: unknown, path: string): Source {
-    const obj = typeof value === 'string' ? { entity: value } : object(value, path);
-    const entity = text(obj.entity, `${path}.entity`);
-    entities.add(entity);
-    return { entity, attribute: optional(obj.attribute, `${path}.attribute`) };
-  }
-  function mapping(value: unknown, path: string): Mapping | undefined {
-    if (value === undefined) return;
-    const m = object(value, path);
-    const states = (key: string) => m[key] === undefined ? [] : list(m[key], `${path}.${key}`).map(s => text(s, `${path}.${key}`));
-    const online = states('online'), offline = states('offline');
-    if (online.some(s => offline.includes(s))) fail(path, 'online and offline values overlap');
-    return { ...source(m, path), online, offline };
-  }
+  const { entities, source, mapping } = bindings();
   function entries(key: string) {
     return list(v[key] ?? [], key).map((item, i) => object(item, `${key}[${i}]`));
   }
@@ -73,6 +35,7 @@ export function parseConfig(input: unknown): Building {
       id: text(d.id, 'device.id'), name: text(d.name, 'device.name'), type: text(d.type, 'device.type'),
       floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
       ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
+      detail_entity: optional(d.detail_entity, 'detail_entity'),
       ip_entity: d.ip_entity === undefined ? undefined : source(d.ip_entity, 'ip_entity'),
       status: mapping(d.status, 'status'),
       metrics: d.metrics === undefined ? undefined : list(d.metrics, 'metrics').map((item, index) => {

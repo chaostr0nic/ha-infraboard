@@ -1,2 +1,20 @@
 # Architecture
-Proposed TypeScript/Lit custom element with setConfig, hass setter, getCardSize, customElements registration and ha-card. Use SVG for topology and HTML/Lit/native ha-icon for device presentation as appropriate. Separate normalized config, entity resolver, device manager, connection manager, layout engine and renderer. Building layout now, topology layout later. Shared view model supports views with id/name/icon/layout; appearance supports optional tabs/default view later. Keep layout pure and deterministic, independent of HA. Validate unique IDs, parent references, floor references and connection endpoints; reject cycles in containment. Connections and containment are separate concepts. Physical devices attach to floors or groups; VMs are logical children, not physical cables. Dynamic clients use configured HA entities/attributes for IP, connected AP and presence. AP ID maps to floor; avoid duplicate static/dynamic clients; unknown AP goes to an unassigned group or is omitted by explicit configuration. Never infer online from mere entity existence. Explicit mapping of on/off states, unavailable/unknown => no status unless configured otherwise. No external requests; re-render on relevant hass changes. Static IP or ip_entity, domain as alternate secondary label, missing values omitted. Entity IDs and attributes must be verified against actual HA installation. UniFi and FRITZ mappings are adapters or generic attribute mappings; no vendor network calls. Global later: home WAN IP from FRITZ entity, VPS static IP, containers via Portainer, away mobiles via presence; unknown presence must not be treated as away. Tests: config validation, resolver, layout geometry, dynamic relocation, no status, theme, missing entities, narrow viewport, no crossings in fixture.
+`InfraBoardCard` is a Lit custom element with Home Assistant's `setConfig`, `hass`,
+`getCardSize`, `getStubConfig` and `getConfigElement` entry points. `parseCard`
+validates view IDs and the default selection, then dispatches to the building
+or topology parser. Each card tracks its own active view. It retains the latest
+HA state snapshot, refreshing the active diagram on relevant entity changes.
+
+The building resolver combines explicit IP, status, presence and AP mappings
+with static devices. Its deterministic layout keeps containment separate from
+LAN/WLAN routing. IDs, floor and parent references, cycles and connection
+endpoints are validated before layout.
+
+The global resolver combines nested static services with optional container
+lists from HA attributes. Mobile devices appear on the Internet branch only
+when their presence source explicitly matches an away value. Both renderers
+use theme variables, native `ha-icon` and opt-in `hass-more-info` events.
+
+The visual editor works on a draft, validates it with the same card parser,
+and emits `config-changed` for valid edits. Entity suggestions come from the
+frontend state dictionary. There is no backend, polling or vendor API access.

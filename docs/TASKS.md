@@ -14,7 +14,11 @@
 - [x] Verify HACS download and dashboard loading (user confirmed 0.1.1 works).
 - [x] 0.2.0: optional status lists, view visibility toggles and live metrics on AP and ordinary device cards.
 - [ ] Verify metric display with a real dashboard sensor.
-- [ ] Later milestones: global layout/tabs, Portainer/mobile, editor, HACS default listing.
+- [x] 0.2.0: standalone and tabbed building/global views, container lists and explicit away presence.
+- [x] 0.2.0: visual configuration editor with HA entity suggestions and opt-in more-info actions.
+- [x] Browser check of the built bundle: independent tab selection, container rendering,
+  more-info keyboard event, entity suggestions and visual editor change event.
+- [ ] Verify the combined scope in HA with actual Portainer and Mobile App entity mappings.
 
 The standalone browser check uses the production bundle and static home YAML.
 At 480 units wide the diagram is 850 units tall; at 320 CSS pixels it scales

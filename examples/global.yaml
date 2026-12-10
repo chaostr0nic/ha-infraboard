@@ -1,4 +1,4 @@
-# Future milestone; proposed schema, not implemented.
+# Standalone topology view; can also share a card with a building view.
 type: custom:infraboard-card
 views:
   - id: global
@@ -8,6 +8,7 @@ views:
       - id: home
         name: HOME
         type: building
+        summary: [Router, Access points, Server & NAS, Home Assistant]
         subnet: 192.0.2.0/24
         # ip_entity: actual FRITZ!Box WAN IP entity TBD
       - id: vps
