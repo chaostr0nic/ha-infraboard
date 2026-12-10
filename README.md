@@ -1,0 +1,85 @@
+# InfraBoard
+
+InfraBoard is a Home Assistant Lovelace card for visualizing physical network infrastructure. This repository contains versioned distributions. Each release includes a standalone JavaScript module with the MIT license notice.
+
+## Install
+
+Download `infraboard-card.js` from the release. Copy it to `www/infraboard-card.js` inside your Home Assistant configuration directory and register `/local/infraboard-card.js` as a JavaScript module in dashboard resources.
+
+Add a manual dashboard card. This minimal static example requires no entity mappings:
+
+```yaml
+type: custom:infraboard-card
+views:
+  - id: home
+    name: Home Infrastructure
+    layout: building
+    floors: [Ground]
+    devices:
+      - {id: switch, name: Switch, type: switch, floor: Ground}
+      - {id: ap, name: Access point, type: access-point, floor: Ground}
+    connections:
+      - {source: switch, target: ap, type: lan}
+```
+
+## Building configuration
+
+Use `type: custom:infraboard-card` with one entry in `views`. Set its `id`, `name`,
+`layout: building` and ordered `floors` (top to bottom). `title` overrides the roof
+label. A floor may be an ID string or `{id, label, min_height, lan_gap, wlan_gap}`.
+The optional dimensions are SVG units: minimum floor height, clearance after
+the AP and its wired children, and space between wireless rows. The example uses
+these settings to preserve the approved floor proportions as clients move.
+
+- `devices`: each has a unique `id`, `name`, device `type`, and a `floor` or
+  `parent`. An optional `icon` overrides the default MDI icon. `ip_entity`
+  supplies a live IP, then `ip` is the fallback; `domain` is shown if neither
+  address exists. Missing labels are omitted.
+- `groups`: named, uniquely identified containers on a floor or inside another
+  group. A device can also be the parent of logical children. Contained items
+  inherit their parent's floor. Rack siblings sort by numeric IP, then ID;
+  items without an IP come last.
+- `connections`: `{source, target, type}` with device IDs and `lan` or `wlan`.
+  For WLAN, use the AP as source and the client as target. A `parent` alone
+  never implies a network cable. Optional `wan: {source, type: copper, label}`
+  draws the horizontal Internet link.
+- `status`: an explicit HA state mapping. Match `online` or `offline` to show a
+  green or red dot. Unmapped, missing, unknown or unavailable values show no dot.
+
+### Mapping existing Home Assistant state
+
+An entity source is an entity ID string (read its state) or an object with
+`entity` and optional `attribute`. Use entity IDs, attribute names and state
+values verified in your installation. The tokens below are placeholders:
+
+```yaml
+# Inside a device:
+ip_entity: {entity: "<IP source entity>", attribute: "<IP attribute>"}
+status:
+  entity: "<status entity>"
+  online: ["<observed online state>"]
+  offline: ["<observed offline state>"]
+```
+
+For roaming devices, add `clients` to the building view. Match `id` to a
+static device to replace its static placement and links with one roaming row;
+alternatively, give a new client an ID, name and type. Each HA update can
+change its address or move it to the floor of its associated AP.
+
+```yaml
+# Inside the building view:
+clients:
+  - id: "<stable client ID>"
+    name: "<display name>"
+    type: laptop
+    ap: {entity: "<association entity>", attribute: "<connected AP attribute>"}
+    ap_map:
+      "<observed AP value>": "<configured access-point device ID>"
+    ip_entity: {entity: "<IP source entity>", attribute: "<IP attribute>"}
+```
+
+Clients accept the same `status` mapping as devices. Optional `presence` uses
+the same mapping shape; only its `online` values place the client in the home
+view. Without `presence`, an unresolved AP places the client on an **Unassigned**
+floor by default; `unknown_ap: omit` hides it instead. Nothing is discovered,
+polled or queried by the card.
