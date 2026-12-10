@@ -1,5 +1,5 @@
 import { css, html, nothing, svg } from 'lit';
-import type { Geometry, Row } from '../layout/building.js';
+import { metricLineHeight, type Geometry, type Row } from '../layout/building.js';
 
 const icons: Record<string,string> = {
   'access-point': 'mdi:access-point', router: 'mdi:router-wireless', switch: 'mdi:switch',
@@ -15,7 +15,7 @@ export const styles = css`
   .secondary { fill:var(--secondary-text-color,#8995a5); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
 `;
-function renderRow(r: Row) {
+function renderRow(r: Row, g: Geometry) {
   const { x,y,w,h,device:d } = r;
   const inline = r.style === 'rack' || r.style === 'child';
   const ap = r.style === 'ap';
@@ -23,8 +23,10 @@ function renderRow(r: Row) {
   const iconX = x+(r.style === 'child' ? 1 : 7);
   const textX = x+(r.style === 'child' ? 20 : inline ? 26 : 30);
   const baseline = inline ? y+h/2+3.5 : y+(ap ? 16 : 11);
-  const address = d.address ?? d.domain;
-  return svg`<g><title>${[d.name,address].filter(Boolean).join(' · ')}</title>
+  const address = g.showAddress ? d.address ?? d.domain : undefined;
+  const metrics = inline ? [] : d.metricLines;
+  const secondaryY = ap ? 30 : 22;
+  return svg`<g><title>${[d.name,address,...metrics].filter(Boolean).join(' · ')}</title>
     ${r.style === 'child' ? nothing : svg`<rect class="frame" x=${x} y=${y} width=${w} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? '#3788d8' : '#64748b'} fill-opacity=${ap ? .09 : .12}/>`}
     <foreignObject x=${iconX} y=${y+(h-size)/2} width=${size} height=${size}>
@@ -34,11 +36,13 @@ function renderRow(r: Row) {
     <svg x=${textX} y=${y} width=${Math.max(1,x+w-textX-(inline && address ? 95 : 12))} height=${h}>
       <text y=${baseline-y} font-size=${ap ? 11 : inline ? 10 : 10.5} font-weight=${ap ? 'bold' : 'normal'}>${d.name}</text>
     </svg>
-    ${address ? svg`<svg x=${inline ? Math.max(x,x+w-95) : textX} y=${y}
+    ${address || metrics.length ? svg`<svg x=${inline ? Math.max(x,x+w-95) : textX} y=${y}
       width=${inline ? Math.min(w,95) : Math.max(1,x+w-textX-4)} height=${h}>
-      <text class="secondary" x=${inline ? Math.min(w,95)-17 : 0} y=${inline ? baseline-y : ap ? 30 : 22}
-        font-size=${inline ? 10 : 9.5} text-anchor=${inline ? 'end' : 'start'}>${address}</text></svg>` : nothing}
-    ${d.online === undefined ? nothing : svg`<circle cx=${x+w-8} cy=${inline ? y+h/2 : y+7}
+      ${address ? svg`<text class="secondary" x=${inline ? Math.min(w,95)-17 : 0} y=${inline ? baseline-y : secondaryY}
+        font-size=${inline ? 10 : 9.5} text-anchor=${inline ? 'end' : 'start'}>${address}</text>` : nothing}
+      ${metrics.map((line,i) => svg`<text class="secondary" y=${secondaryY + (i + Number(Boolean(address))) * metricLineHeight}
+        font-size="9.5">${line}</text>`)}</svg>` : nothing}
+    ${!g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-8} cy=${inline ? y+h/2 : y+7}
       r="2.7" fill=${d.online ? '#22a06b' : '#dc4545'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
@@ -56,7 +60,7 @@ export function diagram(g: Geometry) {
     ${g.waves.map(p => svg`<g transform=${`translate(${p.x} ${p.y}) rotate(90)`}>
       <path d="M-11 -5 Q0 -15 11 -5 M-7 0 Q0 -7 7 0 M-3 5 Q0 2 3 5" fill="none" stroke="#8995a5" stroke-width="1.7"/>
       <circle cy="9" r="1.2" fill="#8995a5"/></g>`)}
-    ${g.rows.map(renderRow)}
+    ${g.rows.map(r => renderRow(r,g))}
     ${g.wan ? svg`<g transform=${`translate(${g.wan.x} ${g.wan.y})`}>
       <g fill="none" stroke="#d97706" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <text y="-16" font-size="10" text-anchor="middle">Internet</text>

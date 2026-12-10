@@ -1,7 +1,7 @@
 import type { Building, Device, Mapping, Source } from '../config/building.js';
 
 export type States = Record<string, { state: string; attributes: Record<string, unknown> } | undefined>;
-export interface LiveDevice extends Device { address?: string; online?: boolean }
+export interface LiveDevice extends Device { address?: string; online?: boolean; metricLines: string[] }
 
 function value(source: Source | undefined, states: States) {
   if (!source) return;
@@ -19,7 +19,15 @@ function mapped(mapping: Mapping | undefined, states: States) {
   if (mapping.offline.includes(state)) return false;
 }
 export function resolve(config: Building, states: States) {
-  const live = (d: Device): LiveDevice => ({ ...d, address: value(d.ip_entity, states) ?? d.ip, online: mapped(d.status, states) });
+  const live = (d: Device): LiveDevice => ({
+    ...d, address: value(d.ip_entity, states) ?? d.ip, online: mapped(d.status, states),
+    metricLines: (d.metrics ?? []).flatMap(metric => {
+      const reading = value(metric, states);
+      if (!reading) return [];
+      const measurement = metric.unit ? `${reading} ${metric.unit}` : reading;
+      return metric.label ? `${metric.label}: ${measurement}` : measurement;
+    })
+  });
   const roaming = new Set(config.clients.map(c => c.id));
   const devices = config.devices.filter(d => !roaming.has(d.id)).map(live);
   const connections = config.connections.filter(c => !roaming.has(c.target) && !roaming.has(c.source));

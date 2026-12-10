@@ -1,8 +1,9 @@
 export interface Source { entity: string; attribute?: string }
+export interface Metric extends Source { label?: string; unit?: string }
 export interface Mapping extends Source { online: string[]; offline: string[] }
 export interface Device {
   id: string; name: string; type: string; icon?: string; floor?: string; parent?: string;
-  ip?: string; domain?: string; ip_entity?: Source; status?: Mapping;
+  ip?: string; domain?: string; ip_entity?: Source; status?: Mapping; metrics?: Metric[];
 }
 export interface Group { id: string; name: string; floor?: string; parent?: string }
 export interface Connection { source: string; target: string; type: 'lan' | 'wlan' }
@@ -17,7 +18,7 @@ export interface Building {
   id: string; title: string; name: string; floors: Floor[];
   devices: Device[]; groups: Group[]; connections: Connection[]; clients: Client[];
   unknown_ap: 'unassigned' | 'omit'; wan?: { source: string; label: string };
-  entities: Set<string>;
+  entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean;
 }
 
 function fail(path: string, message: string): never { throw new Error(`InfraBoard: ${path}: ${message}`); }
@@ -46,7 +47,7 @@ function unique(ids: string[], path: string) {
 export function parseConfig(input: unknown): Building {
   const config = object(input, 'config');
   const views = list(config.views, 'views');
-  if (views.length !== 1) fail('views', '0.1.0 supports exactly one building view per card');
+  if (views.length !== 1) fail('views', 'expected exactly one building view per card');
   const v = object(views[0], 'views[0]');
   if (v.layout !== 'building') fail('layout', 'expected building');
   const entities = new Set<string>();
@@ -59,7 +60,7 @@ export function parseConfig(input: unknown): Building {
   function mapping(value: unknown, path: string): Mapping | undefined {
     if (value === undefined) return;
     const m = object(value, path);
-    const states = (key: string) => list(m[key], `${path}.${key}`).map(s => text(s, `${path}.${key}`));
+    const states = (key: string) => m[key] === undefined ? [] : list(m[key], `${path}.${key}`).map(s => text(s, `${path}.${key}`));
     const online = states('online'), offline = states('offline');
     if (online.some(s => offline.includes(s))) fail(path, 'online and offline values overlap');
     return { ...source(m, path), online, offline };
@@ -73,7 +74,11 @@ export function parseConfig(input: unknown): Building {
       floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
       ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
       ip_entity: d.ip_entity === undefined ? undefined : source(d.ip_entity, 'ip_entity'),
-      status: mapping(d.status, 'status')
+      status: mapping(d.status, 'status'),
+      metrics: d.metrics === undefined ? undefined : list(d.metrics, 'metrics').map((item, index) => {
+        const path = `metrics[${index}]`, metric = object(item, path);
+        return { ...source(metric, path), label: optional(metric.label, `${path}.label`), unit: optional(metric.unit, `${path}.unit`) };
+      })
     };
   }
   const floors = list(v.floors, 'floors').map((item): Floor => {
@@ -144,7 +149,13 @@ export function parseConfig(input: unknown): Building {
     wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL' };
   }
   const unknown_ap = v.unknown_ap ?? 'unassigned';
+  function visible(key: string) {
+    if (v[key] === undefined) return true;
+    if (typeof v[key] !== 'boolean') fail(key, 'expected a boolean');
+    return v[key];
+  }
   if (unknown_ap !== 'unassigned' && unknown_ap !== 'omit') fail('unknown_ap', 'expected unassigned or omit');
   return { id: text(v.id, 'view.id'), name: text(v.name, 'view.name'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
-    floors, devices, groups, connections, clients, unknown_ap, wan, entities };
+    floors, devices, groups, connections, clients, unknown_ap, wan, entities,
+    show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections') };
 }

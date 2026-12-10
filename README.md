@@ -81,11 +81,37 @@ clients:
     ip_entity: {entity: "<IP source entity>", attribute: "<IP attribute>"}
 ```
 
+In 0.2.0 both `online` and `offline` lists are optional; an omitted list
+matches nothing. For example, `online: ["connected"]` alone enables a green
+dot for that state. Unmapped values still show no dot.
+
 Clients accept the same `status` mapping as devices. Optional `presence` uses
 the same mapping shape; only its `online` values place the client in the home
 view. Without `presence`, an unresolved AP places the client on an **Unassigned**
 floor by default; `unknown_ap: omit` hides it instead. Nothing is discovered,
 polled or queried by the card.
+
+### Visibility and live metrics (0.2.0)
+
+Set `show_address`, `show_status`, or `show_connections` to `false` on the
+building view to hide addresses (including domains), status dots, or connection
+graphics respectively. All default to `true`. Hiding connections keeps devices
+on their assigned floors and in their wired or wireless groups.
+
+Add `metrics` to an access point or ordinary device card (including wireless
+clients). Each available reading gets a line below the name and optional
+address. Compact rack and logical child rows do not display metrics.
+
+```yaml
+# Inside a device, using your own Home Assistant entity ID:
+metrics:
+  - entity: "<metric entity>"
+    label: CPU
+    unit: "%"
+```
+
+`label` and `unit` are optional. Set `attribute` to read an attribute instead
+of the entity state. Missing, unknown and unavailable readings take no space.
 
 See `docs/design/preview.html` for the two design references and `docs/TASKS.md`
 for verification status. `examples/global.yaml` is a future schema sketch.

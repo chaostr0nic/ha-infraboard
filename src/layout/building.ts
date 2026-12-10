@@ -4,6 +4,7 @@ export interface Box { x: number; y: number; w: number; h: number }
 export interface Row extends Box { device: LiveDevice; style: 'ap' | 'card' | 'rack' | 'child' }
 interface Frame extends Box { label: string }
 type Ink = 'lan' | 'logical' | 'wan';
+export const metricLineHeight = 12;
 
 export function layout(model: Resolved) {
   const rows = new Map<string, Row>();
@@ -56,7 +57,9 @@ export function layout(model: Resolved) {
   const extra = [...model.groups, ...devices].reduce((max,node) => Math.max(max,extraWidth(node)),0);
   const width = 480 + shift + 2*extra;
   function row(device: LiveDevice, x: number, y: number, w: number, h: number, style: Row['style']) {
+    if (style === 'ap' || style === 'card') h += metricLineHeight * device.metricLines.length;
     rows.set(device.id, { device, x, y, w, h, style });
+    return y+h;
   }
   const collator = new Intl.Collator('en', { numeric: true });
   function sorted(items: LiveDevice[]) {
@@ -96,33 +99,33 @@ export function layout(model: Resolved) {
     let y = top+25, wirelessY = y;
     const members = devices.filter(d => d.floor === floor.id && !d.parent);
     const placeWireless = (d: LiveDevice) => {
-      row(d, left+221+extra, wirelessY, 181+extra, 25, 'card');
-      wirelessY = logical(d, left+221+extra, wirelessY+25, left+402+2*extra) + (floor.wlan_gap ?? 8);
+      const bottom = row(d, left+221+extra, wirelessY, 181+extra, 25, 'card');
+      wirelessY = logical(d, left+221+extra, bottom, left+402+2*extra) + (floor.wlan_gap ?? 8);
     };
     for (const ap of members.filter(d => d.type === 'access-point')) {
       y = Math.max(y, wirelessY);
       wirelessY = y;
       for (const d of members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id))) placeWireless(d);
-      row(ap, left, y, 168+extra, 40, 'ap');
+      const bottom = row(ap, left, y, 168+extra, 40, 'ap');
       waves.push({ x: left+189+extra, y: y+18 });
-      y = logical(ap, left, y+40, left+168+extra);
+      y = logical(ap, left, bottom, left+168+extra);
       let start = y;
       const wiredClients = [...localLinks].filter(c => c.source === ap.id);
       for (const c of wiredClients) {
         const d = byId.get(c.target)!;
         if (rows.has(d.id)) continue;
         y += 5;
-        row(d, left+26, y, 142+extra, 28, 'card');
+        const bottom = row(d, left+26, y, 142+extra, 28, 'card');
         addPath(`M${left+11} ${start} V${y+13} H${left+26}`);
         start = y+13;
-        y = logical(d, left+26, y+28, left+168+extra) + 2;
+        y = logical(d, left+26, bottom, left+168+extra) + 2;
       }
       y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
     }
     for (const d of members.filter(d => !rows.has(d.id) && wireless.some(c => c.target === d.id))) placeWireless(d);
     for (const d of members.filter(d => !rows.has(d.id))) {
-      row(d, left, y, 168+extra, 28, 'card');
-      y = logical(d, left, y+28, left+168+extra) + 7;
+      const bottom = row(d, left, y, 168+extra, 28, 'card');
+      y = logical(d, left, bottom, left+168+extra) + 7;
     }
     const racks = model.groups.filter(g => g.floor === floor.id && !g.parent);
     let end = Math.max(y+3, wirelessY+8, top+(floor.min_height ?? 80));
@@ -167,8 +170,10 @@ export function layout(model: Resolved) {
   const router = model.wan && rows.get(model.wan.source);
   const wan = router && model.wan ? { x: width-30, y: center(router)-4, label: model.wan.label } : undefined;
   if (router && wan) addPath(`M${router.x+router.w} ${wan.y} H${wan.x-13}`, 'wan');
-  return { width, height: top+8, labelX: left-4, title: model.title, floors, groups, rows: [...rows.values()], paths, waves, wan,
-    shaft: shaftLinks.length ? { x: 12, y: 65, w: 37+shift, h: Math.max(...shaftLinks.flatMap(c =>
+  return { width, height: top+8, labelX: left-4, title: model.title, floors, groups, rows: [...rows.values()],
+    showAddress: model.show_address, showStatus: model.show_status,
+    paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined,
+    shaft: model.show_connections && shaftLinks.length ? { x: 12, y: 65, w: 37+shift, h: Math.max(...shaftLinks.flatMap(c =>
       [rows.get(c.source)!,rows.get(c.target)!].map(r => center(r)+r.h/2))) - 65 } : undefined };
 }
 export type Geometry = ReturnType<typeof layout>;

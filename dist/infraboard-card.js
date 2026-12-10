@@ -106,7 +106,7 @@ function parseConfig(input) {
     const config = object(input, 'config');
     const views = list(config.views, 'views');
     if (views.length !== 1)
-        fail('views', '0.1.0 supports exactly one building view per card');
+        fail('views', 'expected exactly one building view per card');
     const v = object(views[0], 'views[0]');
     if (v.layout !== 'building')
         fail('layout', 'expected building');
@@ -121,7 +121,7 @@ function parseConfig(input) {
         if (value === undefined)
             return;
         const m = object(value, path);
-        const states = (key) => list(m[key], `${path}.${key}`).map(s => text(s, `${path}.${key}`));
+        const states = (key) => m[key] === undefined ? [] : list(m[key], `${path}.${key}`).map(s => text(s, `${path}.${key}`));
         const online = states('online'), offline = states('offline');
         if (online.some(s => offline.includes(s)))
             fail(path, 'online and offline values overlap');
@@ -136,7 +136,11 @@ function parseConfig(input) {
             floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
             ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
             ip_entity: d.ip_entity === undefined ? undefined : source(d.ip_entity, 'ip_entity'),
-            status: mapping(d.status, 'status')
+            status: mapping(d.status, 'status'),
+            metrics: d.metrics === undefined ? undefined : list(d.metrics, 'metrics').map((item, index) => {
+                const path = `metrics[${index}]`, metric = object(item, path);
+                return { ...source(metric, path), label: optional(metric.label, `${path}.label`), unit: optional(metric.unit, `${path}.unit`) };
+            })
         };
     }
     const floors = list(v.floors, 'floors').map((item) => {
@@ -221,10 +225,18 @@ function parseConfig(input) {
         wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL' };
     }
     const unknown_ap = v.unknown_ap ?? 'unassigned';
+    function visible(key) {
+        if (v[key] === undefined)
+            return true;
+        if (typeof v[key] !== 'boolean')
+            fail(key, 'expected a boolean');
+        return v[key];
+    }
     if (unknown_ap !== 'unassigned' && unknown_ap !== 'omit')
         fail('unknown_ap', 'expected unassigned or omit');
     return { id: text(v.id, 'view.id'), name: text(v.name, 'view.name'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
-        floors, devices, groups, connections, clients, unknown_ap, wan, entities };
+        floors, devices, groups, connections, clients, unknown_ap, wan, entities,
+        show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections') };
 }
 
 function value(source, states) {
@@ -249,7 +261,16 @@ function mapped(mapping, states) {
         return false;
 }
 function resolve(config, states) {
-    const live = (d) => ({ ...d, address: value(d.ip_entity, states) ?? d.ip, online: mapped(d.status, states) });
+    const live = (d) => ({
+        ...d, address: value(d.ip_entity, states) ?? d.ip, online: mapped(d.status, states),
+        metricLines: (d.metrics ?? []).flatMap(metric => {
+            const reading = value(metric, states);
+            if (!reading)
+                return [];
+            const measurement = metric.unit ? `${reading} ${metric.unit}` : reading;
+            return metric.label ? `${metric.label}: ${measurement}` : measurement;
+        })
+    });
     const roaming = new Set(config.clients.map(c => c.id));
     const devices = config.devices.filter(d => !roaming.has(d.id)).map(live);
     const connections = config.connections.filter(c => !roaming.has(c.target) && !roaming.has(c.source));
@@ -273,6 +294,7 @@ function resolve(config, states) {
     return { ...config, floors, devices, connections };
 }
 
+const metricLineHeight = 12;
 function layout(model) {
     const rows = new Map();
     const floors = [], groups = [];
@@ -323,7 +345,10 @@ function layout(model) {
     const extra = [...model.groups, ...devices].reduce((max, node) => Math.max(max, extraWidth(node)), 0);
     const width = 480 + shift + 2 * extra;
     function row(device, x, y, w, h, style) {
+        if (style === 'ap' || style === 'card')
+            h += metricLineHeight * device.metricLines.length;
         rows.set(device.id, { device, x, y, w, h, style });
+        return y + h;
     }
     const collator = new Intl.Collator('en', { numeric: true });
     function sorted(items) {
@@ -362,17 +387,17 @@ function layout(model) {
         let y = top + 25, wirelessY = y;
         const members = devices.filter(d => d.floor === floor.id && !d.parent);
         const placeWireless = (d) => {
-            row(d, left + 221 + extra, wirelessY, 181 + extra, 25, 'card');
-            wirelessY = logical(d, left + 221 + extra, wirelessY + 25, left + 402 + 2 * extra) + (floor.wlan_gap ?? 8);
+            const bottom = row(d, left + 221 + extra, wirelessY, 181 + extra, 25, 'card');
+            wirelessY = logical(d, left + 221 + extra, bottom, left + 402 + 2 * extra) + (floor.wlan_gap ?? 8);
         };
         for (const ap of members.filter(d => d.type === 'access-point')) {
             y = Math.max(y, wirelessY);
             wirelessY = y;
             for (const d of members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id)))
                 placeWireless(d);
-            row(ap, left, y, 168 + extra, 40, 'ap');
+            const bottom = row(ap, left, y, 168 + extra, 40, 'ap');
             waves.push({ x: left + 189 + extra, y: y + 18 });
-            y = logical(ap, left, y + 40, left + 168 + extra);
+            y = logical(ap, left, bottom, left + 168 + extra);
             let start = y;
             const wiredClients = [...localLinks].filter(c => c.source === ap.id);
             for (const c of wiredClients) {
@@ -380,18 +405,18 @@ function layout(model) {
                 if (rows.has(d.id))
                     continue;
                 y += 5;
-                row(d, left + 26, y, 142 + extra, 28, 'card');
+                const bottom = row(d, left + 26, y, 142 + extra, 28, 'card');
                 addPath(`M${left + 11} ${start} V${y + 13} H${left + 26}`);
                 start = y + 13;
-                y = logical(d, left + 26, y + 28, left + 168 + extra) + 2;
+                y = logical(d, left + 26, bottom, left + 168 + extra) + 2;
             }
             y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
         }
         for (const d of members.filter(d => !rows.has(d.id) && wireless.some(c => c.target === d.id)))
             placeWireless(d);
         for (const d of members.filter(d => !rows.has(d.id))) {
-            row(d, left, y, 168 + extra, 28, 'card');
-            y = logical(d, left, y + 28, left + 168 + extra) + 7;
+            const bottom = row(d, left, y, 168 + extra, 28, 'card');
+            y = logical(d, left, bottom, left + 168 + extra) + 7;
         }
         const racks = model.groups.filter(g => g.floor === floor.id && !g.parent);
         let end = Math.max(y + 3, wirelessY + 8, top + (floor.min_height ?? 80));
@@ -438,8 +463,10 @@ function layout(model) {
     const wan = router && model.wan ? { x: width - 30, y: center(router) - 4, label: model.wan.label } : undefined;
     if (router && wan)
         addPath(`M${router.x + router.w} ${wan.y} H${wan.x - 13}`, 'wan');
-    return { width, height: top + 8, labelX: left - 4, title: model.title, floors, groups, rows: [...rows.values()], paths, waves, wan,
-        shaft: shaftLinks.length ? { x: 12, y: 65, w: 37 + shift, h: Math.max(...shaftLinks.flatMap(c => [rows.get(c.source), rows.get(c.target)].map(r => center(r) + r.h / 2))) - 65 } : undefined };
+    return { width, height: top + 8, labelX: left - 4, title: model.title, floors, groups, rows: [...rows.values()],
+        showAddress: model.show_address, showStatus: model.show_status,
+        paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined,
+        shaft: model.show_connections && shaftLinks.length ? { x: 12, y: 65, w: 37 + shift, h: Math.max(...shaftLinks.flatMap(c => [rows.get(c.source), rows.get(c.target)].map(r => center(r) + r.h / 2))) - 65 } : undefined };
 }
 
 const icons = {
@@ -456,7 +483,7 @@ const styles = i$3 `
   .secondary { fill:var(--secondary-text-color,#8995a5); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
 `;
-function renderRow(r) {
+function renderRow(r, g) {
     const { x, y, w: w$1, h, device: d } = r;
     const inline = r.style === 'rack' || r.style === 'child';
     const ap = r.style === 'ap';
@@ -464,8 +491,10 @@ function renderRow(r) {
     const iconX = x + (r.style === 'child' ? 1 : 7);
     const textX = x + (r.style === 'child' ? 20 : inline ? 26 : 30);
     const baseline = inline ? y + h / 2 + 3.5 : y + (ap ? 16 : 11);
-    const address = d.address ?? d.domain;
-    return w `<g><title>${[d.name, address].filter(Boolean).join(' · ')}</title>
+    const address = g.showAddress ? d.address ?? d.domain : undefined;
+    const metrics = inline ? [] : d.metricLines;
+    const secondaryY = ap ? 30 : 22;
+    return w `<g><title>${[d.name, address, ...metrics].filter(Boolean).join(' · ')}</title>
     ${r.style === 'child' ? A : w `<rect class="frame" x=${x} y=${y} width=${w$1} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? '#3788d8' : '#64748b'} fill-opacity=${ap ? .09 : .12}/>`}
     <foreignObject x=${iconX} y=${y + (h - size) / 2} width=${size} height=${size}>
@@ -475,11 +504,13 @@ function renderRow(r) {
     <svg x=${textX} y=${y} width=${Math.max(1, x + w$1 - textX - (inline && address ? 95 : 12))} height=${h}>
       <text y=${baseline - y} font-size=${ap ? 11 : inline ? 10 : 10.5} font-weight=${ap ? 'bold' : 'normal'}>${d.name}</text>
     </svg>
-    ${address ? w `<svg x=${inline ? Math.max(x, x + w$1 - 95) : textX} y=${y}
+    ${address || metrics.length ? w `<svg x=${inline ? Math.max(x, x + w$1 - 95) : textX} y=${y}
       width=${inline ? Math.min(w$1, 95) : Math.max(1, x + w$1 - textX - 4)} height=${h}>
-      <text class="secondary" x=${inline ? Math.min(w$1, 95) - 17 : 0} y=${inline ? baseline - y : ap ? 30 : 22}
-        font-size=${inline ? 10 : 9.5} text-anchor=${inline ? 'end' : 'start'}>${address}</text></svg>` : A}
-    ${d.online === undefined ? A : w `<circle cx=${x + w$1 - 8} cy=${inline ? y + h / 2 : y + 7}
+      ${address ? w `<text class="secondary" x=${inline ? Math.min(w$1, 95) - 17 : 0} y=${inline ? baseline - y : secondaryY}
+        font-size=${inline ? 10 : 9.5} text-anchor=${inline ? 'end' : 'start'}>${address}</text>` : A}
+      ${metrics.map((line, i) => w `<text class="secondary" y=${secondaryY + (i + Number(Boolean(address))) * metricLineHeight}
+        font-size="9.5">${line}</text>`)}</svg>` : A}
+    ${!g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 8} cy=${inline ? y + h / 2 : y + 7}
       r="2.7" fill=${d.online ? '#22a06b' : '#dc4545'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
@@ -497,7 +528,7 @@ function diagram(g) {
     ${g.waves.map(p => w `<g transform=${`translate(${p.x} ${p.y}) rotate(90)`}>
       <path d="M-11 -5 Q0 -15 11 -5 M-7 0 Q0 -7 7 0 M-3 5 Q0 2 3 5" fill="none" stroke="#8995a5" stroke-width="1.7"/>
       <circle cy="9" r="1.2" fill="#8995a5"/></g>`)}
-    ${g.rows.map(renderRow)}
+    ${g.rows.map(r => renderRow(r, g))}
     ${g.wan ? w `<g transform=${`translate(${g.wan.x} ${g.wan.y})`}>
       <g fill="none" stroke="#d97706" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <text y="-16" font-size="10" text-anchor="middle">Internet</text>

@@ -79,3 +79,29 @@ test('arbitrary floors and nested groups inherit placement without network links
   assert.equal(g.rows[1].device.floor, 'Lab');
   assert.deepEqual(g.paths.map(p => p.ink), ['logical']);
 });
+
+test('optional status lists, live metric updates and hidden connections preserve topology', () => {
+  const input = home(), view = input.views[0];
+  const ap = view.devices.find(d => d.type === 'access-point');
+  ap.status = { entity:'fixture', online:['connected'] };
+  ap.metrics = [{ entity:'fixture', attribute:'clients', label:'Clients' },
+    { entity:'load', unit:'%' }];
+  const config = parseConfig(input);
+  assert.ok(config.entities.has('load'));
+  const scene = (config, states) => layout(resolve(config, states));
+  const row = g => g.rows.find(r => r.device.id === ap.id);
+  const missing = scene(config,{ fixture:state('unavailable',{clients:4}) });
+  assert.equal(row(missing).h,40);
+  const states = { fixture:state('connected',{clients:0}), load:state('50') };
+  const visible = scene(config,states);
+  assert.equal(row(visible).device.online,true);
+  assert.deepEqual(row(visible).device.metricLines,['Clients: 0','50 %']);
+  assert.equal(row(visible).h,64);
+  Object.assign(view,{ show_address:false, show_status:false, show_connections:false });
+  const hidden = scene(parseConfig(input), states);
+  assert.deepEqual(hidden.rows,visible.rows);
+  assert.deepEqual([hidden.showAddress,hidden.showStatus,hidden.paths,hidden.waves,hidden.shaft,hidden.wan],
+    [false,false,[],[],undefined,undefined]);
+  ap.status.offline = ['connected'];
+  assert.throws(() => parseConfig(input), /overlap/);
+});

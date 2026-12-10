@@ -5,16 +5,19 @@
 - [x] Implement static renderer matching home SVG, native MDI and theme support.
 - [ ] Load personal example locally in HA; compare against reference at desktop/mobile sizes.
 - [x] Implement optional entity resolver for IP and status.
-- [ ] Verify actual entity IDs, attributes and AP identifiers with user.
+- [x] Verify a live AP status mapping in HA (user confirmed the green dot for `connected`).
+- [ ] Deferred: verify roaming client placement when a client association entity is available.
 - [x] Implement dynamic clients and AP floor assignment using existing HA state.
 - [x] Test unavailable entities, unknown AP, duplicates, resizing, no polling; build bundle.
 - [ ] Review with user and tag 0.1.0 only after approval.
 - [x] Prepare the manifest and built card for HACS custom repository installation.
-- [ ] Verify HACS download from a public GitHub repository and load the card in HA.
-- [ ] Later milestones: metrics/toggles, global layout/tabs, Portainer/mobile, editor, HACS default listing.
+- [x] Verify HACS download and dashboard loading (user confirmed 0.1.1 works).
+- [x] 0.2.0: optional status lists, view visibility toggles and live metrics on AP and ordinary device cards.
+- [ ] Verify metric display with a real dashboard sensor.
+- [ ] Later milestones: global layout/tabs, Portainer/mobile, editor, HACS default listing.
 
 The standalone browser check uses the production bundle and static home YAML.
 At 480 units wide the diagram is 850 units tall; at 320 CSS pixels it scales
 proportionally. No status dots or roaming sample devices are fabricated.
 Home Assistant theme variables and `ha-icon` bindings are used; actual MDI
-glyph rendering and live entity mappings still need an in-dashboard check.
+glyph rendering still needs an in-dashboard check.
