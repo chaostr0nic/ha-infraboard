@@ -1,13 +1,29 @@
 # InfraBoard
 A generic Home Assistant Lovelace custom card for physical home infrastructure and, later, global IT topology. Repository name ha-infraboard; custom:infraboard-card; bundle infraboard-card.js. Licensed under the MIT License (see LICENSE). The project name is selected; trademark clearance has not been performed.
 
-## Build and load the 0.1.0 building view
+## Install with HACS
+
+HACS custom repositories require a public GitHub repository. Once the default
+branch there contains `hacs.json` and `dist/infraboard-card.js`:
+
+1. In HACS, open **⋮ → Custom repositories**, enter the GitHub repository URL,
+   select **Dashboard**, and add it.
+2. Find **InfraBoard** and download the version containing the bundle (select
+   the default branch if the latest release predates HACS packaging).
+3. Reload the dashboard and add a **Manual** card using `examples/home.yaml`.
+   If you manage dashboard resources in YAML, register
+   `/hacsfiles/ha-infraboard/infraboard-card.js` as a JavaScript module.
+
+When changing card code, run `npm run build` and include the updated bundle
+in the same commit. HACS downloads the built file directly.
+
+## Build and load manually
 
 With Node.js 20 and npm, run `npm ci`, `npm test` and `npm run build`. Copy
 `dist/infraboard-card.js` to `www/infraboard-card.js` in your Home Assistant
 configuration directory. Under dashboard resources, add `/local/infraboard-card.js`
 with type **JavaScript module**. Add a manual card using `examples/home.yaml`.
-It works as a static diagram without entity mappings. HACS packaging is a later milestone.
+It works as a static diagram without entity mappings.
 
 ## Building configuration
 
