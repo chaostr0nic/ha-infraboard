@@ -1,0 +1,27 @@
+# Future milestone; proposed schema, not implemented.
+type: custom:infraboard-card
+views:
+  - id: global
+    name: Global Infrastructure
+    layout: topology
+    devices:
+      - id: home
+        name: HOME
+        type: building
+        subnet: 192.0.2.0/24
+        # ip_entity: actual FRITZ!Box WAN IP entity TBD
+      - id: vps
+        name: VPS
+        hostname: vps.example.org
+        ip: 198.51.100.10
+        type: server
+        children:
+          - name: Docker
+            children:
+              - {name: Caddy}
+              - {name: webtrees, domain: family.example.org}
+              - {name: Nextcloud, domain: cloud.example.org}
+              - {name: Gitea, domain: git.example.org}
+              - {name: Nextcloud, domain: files.example.org}
+              - {name: MediaWiki, domain: wiki.example.org}
+              - {name: Portainer, domain: vps.example.org}

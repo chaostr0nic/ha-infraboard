@@ -1,26 +1,13 @@
 # InfraBoard
+A generic Home Assistant Lovelace custom card for physical home infrastructure and, later, global IT topology. Repository name ha-infraboard; custom:infraboard-card; bundle infraboard-card.js. Licensed under the MIT License (see LICENSE). The project name is selected; trademark clearance has not been performed.
 
-InfraBoard is a Home Assistant Lovelace card for visualizing physical network infrastructure. This repository contains versioned distributions. Each release includes a standalone JavaScript module with the MIT license notice.
+## Build and load the 0.1.0 building view
 
-## Install
-
-Download `infraboard-card.js` from the release. Copy it to `www/infraboard-card.js` inside your Home Assistant configuration directory and register `/local/infraboard-card.js` as a JavaScript module in dashboard resources.
-
-Add a manual dashboard card. This minimal static example requires no entity mappings:
-
-```yaml
-type: custom:infraboard-card
-views:
-  - id: home
-    name: Home Infrastructure
-    layout: building
-    floors: [Ground]
-    devices:
-      - {id: switch, name: Switch, type: switch, floor: Ground}
-      - {id: ap, name: Access point, type: access-point, floor: Ground}
-    connections:
-      - {source: switch, target: ap, type: lan}
-```
+With Node.js 20 and npm, run `npm ci`, `npm test` and `npm run build`. Copy
+`dist/infraboard-card.js` to `www/infraboard-card.js` in your Home Assistant
+configuration directory. Under dashboard resources, add `/local/infraboard-card.js`
+with type **JavaScript module**. Add a manual card using `examples/home.yaml`.
+It works as a static diagram without entity mappings. HACS packaging is a later milestone.
 
 ## Building configuration
 
@@ -83,3 +70,7 @@ the same mapping shape; only its `online` values place the client in the home
 view. Without `presence`, an unresolved AP places the client on an **Unassigned**
 floor by default; `unknown_ap: omit` hides it instead. Nothing is discovered,
 polled or queried by the card.
+
+See `docs/design/preview.html` for the two design references and `docs/TASKS.md`
+for verification status. `examples/global.yaml` is a future schema sketch.
+The public examples use documentation addresses and example domains.

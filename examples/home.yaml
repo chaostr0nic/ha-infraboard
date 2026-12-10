@@ -1,0 +1,221 @@
+# Static fixture using documentation addresses; no live entity mappings.
+type: custom:infraboard-card
+views:
+- id: home
+  name: Home Infrastructure
+  layout: building
+  floors:
+  - {id: DG, label: DG · Dachgeschoss, wlan_gap: 7}
+  - {id: OG, label: OG · Obergeschoss, min_height: 140, lan_gap: 31, wlan_gap: 10}
+  - {id: EG, label: EG · Erdgeschoss}
+  - {id: KG, label: KG · Kellergeschoss, min_height: 292, lan_gap: 22, wlan_gap: 6}
+  subnet: 192.0.2.0/24
+  devices:
+  - id: ap-kg
+    name: UniFi AP KG
+    floor: KG
+    type: access-point
+    ip: 192.0.2.4
+  - id: ap-eg
+    name: UniFi AP EG
+    floor: EG
+    type: access-point
+    ip: 192.0.2.5
+  - id: ap-og
+    name: UniFi AP OG
+    floor: OG
+    type: access-point
+    ip: 192.0.2.6
+  - id: ap-dg
+    name: UniFi Wall 7
+    floor: DG
+    type: access-point
+    ip: 192.0.2.7
+  - id: router
+    name: FRITZ!Box
+    floor: KG
+    type: router
+    ip: 192.0.2.1
+    parent: rack
+  - id: switch
+    name: Omada SG2428P
+    floor: KG
+    type: switch
+    ip: 192.0.2.3
+    parent: rack
+  - id: ups
+    name: APC Smart-UPS
+    floor: KG
+    type: ups
+    ip: 192.0.2.9
+    parent: rack
+  - id: proxmox
+    name: Proxmox
+    floor: KG
+    type: server
+    ip: 192.0.2.10
+    parent: rack
+  - id: dns
+    name: Technitium
+    floor: KG
+    type: service
+    ip: 192.0.2.11
+    parent: proxmox
+  - id: ha
+    name: Home Assistant
+    floor: KG
+    type: service
+    ip: 192.0.2.12
+    parent: proxmox
+  - id: omv
+    name: OpenMediaVault
+    floor: KG
+    type: service
+    ip: 192.0.2.15
+    parent: proxmox
+  - id: unifi
+    name: UniFi Controller
+    floor: KG
+    type: service
+    ip: 192.0.2.16
+    parent: proxmox
+  - id: nas
+    name: NAS
+    floor: DG
+    type: nas
+    ip: 192.0.2.30
+  - id: wks
+    name: workstation
+    floor: DG
+    type: desktop
+    ip: 192.0.2.42
+  - id: ho-dg
+    name: Homeoffice-PC DG
+    floor: DG
+    type: desktop
+  - id: ho-og
+    name: Homeoffice-PC OG
+    floor: OG
+    type: desktop
+  - id: doorbell
+    name: doorbell
+    floor: EG
+    type: doorbell
+    ip: 192.0.2.50
+  - id: terrace
+    name: outdoor-camera
+    floor: EG
+    type: camera
+    ip: 192.0.2.51
+  - id: indoor
+    name: indoor-camera
+    floor: OG
+    type: camera
+    ip: 192.0.2.52
+  - id: speaker-1
+    name: speaker-1
+    floor: KG
+    type: speaker
+    ip: 192.0.2.60
+  - id: speaker-2
+    name: speaker-2
+    floor: EG
+    type: speaker
+    ip: 192.0.2.61
+  - id: speaker-3
+    name: speaker-3
+    floor: EG
+    type: speaker
+    ip: 192.0.2.62
+  - id: speaker-4
+    name: speaker-4
+    floor: EG
+    type: speaker
+    ip: 192.0.2.63
+  - id: speaker-5
+    name: speaker-5
+    floor: OG
+    type: speaker
+    ip: 192.0.2.64
+  - id: speaker-6
+    name: speaker-6
+    floor: OG
+    type: speaker
+    ip: 192.0.2.65
+  - id: speaker-7
+    name: speaker-7
+    floor: DG
+    type: speaker
+    ip: 192.0.2.66
+  groups:
+  - id: rack
+    name: SERVER RACK
+    floor: KG
+  connections:
+  - source: switch
+    target: ap-dg
+    type: lan
+  - source: switch
+    target: nas
+    type: lan
+  - source: switch
+    target: ap-og
+    type: lan
+  - source: switch
+    target: ho-og
+    type: lan
+  - source: switch
+    target: ap-eg
+    type: lan
+  - source: switch
+    target: doorbell
+    type: lan
+  - source: switch
+    target: ap-kg
+    type: lan
+  - source: switch
+    target: router
+    type: lan
+  - source: switch
+    target: ups
+    type: lan
+  - source: switch
+    target: proxmox
+    type: lan
+  - source: ap-dg
+    target: wks
+    type: lan
+  - source: ap-dg
+    target: ho-dg
+    type: lan
+  - source: ap-eg
+    target: terrace
+    type: wlan
+  - source: ap-og
+    target: indoor
+    type: wlan
+  - source: ap-kg
+    target: speaker-1
+    type: wlan
+  - source: ap-eg
+    target: speaker-2
+    type: wlan
+  - source: ap-eg
+    target: speaker-3
+    type: wlan
+  - source: ap-eg
+    target: speaker-4
+    type: wlan
+  - source: ap-og
+    target: speaker-5
+    type: wlan
+  - source: ap-og
+    target: speaker-6
+    type: wlan
+  - source: ap-dg
+    target: speaker-7
+    type: wlan
+  wan:
+    source: router
+    type: copper
+    label: Kupfer / DSL
