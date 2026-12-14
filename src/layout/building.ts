@@ -1,7 +1,7 @@
 import type { LiveDevice, Resolved } from '../state/resolve.js';
 
 export interface Box { x: number; y: number; w: number; h: number }
-export interface Row extends Box { device: LiveDevice; style: 'ap' | 'card' | 'rack' | 'child'; expanded:boolean; headerHeight:number; stackedAddress:boolean }
+export interface Row extends Box { device: LiveDevice; style: 'ap' | 'card' | 'rack' | 'child'; expanded:boolean; headerHeight:number; stackedAddress:boolean; inlineName:boolean; nameOffset:number; addressLabel?:string }
 interface Frame extends Box { label: string }
 type Ink = 'lan' | 'logical' | 'wan';
 export const metricLineHeight = 15;
@@ -63,23 +63,38 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
       byId.get(c.source)?.parent === node.parent && byId.get(c.target)?.parent === node.parent).length;
     return Math.max(0,inset-28) + Math.max(0,peers-3)*5;
   }
-  const extra = [...model.groups, ...devices].reduce((max,node) => Math.max(max,extraWidth(node)),0);
+  const extra = [...model.groups, ...devices].reduce((max,node) => Math.max(max,extraWidth(node)),0) + (model.wide_layout ? 60 : 0);
   const width = 480 + shift + 2*extra;
+  const localPrefix = model.shorten_ip && model.subnet?.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.)(\d{1,3})\/24$/);
+  const prefix = localPrefix && localPrefix[0].split('/')[0].split('.').every(n=>Number(n)<256) ? localPrefix[1] : undefined;
+  const groupKey = (d:LiveDevice) => d.parent ? `parent:${d.parent}` : `floor:${d.floor}`;
+  const hostWidths = new Map<string,number>();
+  for (const d of devices.filter(d=>!d.wireless)) {
+    const key=groupKey(d);
+    hostWidths.set(key,Math.max(hostWidths.get(key) ?? 0,labelWidth(d.id,true)));
+  }
   function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style']) {
     const expanded = device.readings.length > 1 && isExpanded(device.id);
-    const address = model.show_address && (device.address ?? device.domain);
+    const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
+    const suffix = prefix && address?.startsWith(prefix) ? address.slice(prefix.length) : undefined;
+    const addressLabel = suffix && /^\d{1,3}$/.test(suffix) && Number(suffix)<256 ? `.${suffix}` : address;
     const textInset = style==='child' ? 20 : style==='rack' ? 26 : 30;
-    const available = Math.max(12, w-textInset-(model.show_status && device.online!==undefined ? 16 : 6));
-    const hostnameWidth = labelWidth(device.id,true);
-    const addressWidth = address ? labelWidth(address,false) : 0;
+    const available = Math.max(12, w-textInset-(model.show_status && !device.wireless && (model.compact_layout || device.online!==undefined) ? 16 : 6));
+    const hostnameWidth = labelWidth(device.wireless ? device.name : device.id,true);
+    const addressWidth = addressLabel ? labelWidth(addressLabel,false) : 0;
     const stackedAddress = Boolean(address && hostnameWidth + 4 + addressWidth > available);
     // Reserve room for wrapping even when a single label exceeds the entire row.
     const headerLines = Math.max(1,Math.ceil(hostnameWidth/available))
       + (stackedAddress ? Math.ceil(addressWidth/available) : 0);
     headerHeight += (headerLines-1)*metricLineHeight;
-    const detailLines = Math.max(Number(device.name !== device.id), expanded ? device.readings.length : Math.min(device.readings.length,1));
+    const distinctName = !device.wireless && device.name !== device.id;
+    const nameOffset = (hostWidths.get(groupKey(device)) ?? hostnameWidth) + 6;
+    const nameSpace = available-nameOffset-addressWidth-5;
+    const inlineName = model.compact_layout && distinctName && nameSpace>=36;
+    if (inlineName) headerHeight += (Math.max(1,Math.ceil(labelWidth(device.name,false)/nameSpace))-1)*metricLineHeight;
+    const detailLines = Math.max(Number(distinctName && !inlineName), expanded ? device.readings.length : Math.min(device.readings.length,1));
     const h = headerHeight + (detailLines ? detailLines * metricLineHeight + 4 : 0);
-    rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight, stackedAddress });
+    rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight, stackedAddress, inlineName, nameOffset, addressLabel });
     return y+h;
   }
   const collator = new Intl.Collator('en', { numeric: true });
@@ -105,7 +120,7 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
     const rowEnd = right - 13 - Math.max(10, (laneCount-1)*5);
     for (const d of members) {
       const bottom = row(d, x+13, y, rowEnd-x-13, 19, 'rack');
-      y = logical(d, x+13, bottom+(children(d.id).length ? 2 : 0), rowEnd) + 3;
+      y = logical(d, x+13, bottom+(children(d.id).length ? 2 : 0), rowEnd) + (model.compact_layout ? 2 : 3);
     }
     for (const nested of model.groups.filter(g => g.parent === id)) {
       y = group(nested.id, nested.name, x+8, y, right-8) + 4;
@@ -192,9 +207,7 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
   const wan = router && model.wan ? { x: width-30, y: center(router)-4, label: model.wan.label } : undefined;
   if (router && wan) addPath(`M${router.x+router.w} ${wan.y} H${wan.x-13}`, 'wan');
   return { width, height: top+8, labelX: left-4, title: model.title, floors, groups, rows: [...rows.values()],
-    showAddress: model.show_address, showStatus: model.show_status,
-    paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined,
-    shaft: model.show_connections && shaftLinks.length ? { x: 12, y: 65, w: 37+shift, h: Math.max(...shaftLinks.flatMap(c =>
-      [rows.get(c.source)!,rows.get(c.target)!].map(r => center(r)+r.h/2))) - 65 } : undefined };
+    showAddress: model.show_address, showStatus: model.show_status, compact:model.compact_layout, subnet:model.show_subnet ? model.subnet : undefined,
+    paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined };
 }
 export type Geometry = ReturnType<typeof layout>;

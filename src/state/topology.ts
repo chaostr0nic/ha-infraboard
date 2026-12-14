@@ -2,7 +2,7 @@ import type { Topology, TopologyNode } from '../config/topology.js';
 import { mapped, rawValue, value, type States } from './resolve.js';
 
 export interface GlobalNode {
-  name: string; icon: string; online?: boolean; detail?: string;
+  name: string; icon: string; online?: boolean;
   labels: string[]; summary: string[]; children: GlobalNode[]; subnet?: string; externalIp?: string;
 }
 export function resolveTopology(config: Topology, states: States) {
@@ -21,7 +21,7 @@ export function resolveTopology(config: Topology, states: States) {
     }
     const address = value(n.ip_entity,states) ?? n.ip;
     const labels = [n.hostname,home ? undefined : address,n.domain].filter((s): s is string => !!s);
-    return { name:n.name, icon:n.icon ?? icon, online:mapped(n.status,states), detail:n.detail_entity,
+    return { name:n.name, icon:n.icon ?? icon, online:mapped(n.status,states),
       labels, summary:n.summary, children, subnet:n.subnet, externalIp:home ? address : undefined };
   }
   return { title:config.name,

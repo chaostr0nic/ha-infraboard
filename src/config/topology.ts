@@ -4,7 +4,7 @@ export interface ContainerList extends Source { name_key: string; domain_key?: s
 export interface TopologyNode {
   name: string; icon?: string; hostname?: string; ip?: string; domain?: string;
   subnet?: string; summary: string[]; ip_entity?: Source; status?: Mapping;
-  detail_entity?: string; children: TopologyNode[]; containers?: ContainerList;
+  children: TopologyNode[]; containers?: ContainerList;
 }
 export interface Host extends TopologyNode { id: string; type: 'building' | 'server' }
 export interface Mobile extends TopologyNode { id: string; presence: Mapping; network?: Source }
@@ -25,7 +25,7 @@ export function parseTopology(view: Record<string,unknown>): Topology {
       if (!containers.attribute) fail('containers.attribute','expected an HA attribute containing a list');
     }
     return { name: displayName(n,path), icon: field('icon'), hostname: field('hostname'),
-      ip: field('ip'), domain: field('domain'), subnet: field('subnet'), detail_entity: field('detail_entity'),
+      ip: field('ip'), domain: field('domain'), subnet: field('subnet'),
       ip_entity: n.ip_entity === undefined ? undefined : source(n.ip_entity,'ip_entity'),
       status: mapping(n.status,'status'), containers,
       summary: list(n.summary ?? [],'summary').map(s => text(s,'summary')),

@@ -11,6 +11,7 @@ One generic card with independently configurable views; optional tabs or separat
   safe reference edits, HA registry-assisted input, network diagnostics,
   port assignments, hierarchy management and appearance options.
 - 0.4.0: compact hostname-first building rows, expandable metrics and optional animated PoE links.
+- 0.5.0: aligned compact device rows, local address abbreviations, roof subnet and simplified wireless clients.
 
 Future release scope and numbering are decided by the maintainer. The card
 consumes existing Home Assistant frontend state without polling, vendor APIs

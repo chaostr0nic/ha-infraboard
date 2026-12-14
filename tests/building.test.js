@@ -10,7 +10,9 @@ const home = () => parse(readFileSync('examples/home.yaml', 'utf8'));
 const state = (state, attributes = {}) => ({ state, attributes });
 
 test('approved home fixture preserves floor, rack, cable and WAN geometry', () => {
-  const scene = layout(resolve(parseConfig(home()), {}));
+  const input = home();
+  Object.assign(input.views[0],{compact_layout:false,shorten_ip:false});
+  const scene = layout(resolve(parseConfig(input), {}));
   assert.equal(scene.width,480);
   assert.deepEqual(scene.floors.map(f => f.label.split(' ')[0]), ['DG','OG','EG','KG']);
   const rack=scene.groups[0];
@@ -58,7 +60,7 @@ test('roaming uses explicit bindings, replaces the static row, and handles unkno
     status:{ entity:'fixture', attribute:'reachable', online:['yes'], offline:['no'] } }];
   const config = parseConfig(input);
   const client = (model) => model.devices.filter(d => d.id === 'wks');
-  for (const [ap, floor, online] of [['first','DG',true],['second','KG',false],['other','unassigned',undefined]]) {
+  for (const [ap, floor, online] of [['first','DG',true],['second','KG',true],['other','unassigned',undefined]]) {
     const model = resolve(config, { fixture:state('present', { association:ap, address:'fixture address', reachable:
       online === undefined ? 'unknown' : online ? 'yes' : 'no' }) });
     const [row] = client(model);
@@ -68,6 +70,7 @@ test('roaming uses explicit bindings, replaces the static row, and handles unkno
     assert.equal(layout(model).rows.filter(r => r.device.id === 'wks').length, 1);
   }
   assert.equal(client(resolve(config, { fixture:state('unavailable',{ reachable:'yes' }) }))[0].online, undefined);
+  assert.equal(client(resolve(config, { fixture:state('present',{association:'second',reachable:'no'}) })).length,0);
   v.unknown_ap = 'omit';
   assert.equal(client(resolve(parseConfig(input), {})).length, 0);
   v.clients[0].presence = { entity:'presence', online:['home'], offline:['away'] };
@@ -100,6 +103,7 @@ test('PoE retains power direction when LAN routing normalizes the endpoints', ()
 test('optional status lists, live metric updates and hidden connections preserve topology', () => {
   const input = home(), view = input.views[0];
   const ap = view.devices.find(d => d.type === 'access-point');
+  view.compact_layout=false;
   ap.status = { entity:'fixture', online:['connected'] };
   ap.metrics = [{ entity:'fixture', attribute:'clients', label:'Clients' },
     { entity:'load', unit:'%' }];
@@ -118,8 +122,8 @@ test('optional status lists, live metric updates and hidden connections preserve
   Object.assign(view,{ show_address:false, show_status:false, show_connections:false });
   const hidden = scene(parseConfig(input), states);
   assert.deepEqual(hidden.rows.map(r=>r.device),visible.rows.map(r=>r.device));
-  assert.deepEqual([hidden.showAddress,hidden.showStatus,hidden.paths,hidden.waves,hidden.shaft,hidden.wan],
-    [false,false,[],[],undefined,undefined]);
+  assert.deepEqual([hidden.showAddress,hidden.showStatus,hidden.paths,hidden.waves,hidden.wan],
+    [false,false,[],[],undefined]);
   ap.status.offline = ['connected'];
   assert.throws(() => parseConfig(input), /overlap/);
 });

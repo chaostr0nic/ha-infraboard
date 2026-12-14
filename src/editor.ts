@@ -191,7 +191,7 @@ export class InfraBoardEditor extends LitElement {
     const chooseEntity=(id:string)=>{this.importEntity=id;this.requestUpdate();};
     const setBinding=(field:string)=>{
       if(field==='metrics') this.importData.metrics=[...items(this.importData.metrics),{entity:this.importEntity}];
-      else this.importData[field]=field==='detail_entity'?this.importEntity:{entity:this.importEntity};
+      else this.importData[field]={entity:this.importEntity};
       this.requestUpdate();
     };
     return html`<h3>${this.t('Review device')}</h3>
@@ -200,7 +200,7 @@ export class InfraBoardEditor extends LitElement {
       ${device?html`<p>${[device.manufacturer,device.model,this.ha.areas?.[device.area_id??'']?.name].filter(Boolean).join(' · ')}</p>`:nothing}
       ${linked.length ? form.pick('Linked entities',this.importEntity,linked.map(([id])=>[id,id]),chooseEntity)
         : form.entity(this.importEntity,'Use entity',chooseEntity)}
-      ${this.importEntity?html`<div class="actions">${[['status','Status'],['ip_entity','Live IP'],['metrics','Metrics'],['detail_entity','Detail entity']]
+      ${this.importEntity?html`<div class="actions">${[['status','Status'],['ip_entity','Live IP'],['metrics','Metrics']]
         .map(([k,l])=>this.button(l,()=>setBinding(k)))}</div>`:nothing}
       ${form.input(['id'],'Hostname / ID *')}${form.input(['name'],'Display name (optional)')}
       ${name?html`<button @click=${()=>{this.importData.name=name;this.requestUpdate();}}>${name}</button>`:nothing}
@@ -209,7 +209,6 @@ export class InfraBoardEditor extends LitElement {
       ${this.importData.ip_entity?form.source(['ip_entity'],'Live IP'):nothing}
       ${items(this.importData.metrics).map((_,i)=>form.source(['metrics',i],'Metrics','metric',html`
         ${form.input(['metrics',i,'label'],'Label')}${form.input(['metrics',i,'unit'],'Unit')}`))}
-      ${this.importData.detail_entity?html`<p>${this.t('Detail entity')}: ${this.importData.detail_entity}</p>`:nothing}
       <div class="actions"><button ?disabled=${(!device&&!this.importEntity)||!this.importData.id} @click=${()=>{
         this.add(this.listPath(),structuredClone(this.importData));
       }}>${this.t('Apply device')}</button>${this.button('Cancel',()=>this.nav('devices'))}</div>`;
@@ -224,6 +223,10 @@ export class InfraBoardEditor extends LitElement {
   private appearance() {
     const c=this.controls, path=this.viewPath, colors=record(record(this.draft.appearance).colors);
     return html`${this.view.layout==='building'?html`${c.toggle([...path,'show_address'],'Show addresses')}
+      ${c.toggle([...path,'wide_layout'],'Wide and compact layout',false)}
+      ${c.toggle([...path,'compact_layout'],'Compact device rows')}
+      ${c.toggle([...path,'shorten_ip'],'Shorten local IP addresses')}
+      ${c.toggle([...path,'show_subnet'],'Show subnet in roof')}
       ${c.toggle([...path,'show_status'],'Show status')}${c.toggle([...path,'show_connections'],'Show connections')}
       ${c.toggle([...path,'expand_metrics'],'Expand metrics by default',false)}`:nothing}
       ${c.input(['appearance','internet_label'],'Internet label')}
@@ -297,7 +300,7 @@ export class InfraBoardEditor extends LitElement {
       ${!client?this.placement(path,false):nothing}${c.icon([...path,'icon'])}
       ${this.address(path)}
       ${c.input([...path,'domain'],'Domain')}${c.source([...path,'status'],'Status','mapping')}
-      ${this.metrics([...path,'metrics'])}${c.entity(str(n.detail_entity),'Detail entity',v=>this.set([...path,'detail_entity'],v||undefined))}
+      ${this.metrics([...path,'metrics'])}
       ${n.type==='router' && n.id && !client ? this.button('Set as Internet gateway',()=>this.set([...this.viewPath,'wan'],
         {...record(this.view.wan),type:'copper',source:n.id})):nothing}
       ${client ? this.roaming(path):html`<p>${this.t('Connections')}: ${links.map(l=>l.source===n.id?l.target:l.source).join(', ')||'—'}</p>
@@ -342,7 +345,6 @@ export class InfraBoardEditor extends LitElement {
       v=>this.set([...path,'type'],v),false):nothing}
       ${['icon','hostname','ip','domain','subnet'].map((key,i)=>c.input([...path,key],['Icon','Hostname','Static IP','Domain','Subnet'][i]))}
       ${c.source([...path,'ip_entity'],'Live IP')}${c.source([...path,'status'],'Status','mapping')}
-      ${c.entity(str(n.detail_entity),'Detail entity',v=>this.set([...path,'detail_entity'],v||undefined))}
       ${c.values([...path,'summary'],'Summary')}${kind==='mobiles'?html`${c.source([...path,'presence'],'Presence','mapping')}
         ${c.source([...path,'network'],'Network label')}`:nothing}
       ${c.source([...path,'containers'],'Containers','containers',html`${c.input([...path,'containers','name_key'],'Name field')}

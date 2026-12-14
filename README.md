@@ -116,19 +116,30 @@ building view to hide addresses (including domains), status dots, or connection
 graphics respectively. All default to `true`. Hiding connections keeps devices
 on their assigned floors and in their wired or wireless groups.
 
-Building rows show a distinct display name below the hostname even if there
-are no available metrics. The first available metric follows the name, or
-starts the line when there is no distinct name. Floors without wireless
+Building rows and rack entries use compact hostname, display-name and address
+columns. The first available metric appears underneath. Disable `compact_layout`
+in a building view for the stacked presentation. `show_subnet` displays the
+configured subnet below the roof title. `shorten_ip` abbreviates local IPv4
+addresses only for a configured `/24`; hover for the full address. Both options
+default to true and can be changed independently under **Appearance**.
+
+Wireless clients show only their icon, name (or ID) and address. An explicitly
+offline client disappears along with its links; a static WLAN connection with
+no status mapping does not imply an offline device. Floors without wireless
 clients use wider wired rows. In narrow rows, the address can move below
-the hostname while remaining right-aligned. Click the row to expand or collapse
-the remaining metrics. **Show all metrics** controls the current building
+the hostname while remaining right-aligned. Click a device row to toggle its
+additional metrics. **Show all metrics** toggles the remaining metrics for the current building
 view. Each card instance keeps its own selection until the dashboard reloads.
 The default is collapsed; set `expand_metrics: true` on a building view for
 an expanded start. Neither button changes the saved configuration.
 
-Click a metric to open its entity's more-info dialog. Click the device icon
-for `detail_entity`; if there is nothing to expand, the row also opens it.
+Click a metric to open its entity's more-info dialog. Legacy `detail_entity`
+settings are ignored; device clicks no longer open a separate entity dialog.
 Keyboard users can activate these controls with Enter or Space.
+
+Enable **Appearance → Wide and compact layout** (`wide_layout: true` on the
+building view) to give device columns more room. To increase the card's
+actual dashboard width, also allocate more columns in Home Assistant's Sections layout.
 
 ```yaml
 # Inside a device, using your own Home Assistant entity ID:
@@ -211,7 +222,7 @@ optional port numbers or names; they do not affect cable placement. The editor
 checks for duplicate links and port assignments. **Network** lists addresses,
 port assignments, missing entities and IPv4 subnet warnings. Under **Status**,
 select a state or attribute and add its current value to an explicit online
-or offline list. Set a detail entity to open HA's more-info dialog from the card.
+or offline list.
 
 **Appearance** configures visibility, link/status colors and the Internet label.
 Floor sizing and spacing live under **Floors**. In YAML, `appearance.colors`

@@ -31,7 +31,7 @@ test('topology resolves live WAN, nested services and explicit away presence wit
   };
   const scene = resolveTopology(config,states);
   assert.equal(scene.homes[0].externalIp,'observed address');
-  assert.equal(scene.mobiles[0].detail,'tracker');
+  assert.equal(scene.mobiles[0].detail,undefined);
   assert.deepEqual(scene.mobiles[0].labels,['Mobile data']);
   const services = scene.servers[0].children[0].children;
   assert.deepEqual(services.slice(-2).map(n => [n.name,n.labels]),[['Simple',[]],['Web',['example.org']]]);

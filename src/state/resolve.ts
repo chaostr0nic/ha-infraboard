@@ -2,7 +2,7 @@ import type { Building, Device } from '../config/building.js';
 import type { Mapping, Source } from '../config/shared.js';
 
 export type States = Record<string, { state: string; attributes: Record<string, unknown> } | undefined>;
-export interface LiveDevice extends Device { address?: string; online?: boolean; readings: {entity:string; text:string}[] }
+export interface LiveDevice extends Device { address?: string; wireless:boolean; online?: boolean; readings: {entity:string; text:string}[] }
 
 export function rawValue(source: Source | undefined, states: States) {
   if (!source) return;
@@ -23,9 +23,11 @@ export function mapped(mapping: Mapping | undefined, states: States) {
   if (mapping.offline.includes(state)) return false;
 }
 export function resolve(config: Building, states: States) {
+  const wirelessIds = new Set([...config.connections.filter(c=>c.type==='wlan').map(c=>c.target),...config.clients.map(c=>c.id)]);
   const live = (d: Device): LiveDevice => ({
+    wireless:wirelessIds.has(d.id),
     ...d, address: value(d.ip_entity, states) ?? d.ip, online: mapped(d.status, states),
-    readings: (d.metrics ?? []).flatMap(metric => {
+    readings: wirelessIds.has(d.id) ? [] : (d.metrics ?? []).flatMap(metric => {
       const reading = value(metric, states);
       if (!reading) return [];
       const unit = metric.unit ?? (!metric.attribute ? states[metric.entity]?.attributes.unit_of_measurement : undefined);
@@ -43,11 +45,16 @@ export function resolve(config: Building, states: States) {
     if (client.presence && mapped(client.presence, states) !== true) continue;
     const key = value(client.ap, states);
     const ap = key && Object.hasOwn(client.ap_map, key) ? devices.find(d => d.id === client.ap_map[key]) : undefined;
-    if (!ap && config.unknown_ap === 'omit') continue;
+    const resolved = live(client);
+    if (resolved.online === false || (!ap && config.unknown_ap === 'omit')) continue;
     if (!ap && !floors.some(f => f.id === unassigned)) floors.push({ id: unassigned, label: 'Unassigned' });
-    devices.push({ ...live(client), floor: ap?.floor ?? unassigned });
+    devices.push({ ...resolved, floor: ap?.floor ?? unassigned });
     if (ap) connections.push({ source: ap.id, target: client.id, type: 'wlan' });
   }
-  return { ...config, floors, devices, connections };
+  const hidden = new Set(devices.filter(d=>d.wireless && d.online===false).map(d=>d.id));
+  // Keep containment and cable endpoints consistent if a wireless host disappears.
+  for (const id of hidden) for (const d of devices) if (d.parent===id) hidden.add(d.id);
+  return { ...config, floors, devices:devices.filter(d=>!hidden.has(d.id)),
+    connections:connections.filter(c=>!hidden.has(c.source) && !hidden.has(c.target)) };
 }
 export type Resolved = ReturnType<typeof resolve>;

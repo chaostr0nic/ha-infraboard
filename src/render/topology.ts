@@ -28,8 +28,7 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
   const bottom = cursor + 6;
   return { bottom, graphic:svg`<svg x=${x} y=${y} width=${w} height=${bottom-y}>
     ${house ? svg`<path class="frame" fill="none" d=${`M1 36 L${w/2} 1 L${w-1} 36 Z`}/>` : nothing}
-    <g data-detail=${n.detail ?? nothing} role=${n.detail ? 'button' : nothing} tabindex=${n.detail ? '0' : nothing}
-       aria-label=${n.detail ? `Details: ${n.name}` : nothing}>
+    <g>
       <title>${[n.name,n.externalIp,...n.labels,n.subnet].filter(Boolean).join(' · ')}</title>
       <rect x="1" y=${top-y} width=${w-2} height=${bottom-top-1} rx="4" class="frame" fill="#64748b" fill-opacity=".09"/>
       <foreignObject x="10" y=${top-y+6} width="16" height="16">

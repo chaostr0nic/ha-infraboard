@@ -20,6 +20,9 @@ export const styles = css`
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
   .metric-line { overflow:hidden; }
   .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:10.5px; }
+  .device-header .device-name { margin-inline-start:2px; }
+  .device-header.columns { display:grid; grid-template-columns:var(--hostname-column) minmax(0,1fr) max-content; }
+  .device-header.columns .device-name { margin:0; }
   .device-header.stacked { flex-direction:column; align-items:stretch; justify-content:center; gap:1px; }
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
@@ -44,32 +47,31 @@ function renderRow(r: Row, g: Geometry) {
   const size = inline ? 14 : 18;
   const iconX = x+(r.style === 'child' ? 1 : 7);
   const textX = x+(r.style === 'child' ? 20 : inline ? 26 : 30);
-  const address = g.showAddress ? d.address ?? d.domain : undefined;
-  const expandable=d.readings.length>1;
+  const address = g.showAddress ? d.address ?? (d.wireless ? undefined : d.domain) : undefined;
+  const primary = d.wireless ? d.name : d.id;
   const readings=r.expanded ? d.readings : d.readings.slice(0,1);
-  const alias=d.name!==d.id ? d.name : undefined;
-  const inset=g.showStatus && d.online!==undefined ? 16 : 6;
-  return svg`<g data-expand=${expandable ? d.id : nothing} data-detail=${!expandable && d.detail_entity || nothing}
-    role=${expandable || d.detail_entity ? 'button' : nothing} tabindex=${expandable || d.detail_entity ? '0' : nothing}
-    aria-expanded=${expandable ? String(r.expanded) : nothing} aria-label=${d.id}>
+  const alias=!d.wireless && !r.inlineName && d.name!==d.id ? d.name : undefined;
+  const inset=g.showStatus && !d.wireless && (g.compact || d.online!==undefined) ? 16 : 6;
+  const expandable=d.readings.length>1;
+  return svg`<g aria-label=${d.id} data-expand=${expandable ? d.id : nothing} role=${expandable ? 'button' : nothing}
+    tabindex=${expandable ? '0' : nothing} aria-expanded=${expandable ? String(r.expanded) : nothing}>
     <title>${[d.id,address].filter(Boolean).join(' · ')}</title>
     <rect class=${r.style==='child' ? '' : 'frame'} x=${x} y=${y} width=${w} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${r.style==='child' ? 0 : ap ? .09 : .12}/>
-    <foreignObject x=${iconX} y=${y+(h-size)/2} width=${size} height=${size}
-      data-detail=${d.detail_entity ?? nothing} role=${expandable && d.detail_entity?'button':nothing}
-      tabindex=${expandable && d.detail_entity?'0':nothing} aria-label=${d.detail_entity ?? nothing}>
+    <foreignObject x=${iconX} y=${y+(h-size)/2} width=${size} height=${size}>
       ${html`<ha-icon style=${`display:block;--mdc-icon-size:${size}px;line-height:${size}px`}
         .icon=${d.icon ?? icons[d.type] ?? 'mdi:devices'}></ha-icon>`}
     </foreignObject>
     <foreignObject x=${textX} y=${y} width=${Math.max(1,x+w-textX-inset)} height=${h}>
-      ${html`<div class="device-lines"><div class=${r.stackedAddress?'device-header stacked':'device-header'} style=${`height:${r.headerHeight}px`}>
-        <strong title=${d.id}>${d.id}</strong>${address ? html`<span title=${address}>${address}</span>` : nothing}
+      ${html`<div class="device-lines"><div class=${r.inlineName?'device-header columns':r.stackedAddress?'device-header stacked':'device-header'} style=${`height:${r.headerHeight}px;--hostname-column:${r.nameOffset-4}px`}>
+        <strong title=${primary}>${primary}</strong>${r.inlineName ? html`<span class="device-name">${d.name}</span>` : nothing}
+        ${address ? html`<span title=${address}>${r.addressLabel}</span>` : nothing}
       </div>${alias && !readings.length ? html`<div class="metric-line" style=${`height:${metricLineHeight}px`}><span title=${alias}>${alias}</span></div>`:nothing}
-      ${readings.map((m,i)=>html`<div class="metric-line" style=${`height:${metricLineHeight}px`}>
+      ${readings.map((m,i)=>html`<div class="metric-line" style=${`height:${metricLineHeight}px;padding-left:${r.inlineName ? r.nameOffset : 0}px`}>
         ${i===0 && alias ? html`<span title=${alias}>${alias}</span> · `:nothing}
         <span data-detail=${m.entity} role="button" tabindex="0" title=${m.text}>${m.text}</span></div>`)}</div>`}
     </foreignObject>
-    ${!g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-8} cy=${r.headerHeight/2+y}
+    ${d.wireless || !g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-8} cy=${r.headerHeight/2+y}
       r="2.7" fill=${d.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
@@ -77,10 +79,10 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
   const colors = { lan:'var(--infraboard-lan,#3788d8)', logical:'var(--infraboard-wlan,#8995a5)', wan:'var(--infraboard-wan,#d97706)' };
   return html`<ha-card>${toolbar}<svg class=${animations?'animated':''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <path d=${`M5 65 L${g.width/2} 5 L${g.width-5} 65 Z`} fill="none" stroke="#64748b"/>
-    <text x=${g.width/2} y="46" font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
+    <text x=${g.width/2} y=${g.subnet ? 40 : 46} font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
+    ${g.subnet ? svg`<text class="secondary" x=${g.width/2} y="56" font-size="10" text-anchor="middle">${g.subnet}</text>` : nothing}
     ${g.floors.map(f => svg`<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
       <text x=${g.labelX} y=${f.y+18} font-size="12" font-weight="bold">${f.label}</text>`)}
-    ${g.shaft ? svg`<rect x=${g.shaft.x} y=${g.shaft.y} width=${g.shaft.w} height=${g.shaft.h} fill="var(--infraboard-lan,#3788d8)" fill-opacity=".07"/>` : nothing}
     ${g.groups.map(f => svg`<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="4" fill="#64748b" fill-opacity=".12"/>
       <text x=${f.x+13} y=${f.y+15} font-size="10" font-weight="bold">${f.label}</text>`)}
     ${g.paths.map(p => svg`<path d=${p.d} fill="none" stroke=${colors[p.ink]} stroke-width=${p.ink === 'logical' ? 1 : 1.7} stroke-linejoin="round"/>`)}

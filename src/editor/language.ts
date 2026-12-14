@@ -1,4 +1,7 @@
 const german: Record<string,string> = {
+  'Compact device rows':'Kompaktes Gerätelayout', 'Shorten local IP addresses':'Lokale IP-Adressen verkürzen',
+  'Show subnet in roof':'Subnetz im Dach anzeigen',
+  'Wide and compact layout':'Breite, kompakte Ansicht',
   Animations:'Animationen', 'Expand metrics by default':'Alle Metriken standardmäßig anzeigen',
   'Show all metrics':'Alle Metriken anzeigen', 'Collapse all metrics':'Alle Metriken einklappen',
   General:'Allgemein', Views:'Ansichten', Building:'Gebäude', Topology:'Topologie', Floors:'Stockwerke',
@@ -11,7 +14,7 @@ const german: Record<string,string> = {
   'Minimum height':'Mindesthöhe', 'Wired spacing':'LAN-Abstand', 'Wireless spacing':'WLAN-Abstand',
   'Show addresses':'Adressen anzeigen', 'Show status':'Status anzeigen', 'Show connections':'Verbindungen anzeigen',
   'Reset colors':'Standardfarben', 'Static IP':'Statische IP', 'Live IP':'IP aus Entität',
-  'Detail entity':'Entität für Mehr-Info', Attributes:'Attribute', Attribute:'Attribut', Entity:'Entität',
+  Attributes:'Attribute', Attribute:'Attribut', Entity:'Entität',
   'Entity state':'Entitätszustand', 'Current value':'Aktueller Wert', 'Entity missing':'Entität fehlt',
   'Not mapped':'Nicht zugeordnet', 'Use current value':'Aktuellen Wert übernehmen',
   'Online values':'Online-Werte', 'Offline values':'Offline-Werte', Metrics:'Messwerte', Unit:'Einheit',

@@ -43,3 +43,9 @@ glyph rendering still needs an in-dashboard check.
 ## 0.4.1
 - [x] Restore visible display names independently of metrics and give building rows more label space and padding.
 - [x] Show the project logo in the repository README and HACS detail page.
+
+## 0.5.0
+- [x] Add compact device and rack columns, local /24 address labels and an optional roof subnet.
+- [x] Simplify WLAN client rows and omit explicitly offline clients and their cables.
+- [x] Remove the LAN shaft background and device detail entity; retain individual and view-wide metric expansion.
+- [x] Add an optional wide building layout with inline display names when space permits.

@@ -2,7 +2,7 @@ import { bindings, displayName, fail, list, object, optional, text, unique, type
 export interface Metric extends Source { label?: string; unit?: string }
 export interface Device {
   id: string; name: string; type: string; icon?: string; floor?: string; parent?: string;
-  ip?: string; domain?: string; ip_entity?: Source; status?: Mapping; metrics?: Metric[]; detail_entity?: string;
+  ip?: string; domain?: string; ip_entity?: Source; status?: Mapping; metrics?: Metric[];
 }
 export interface Group { id: string; name: string; floor?: string; parent?: string }
 export interface Connection {
@@ -16,10 +16,11 @@ export interface Floor {
   id: string; label: string; min_height?: number; lan_gap?: number; wlan_gap?: number;
 }
 export interface Building {
+  subnet?:string; compact_layout:boolean; shorten_ip:boolean; show_subnet:boolean;
   id: string; title: string; name: string; floors: Floor[];
   devices: Device[]; groups: Group[]; connections: Connection[]; clients: Client[];
   unknown_ap: 'unassigned' | 'omit'; wan?: { source: string; label: string };
-  entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean; expand_metrics: boolean;
+  entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean; expand_metrics: boolean; wide_layout:boolean;
 }
 
 export function parseConfig(input: unknown): Building {
@@ -37,7 +38,6 @@ export function parseConfig(input: unknown): Building {
       id: text(d.id, 'device.id'), name: displayName(d,'device'), type: text(d.type, 'device.type'),
       floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
       ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
-      detail_entity: optional(d.detail_entity, 'detail_entity'),
       ip_entity: d.ip_entity === undefined ? undefined : source(d.ip_entity, 'ip_entity'),
       status: mapping(d.status, 'status'),
       metrics: d.metrics === undefined ? undefined : list(d.metrics, 'metrics').map((item, index) => {
@@ -127,6 +127,7 @@ export function parseConfig(input: unknown): Building {
   if (unknown_ap !== 'unassigned' && unknown_ap !== 'omit') fail('unknown_ap', 'expected unassigned or omit');
   return { id: text(v.id, 'view.id'), name: displayName(v,'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
     floors, devices, groups, connections, clients, unknown_ap, wan, entities,
+    subnet:optional(v.subnet,'subnet'), compact_layout:visible('compact_layout'), shorten_ip:visible('shorten_ip'), show_subnet:visible('show_subnet'),
     show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections'),
-    expand_metrics:visible('expand_metrics',false) };
+    expand_metrics:visible('expand_metrics',false), wide_layout:visible('wide_layout',false) };
 }
