@@ -14,6 +14,8 @@ One generic card with independently configurable views; optional tabs or separat
 - 0.5.0: aligned compact device rows, local address abbreviations, roof subnet and simplified wireless clients.
 - 0.5.4: responsive building width and independently mapped WAN link status.
 - 0.6.0: automatic wireless roaming by AP MAC or BSSID with optional manual overrides.
+- 0.6.2: click-to-edit navigation and selection in the visual preview.
+- 0.7.0: tracker-based setup and import, automatic status and configuration simplification.
 
 Future release scope and numbering are decided by the maintainer. The card
 consumes existing Home Assistant frontend state without polling, vendor APIs

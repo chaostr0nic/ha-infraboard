@@ -92,3 +92,10 @@ glyph rendering still needs an in-dashboard check.
 - [x] Link preview clicks to visual editor sections and metrics within the same card dialog.
 - [x] Synchronize view selection and highlight editable building and topology elements.
 - [ ] Confirm click-to-edit in Home Assistant's standard and Sections card dialogs.
+
+## 0.7.0
+- [x] Support automatic and inverted status, explicit overrides and optional WAN inheritance.
+- [x] Resolve tracker attributes, show WLAN dots and optionally retain offline wireless rows.
+- [x] Add tracker previews, existing client conversion, filtered multi-import and cleanup preview.
+- [x] Add metric shorthand and label suggestions, Nintendo Switch and television device types.
+- [ ] Verify native picker, roaming, batch import and cleanup in Home Assistant.

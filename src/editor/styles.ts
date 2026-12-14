@@ -2,6 +2,7 @@ import { css } from 'lit';
 export const editorStyles = css`
   :host{display:block;color:var(--primary-text-color);font:inherit;--edge:var(--divider-color,#8885);--bg:var(--card-background-color,#fff)}
   *{box-sizing:border-box}header,.toolbar,.actions,.tile,.check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .check,.panel,code{overflow-wrap:anywhere}
   header{margin:8px 0 16px}header strong{font-size:1.15em} h3{margin:14px 0 8px}small{color:var(--secondary-text-color);overflow-wrap:anywhere}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin:12px 0}
   button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--edge);border-radius:8px;max-width:100%;padding:8px}

@@ -2,6 +2,7 @@ import { bindings, displayName, fail, list, object, optional, text, unique, type
 
 export interface ContainerList extends Source { name_key: string; domain_key?: string }
 export interface TopologyNode {
+  tracker?:string; autoName?:boolean;
   name: string; icon?: string; hostname?: string; ip?: string; domain?: string;
   subnet?: string; summary: string[]; ip_entity?: Source; status?: Mapping;
   children: TopologyNode[]; containers?: ContainerList;
@@ -11,7 +12,7 @@ export interface Mobile extends TopologyNode { id: string; presence: Mapping; ne
 export interface Topology { id: string; name: string; entities: Set<string>; hosts: Host[]; mobiles: Mobile[] }
 
 export function parseTopology(view: Record<string,unknown>): Topology {
-  const { entities, source, mapping } = bindings();
+  const { entities, source, mapping, tracker:bindTracker } = bindings();
   const ids:string[] = [];
   function node(input: unknown, path: string): TopologyNode {
     const n = object(input,path);
@@ -24,10 +25,11 @@ export function parseTopology(view: Record<string,unknown>): Topology {
         domain_key: optional(c.domain_key,'domain_key') };
       if (!containers.attribute) fail('containers.attribute','expected an HA attribute containing a list');
     }
-    return { name: displayName(n,path), icon: field('icon'), hostname: field('hostname'),
+    const tracker=bindTracker(n.tracker);
+    return { tracker, autoName:!!tracker && !n.name, name: displayName(n,path), icon: field('icon'), hostname: field('hostname'),
       ip: field('ip'), domain: field('domain'), subnet: field('subnet'),
       ip_entity: n.ip_entity === undefined ? undefined : source(n.ip_entity,'ip_entity'),
-      status: mapping(n.status,'status'), containers,
+      status: mapping(n.status ?? tracker,'status'), containers,
       summary: list(n.summary ?? [],'summary').map(s => text(s,'summary')),
       children: list(n.children ?? [],'children').map((child,i) => node(child,`${path}.children[${i}]`)) };
   }
@@ -39,7 +41,7 @@ export function parseTopology(view: Record<string,unknown>): Topology {
   const mobiles = list(view.mobiles ?? [],'mobiles').map((input,i): Mobile => {
     const n = object(input,`mobiles[${i}]`);
     return { ...node(n,`mobiles[${i}]`), id: text(n.id,'mobile.id'),
-      presence: mapping(n.presence,'presence') ?? fail('mobile.presence','expected an explicit presence mapping'),
+      presence: mapping(n.presence ?? n.tracker,'presence') ?? fail('mobile.presence','expected a tracker or presence mapping'),
       network: n.network === undefined ? undefined : source(n.network,'network') };
   });
   unique(ids,'topology devices');

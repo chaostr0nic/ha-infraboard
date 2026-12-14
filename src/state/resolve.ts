@@ -2,7 +2,7 @@ import { normalizeMac, type Building, type Client, type Device } from '../config
 import type { Mapping, Source } from '../config/shared.js';
 
 export type States = Record<string, { state: string; attributes: Record<string, unknown> } | undefined>;
-export interface LiveDevice extends Device { address?: string; wireless:boolean; online?: boolean; readings: {entity:string; text:string}[] }
+export interface LiveDevice extends Device { hostname?:string; address?: string; wireless:boolean; online?: boolean; readings: {entity:string; text:string}[] }
 
 export function rawValue(source: Source | undefined, states: States) {
   if (!source) return;
@@ -26,11 +26,27 @@ export function metricValue(source: Source, states: States) {
   if (rounded === '-0') return '0';
   return text.includes(',') ? rounded.replace('.', ',') : rounded;
 }
+const positive=new Set(['on','online','running','connected','home','active','up','true']);
+const negative=new Set(['off','offline','stopped','disconnected','not_home','inactive','down','false','suspended']);
 export function mapped(mapping: Mapping | undefined, states: States) {
   const state = value(mapping, states);
   if (!mapping || state === undefined) return;
-  if (mapping.online.includes(state)) return true;
-  if (mapping.offline.includes(state)) return false;
+  if (mapping.automatic) {
+    const key=state.toLowerCase();
+    if (positive.has(key)) return !mapping.invert;
+    if (negative.has(key)) return !!mapping.invert;
+  } else {
+    if (mapping.online.includes(state)) return !mapping.invert;
+    if (mapping.offline.includes(state)) return !!mapping.invert;
+  }
+}
+export function trackerInfo(entity:string,states:States) {
+  const attr=(attribute:string)=>value({entity,attribute},states);
+  const hostname=attr('host_name');
+  return {hostname,name:attr('friendly_name') ?? hostname,ip:attr('ip'),mac:attr('mac'),
+    ap:attr('ap_mac'),network:attr('essid'),radio:attr('radio_proto'),
+    guest:attr('is_guest') ?? attr('is_guest_by_uap'),
+    online:mapped({entity,automatic:true,online:[],offline:[]},states)};
 }
 export function accessPoints(config:Building, states:States) {
   const aps=new Map(config.devices.filter(d=>d.type==='access-point').map(d=>[d.id,d]));
@@ -62,17 +78,21 @@ export function accessPoints(config:Building, states:States) {
 export function resolve(config: Building, states: States) {
   const aps=accessPoints(config,states);
   const wirelessIds = new Set([...config.connections.filter(c=>c.type==='wlan').map(c=>c.target),...config.clients.map(c=>c.id)]);
-  const live = (d: Device): LiveDevice => ({
-    wireless:wirelessIds.has(d.id),
-    ...d, address: value(d.ip_entity, states) ?? d.ip, online: mapped(d.status, states),
-    readings: wirelessIds.has(d.id) ? [] : (d.metrics ?? []).flatMap(metric => {
-      const reading = metricValue(metric, states);
-      if (!reading) return [];
-      const unit = metric.unit ?? (!metric.attribute ? states[metric.entity]?.attributes.unit_of_measurement : undefined);
-      const measurement = typeof unit === 'string' && unit ? `${reading} ${unit}` : reading;
-      return [{entity:metric.entity, text:metric.label ? `${metric.label}: ${measurement}` : measurement}];
-    })
-  });
+  const live = (d: Device): LiveDevice => {
+    const info=d.tracker ? trackerInfo(d.tracker,states) : undefined;
+    const wireless=wirelessIds.has(d.id);
+    return {
+      ...d, wireless, hostname:info?.hostname, name:d.autoName ? info?.name ?? d.name : d.name,
+      address:value(d.ip_entity,states) ?? d.ip ?? info?.ip, online:mapped(d.status,states),
+      readings:wireless ? [] : (d.metrics ?? []).flatMap(metric => {
+        const reading = metricValue(metric, states);
+        if (!reading) return [];
+        const unit = metric.unit ?? (!metric.attribute ? states[metric.entity]?.attributes.unit_of_measurement : undefined);
+        const measurement = typeof unit === 'string' && unit ? `${reading} ${unit}` : reading;
+        return [{entity:metric.entity, text:metric.label ? `${metric.label}: ${measurement}` : measurement}];
+      })
+    };
+  };
   const roaming = new Set(config.clients.map(c => c.id));
   const devices = config.devices.filter(d => !roaming.has(d.id)).map(live);
   const connections = config.connections.filter(c => !roaming.has(c.target) && !roaming.has(c.source));
@@ -80,15 +100,18 @@ export function resolve(config: Building, states: States) {
   let unassigned = 'unassigned';
   while (floors.some(f => f.id === unassigned)) unassigned += '-';
   for (const client of config.clients) {
-    if (client.presence && mapped(client.presence, states) !== true) continue;
+    const present=mapped(client.presence,states);
+    if (client.presence && present!==true && !(config.show_offline_clients && present===false)) continue;
     const ap = aps.match(client);
     const resolved = live(client);
-    if (resolved.online === false || (!ap && config.unknown_ap === 'omit')) continue;
+    if (present===false) resolved.online=false;
+    if (resolved.online===undefined && !client.status) resolved.online=present;
+    if ((resolved.online===false && !config.show_offline_clients) || (!ap && config.unknown_ap === 'omit')) continue;
     if (!ap && !floors.some(f => f.id === unassigned)) floors.push({ id: unassigned, label: 'Unassigned' });
     devices.push({ ...resolved, floor: ap?.floor ?? unassigned });
     if (ap) connections.push({ source: ap.id, target: client.id, type: 'wlan' });
   }
-  const hidden = new Set(devices.filter(d=>d.wireless && d.online===false).map(d=>d.id));
+  const hidden = new Set(devices.filter(d=>!config.show_offline_clients && d.wireless && d.online===false).map(d=>d.id));
   // Keep containment and cable endpoints consistent if a wireless host disappears.
   for (const id of hidden) for (const d of devices) if (d.parent===id) hidden.add(d.id);
   return { ...config, floors, wanOnline:mapped(config.wan?.status,states), devices:devices.filter(d=>!hidden.has(d.id)),

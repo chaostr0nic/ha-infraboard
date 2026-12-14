@@ -1,4 +1,17 @@
 const german: Record<string,string> = {
+  'nintendo-switch':'Nintendo Switch', television:'Fernseher', client:'Endgerät',
+  'Advanced settings':'Erweiterte Einstellungen', 'Device tracker':'Gerätetracker',
+  'Use existing tracker':'Vorhandenen Tracker übernehmen',
+  'Add device tracker':'Gerätetracker hinzufügen', 'Add manually':'Manuell hinzufügen',
+  'Detected automatically':'Automatisch erkannt', 'Show offline WLAN devices':'Offline-WLAN-Geräte anzeigen',
+  'Use router status':'Status vom Router übernehmen', 'Invert status':'Status invertieren',
+  Manual:'Manuell', 'Manual values':'Eigene Werte', 'Radio':'WLAN-Standard', Guest:'Gastgerät',
+  'Import WLAN devices':'WLAN-Geräte importieren', 'Hide configured devices':'Bereits konfigurierte ausblenden',
+  'Show guests':'Gastgeräte anzeigen', 'Connected only':'Nur verbundene Geräte anzeigen',
+  'Import selection':'Auswahl importieren', 'Select all':'Alle auswählen', 'Clear selection':'Auswahl aufheben',
+  'Simplify configuration':'Konfiguration vereinfachen', 'Nothing to simplify':'Keine überflüssigen Felder gefunden',
+  'Remove these fields from all views?':'Diese Felder aus den aufgeführten Ansichten entfernen?',
+  'Apply changes':'Änderungen übernehmen', Temperature:'Temperatur', Free:'Frei', Uptime:'Betriebszeit',
   'AP MAC address':'MAC-Adresse des Access Points', 'AP MAC from entity':'AP-MAC aus Entität',
   'Additional MAC addresses / BSSIDs':'Weitere MAC-Adressen / BSSIDs',
   'Detected AP':'Erkannter AP', 'Duplicate AP MAC':'Doppelte AP-MAC', 'Manual AP overrides':'Manuelle AP-Zuordnungen',
@@ -55,5 +68,6 @@ const german: Record<string,string> = {
   Throughput:'Durchsatz', 'Active ports':'Aktive Ports', Battery:'Akkustand', Runtime:'Laufzeit', Memory:'Arbeitsspeicher',
   Storage:'Speicherbelegung'
 };
+const english:Record<string,string>={'nintendo-switch':'Nintendo Switch',television:'Television',client:'Client'};
 export const translator = (language?: string) => (key: string) =>
-  language?.toLowerCase().startsWith('de') ? german[key] ?? key : key;
+  (language?.toLowerCase().startsWith('de') ? german : english)[key] ?? key;

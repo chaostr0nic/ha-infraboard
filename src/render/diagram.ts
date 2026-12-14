@@ -3,6 +3,7 @@ import { metricLineHeight, type Geometry, type Row } from '../layout/building.js
 import type { Building } from '../config/building.js';
 
 export const icons: Record<string,string> = {
+  'nintendo-switch':'mdi:nintendo-switch', television:'mdi:television', client:'mdi:devices',
   'access-point': 'mdi:access-point', router: 'mdi:router-wireless', switch: 'mdi:switch',
   server: 'mdi:server', service: 'mdi:cube-outline', ups: 'mdi:battery-charging',
   nas: 'mdi:nas', desktop: 'mdi:desktop-classic', camera: 'mdi:cctv', doorbell: 'mdi:doorbell-video',
@@ -70,7 +71,7 @@ function renderRow(r: Row, g: Geometry, target?:string) {
   const textX = x+r.textInset;
   const inset=r.rightInset;
   return svg`<g aria-label=${d.name} data-edit=${target ?? nothing}>
-    <title>${d.id}</title>
+    <title>${d.hostname ?? d.id}</title>
     <rect class=${r.style==='child' ? '' : 'frame'} x=${x} y=${y} width=${w} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${r.style==='child' ? 0 : ap ? .09 : .12}/>
     <foreignObject x=${iconX} y=${y+(h-size)/2} width=${size} height=${size}>
@@ -78,7 +79,7 @@ function renderRow(r: Row, g: Geometry, target?:string) {
         .icon=${d.icon ?? icons[d.type] ?? 'mdi:devices'}></ha-icon>`}
     </foreignObject>
     <foreignObject x=${textX} y=${y} width=${Math.max(1,x+w-textX-inset)} height=${h}>
-      ${html`<div class="device-lines" title=${d.id}><div class=${r.stackedAddress?'device-header stacked':'device-header'} style=${`height:${r.headerHeight}px`}>
+      ${html`<div class="device-lines" title=${d.hostname ?? d.id}><div class=${r.stackedAddress?'device-header stacked':'device-header'} style=${`height:${r.headerHeight}px`}>
         <strong>${d.name}</strong>${r.address ? html`<span>${r.address}</span>` : nothing}
       </div>${r.metricLines.map(line=>html`<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
         ${line.map((m,i)=>html`${i ? html`<span aria-hidden="true">·</span>` : nothing}
@@ -86,7 +87,7 @@ function renderRow(r: Row, g: Geometry, target?:string) {
             {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.text}</button>`)}
       </div>`)}</div>`}
     </foreignObject>
-    ${d.wireless || !g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-10} cy=${r.headerHeight/2+y}
+    ${!g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-10} cy=${r.headerHeight/2+y}
       r="4" class=${d.online ? 'status-dot online' : 'status-dot offline'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }

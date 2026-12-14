@@ -1,4 +1,5 @@
 import { html, nothing, type TemplateResult } from 'lit';
+import { metricLabel } from '../config/shared.js';
 import { mapped, metricValue, value, type States } from '../state/resolve.js';
 import { at, items, record, str, type Data, type Path, type Value } from './model.js';
 
@@ -12,7 +13,9 @@ export class Controls {
   constructor(readonly data:Data, readonly ha:EditorHA, readonly t:(key:string)=>string,
     readonly set:(path:Path,value?:Value)=>void) {}
   input(path:Path,label:string, type='text', onChange?:(value:string)=>string|void) {
-    return html`<label>${this.t(label)}<input type=${type} ?required=${path.at(-1)==='id'} .value=${str(at(this.data,path))}
+    const parent=path.at(-1)==='label' && path.at(-3)==='metrics' ? at(this.data,path.slice(0,-1)) : undefined;
+    const current=typeof parent==='string' ? metricLabel(parent) : at(this.data,path);
+    return html`<label>${this.t(label)}<input type=${type} ?required=${path.at(-1)==='id'} .value=${str(current)}
       @change=${(event:Event)=>{
         const el = event.target as HTMLInputElement;
         if (onChange) {
@@ -34,9 +37,9 @@ export class Controls {
     return html`<label class="check"><input type="checkbox" .checked=${Boolean(at(this.data,path) ?? fallback)}
       @change=${(e:Event)=>this.set(path,(e.target as HTMLInputElement).checked)}>${this.t(label)}</label>`;
   }
-  entity(id:string,label:string, change:(v:string)=>void) {
+  entity(id:string,label:string, change:(v:string)=>void,domain?:string) {
     const picker = customElements.get('ha-selector') ? html`<ha-selector .hass=${this.ha}
-      .selector=${{entity:{}}} .value=${id || undefined} .label=${this.t(label)}
+      .selector=${{entity:domain ? {domain} : {}}} .value=${id || undefined} .label=${this.t(label)}
       @value-changed=${(e:CustomEvent)=>{e.stopPropagation(); if ((e.detail.value ?? '') !== id) change(e.detail.value ?? '');}}></ha-selector>`
       : html`<label>${this.t(label)}<input list="ib-entities" .value=${id}
         @change=${(e:Event)=>change((e.target as HTMLInputElement).value.trim())}></label>`;
@@ -64,18 +67,31 @@ export class Controls {
     const reading = kind==='metric' ? metricValue(binding,this.ha.states) : value(binding,this.ha.states);
     const update = (key:string,v?:string) => {
       const next = {...obj};
+      if (key==='attribute' && typeof raw==='string' && suggestion) next.label=suggestion;
       if (v) next[key]=v; else delete next[key];
       this.set(path,next);
     };
     const attrs = Object.keys(this.ha.states[id]?.attributes ?? {});
-    const online = kind === 'mapping' ? mapped({...binding,online:items(obj.online).map(str),offline:items(obj.offline).map(str)},this.ha.states) : undefined;
+    const automatic=obj.online===undefined && obj.offline===undefined;
+    const online = kind === 'mapping' ? mapped({...binding,automatic,invert:obj.invert===true,online:items(obj.online).map(str),offline:items(obj.offline).map(str)},this.ha.states) : undefined;
+    const suggestion=kind==='metric' ? metricLabel(id) : undefined;
     return html`<details><summary>${this.t(label)} <small>${id}</small>
       ${online === undefined ? nothing : html`<span class=${online?'online':'offline'}>●</span>`}</summary>
-      ${this.entity(id,'Entity',v=>update('entity',v))}
+      ${this.entity(id,'Entity',v=>{
+        if (!v && kind!=='metric') this.set(path,undefined);
+        else if (v && (kind==='mapping'||kind==='metric') && Object.keys(obj).every(k=>k==='entity')) this.set(path,v);
+        else update('entity',v);
+      })}
       ${this.pick('Attribute',attribute,attrs.map(a=>[a,a]),v=>update('attribute',v))}
       ${id ? html`<small>${this.t('Current value')}: ${reading ?? '—'}</small>` : nothing}
       ${kind==='mapping' ? html`<p>${this.t('Status preview')}: ${online===undefined?this.t('No status dot'):online?'🟢 Online':'🔴 Offline'}</p>`:nothing}
-      ${kind==='mapping' ? html`${this.values([...path,'online'],'Online values',reading)}${this.values([...path,'offline'],'Offline values',reading)}`:nothing}
+      ${kind==='mapping' && id ? html`${this.toggle([...path,'invert'],'Invert status',false)}
+        <details><summary>${this.t('Manual values')} · ${this.t(automatic?'Automatic':'Manual')}</summary>
+        ${!automatic ? html`<button @click=${()=>{
+          const next={...obj};delete next.online;delete next.offline;this.set(path,next);
+        }}>${this.t('Automatic')}</button>`:nothing}
+        ${this.values([...path,'online'],'Online values',reading)}${this.values([...path,'offline'],'Offline values',reading)}</details>`:nothing}
+      ${suggestion && !obj.label ? html`<button @click=${()=>update('label',this.t(suggestion))}>${this.t('Label')}: ${this.t(suggestion)}</button>`:nothing}
       ${extras ?? nothing}
       ${raw !== undefined ? html`<button @click=${()=>this.set(path,undefined)}>${this.t('Remove')}</button>`:nothing}
     </details>`;

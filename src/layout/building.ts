@@ -88,7 +88,7 @@ export function layout(model: Resolved) {
   function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style']) {
     const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
     const textInset = style==='child' ? 23 : style==='rack' ? 30 : 35;
-    const rightInset = model.show_status && !device.wireless ? 20 : 10;
+    const rightInset = model.show_status && (!device.wireless || device.online!==undefined) ? 20 : 10;
     const available = Math.max(12, w-textInset-rightInset);
     const addressWidth = address ? labelWidth(address,false) : 0;
     const stackedAddress = Boolean(address && available-addressWidth-4 < 38);
@@ -150,7 +150,7 @@ export function layout(model: Resolved) {
       const clients = members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id));
       for (const d of clients) placeWireless(d);
       const bottom = row(ap, left, y, wiredWidth, 30, 'ap');
-      waves.push({ x: left+wiredWidth+16, y: (y+bottom)/2, active:clients.length>0 });
+      waves.push({ x: left+wiredWidth+16, y: (y+bottom)/2, active:clients.some(d=>d.online!==false) });
       y = logical(ap, left, bottom, wiredRight);
       const wiredClients = [...localLinks].filter(c => c.source === ap.id);
       for (const c of wiredClients) {

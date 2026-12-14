@@ -1,5 +1,5 @@
 import type { Topology, TopologyNode } from '../config/topology.js';
-import { mapped, rawValue, value, type States } from './resolve.js';
+import { mapped, rawValue, trackerInfo, value, type States } from './resolve.js';
 
 export interface GlobalNode {
   target?:string;
@@ -20,9 +20,11 @@ export function resolveTopology(config: Topology, states: States) {
         }
       }
     }
-    const address = value(n.ip_entity,states) ?? n.ip;
-    const labels = [n.hostname,home ? undefined : address,n.domain].filter((s): s is string => !!s);
-    return { target, name:n.name, icon:n.icon ?? icon, online:mapped(n.status,states),
+    const info=n.tracker ? trackerInfo(n.tracker,states) : undefined;
+    const address = value(n.ip_entity,states) ?? n.ip ?? (home ? undefined : info?.ip);
+    const name=n.autoName ? info?.name ?? n.name : n.name;
+    const labels = [n.hostname ?? (info?.hostname!==name ? info?.hostname : undefined),home ? undefined : address,n.domain].filter((s): s is string => !!s);
+    return { target, name, icon:n.icon ?? icon, online:mapped(n.status,states),
       labels, summary:n.summary, children, subnet:n.subnet, externalIp:home ? address : undefined };
   }
   return { title:config.name,

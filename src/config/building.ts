@@ -1,6 +1,7 @@
-import { bindings, displayName, fail, list, object, optional, text, unique, type Source, type Mapping } from './shared.js';
+import { bindings, displayName, fail, flag, list, metricLabel, object, optional, text, trackerId, unique, type Source, type Mapping } from './shared.js';
 export interface Metric extends Source { label?: string; unit?: string }
 export interface Device {
+  tracker?:string; autoName?:boolean;
   id: string; name: string; type: string; icon?: string; floor?: string; parent?: string;
   ip?: string; domain?: string; ip_entity?: Source; status?: Mapping; metrics?: Metric[];
   mac?:string; macs?:string[]; mac_entity?:Source;
@@ -9,9 +10,8 @@ export interface Group { id: string; name: string; floor?: string; parent?: stri
 export interface Connection {
   source: string; target: string; type: 'lan' | 'wlan'; poe?: boolean; source_port?: string; target_port?: string;
 }
-export interface Client {
-  id: string; name: string; type: string; icon?: string; ap: Source;
-  ap_map: Record<string, string>; ip_entity?: Source; status?: Mapping; presence?: Mapping;
+export interface Client extends Device {
+  ap: Source; ap_map: Record<string, string>; presence?: Mapping;
 }
 export interface Floor {
   id: string; label: string; min_height?: number; lan_gap?: number; wlan_gap?: number;
@@ -22,6 +22,7 @@ export const deviceWidths = {
 };
 export interface Building {
   lan_width:number; wlan_width:number;
+  show_offline_clients:boolean;
   subnet?:string; show_subnet:boolean;
   id: string; title: string; name: string; floors: Floor[];
   devices: Device[]; groups: Group[]; connections: Connection[]; clients: Client[];
@@ -43,24 +44,29 @@ export function parseConfig(input: unknown): Building {
   if (views.length !== 1) fail('views', 'expected exactly one building view per card');
   const v = object(views[0], 'views[0]');
   if (v.layout !== 'building') fail('layout', 'expected building');
-  const { entities, source, mapping } = bindings();
+  const { entities, source, mapping, tracker:bindTracker } = bindings();
   function entries(key: string) {
     return list(v[key] ?? [], key).map((item, i) => object(item, `${key}[${i}]`));
   }
   function device(d: Record<string, unknown>): Device {
+    const tracker=bindTracker(d.tracker);
+    const id=text(d.id ?? (tracker && trackerId(tracker)),'device.id');
     const ap=d.type==='access-point';
     const mac=(input:unknown)=>normalizeMac(input) ?? fail('device.mac','expected a 48-bit MAC address');
     return {
       mac:ap && d.mac!==undefined ? mac(d.mac) : undefined,
       macs:ap && d.macs!==undefined ? list(d.macs,'device.macs').map(mac) : undefined,
-      mac_entity:ap && d.mac_entity!==undefined ? source(d.mac_entity,'device.mac_entity') : undefined,
-      id: text(d.id, 'device.id'), name: displayName(d,'device'), type: text(d.type, 'device.type'),
+      mac_entity:ap && d.mac_entity!==undefined ? source(d.mac_entity,'device.mac_entity') :
+        ap && tracker && !d.mac ? {entity:tracker,attribute:'mac'} : undefined,
+      id, tracker, autoName:!!tracker && !d.name, name:displayName({...d,id},'device'), type:text(d.type ?? (tracker && 'client'),'device.type'),
       floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
       ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
       ip_entity: d.ip_entity === undefined ? undefined : source(d.ip_entity, 'ip_entity'),
-      status: mapping(d.status, 'status'),
+      status: mapping(d.status ?? tracker, 'status'),
       metrics: d.metrics === undefined ? undefined : list(d.metrics, 'metrics').map((item, index) => {
-        const path = `metrics[${index}]`, metric = object(item, path);
+        const path = `metrics[${index}]`;
+        if (typeof item==='string') return {...source(item,path),label:metricLabel(item)};
+        const metric = object(item, path);
         return { ...source(metric, path), label: optional(metric.label, `${path}.label`), unit: optional(metric.unit, `${path}.unit`) };
       })
     };
@@ -83,7 +89,9 @@ export function parseConfig(input: unknown): Building {
     id: text(g.id, 'group.id'), name: displayName(g,'group'), floor: optional(g.floor, 'group.floor'),
     parent: optional(g.parent, 'group.parent')
   }));
-  const devices = entries('devices').map(device);
+  const rawDevices=entries('devices');
+  const devices = rawDevices.map(device);
+  const originals=new Map(devices.map((d,i)=>[d.id,rawDevices[i]]));
   const nodes = [...groups, ...devices];
   unique(nodes.map(n => n.id), 'groups/devices');
   const byId = new Map(nodes.map(n => [n.id, n]));
@@ -116,10 +124,12 @@ export function parseConfig(input: unknown): Building {
     return { source: from, target: to, type: c.type, poe:c.poe, source_port:port(c.source_port), target_port:port(c.target_port) };
   });
   const clients = entries('clients').map(c => {
-    const id = text(c.id, 'client.id');
+    const tracker=optional(c.tracker,'client.tracker');
+    const id = text(c.id ?? (tracker && trackerId(tracker)), 'client.id');
     if (groups.some(g => g.id === id)) fail(id, 'client ID belongs to a group');
-    const base = devices.find(d => d.id === id);
-    const client = device({ ...base, ...c, name: c.name ?? base?.name ?? id, type: c.type ?? base?.type ?? 'client' });
+    const base = originals.get(id);
+    if (base && c.id===undefined) fail(id,'set client.id explicitly to replace a static device');
+    const client = device({ ...base, ...c, id, type: c.type ?? base?.type ?? 'client' });
     if (base?.parent || client.parent || base?.type === 'access-point' || client.type === 'access-point' ||
         nodes.some(n => n.parent === id)) fail(id, 'roaming clients must be independent endpoints');
     const ap_map = Object.fromEntries(Object.entries(object(c.ap_map ?? {}, 'ap_map')).map(([key, val]) => {
@@ -127,15 +137,17 @@ export function parseConfig(input: unknown): Building {
       if (!devices.some(d => d.id === ap && d.type === 'access-point')) fail(id, `unknown access point "${ap}"`);
       return [key, ap];
     }));
-    return { ...client,
-      ap: source(c.ap, 'client.ap'), ap_map, presence: mapping(c.presence, 'presence') };
+    return { ...client, ap: source(c.ap ?? (client.tracker && {entity:client.tracker,attribute:'ap_mac'}), 'client.ap'),
+      ap_map, presence: mapping(c.presence, 'presence') };
   });
   unique(clients.map(c => c.id), 'clients');
   let wan: Building['wan'];
   if (v.wan !== undefined) {
     const w = object(v.wan, 'wan'), from = text(w.source, 'wan.source');
     if (!deviceIds.has(from) || w.type !== 'copper') fail('wan', 'expected a device source and copper type');
-    wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL', status:mapping(w.status,'wan.status') };
+    const inherit=flag(w.inherit_status,'wan.inherit_status');
+    wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL',
+      status:inherit ? devices.find(d=>d.id===from)?.status : mapping(w.status,'wan.status') };
   }
   const unknown_ap = v.unknown_ap ?? 'unassigned';
   function width(key:keyof typeof deviceWidths) {
@@ -151,7 +163,7 @@ export function parseConfig(input: unknown): Building {
   }
   if (unknown_ap !== 'unassigned' && unknown_ap !== 'omit') fail('unknown_ap', 'expected unassigned or omit');
   return { id: text(v.id, 'view.id'), name: displayName(v,'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
-    floors, devices, groups, connections, clients, unknown_ap, wan, entities,
+    floors, devices, groups, connections, clients, unknown_ap, wan, entities, show_offline_clients:visible('show_offline_clients',false),
     lan_width:width('lan_width'), wlan_width:width('wlan_width'),
     subnet:optional(v.subnet,'subnet'), show_subnet:visible('show_subnet'),
     show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections') };

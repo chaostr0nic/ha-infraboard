@@ -1,4 +1,5 @@
 // Edit the original YAML-shaped data, never the normalized renderer model.
+import { metricLabel, trackerId } from '../config/shared.js';
 export type Value = string | number | boolean | null | Data | Value[];
 export interface Data { [key: string]: Value | undefined }
 export type Path = (string | number)[];
@@ -6,7 +7,7 @@ export const record = (v: Value | undefined): Data =>
   v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 export const items = (v: Value | undefined): Value[] => Array.isArray(v) ? v : [];
 export const str = (v: unknown) => typeof v === 'string' || typeof v === 'number' ? String(v) : '';
-export const idOf = (v: Value | undefined) => typeof v === 'string' ? v : str(record(v).id);
+export const idOf = (v: Value | undefined) => typeof v === 'string' ? v : str(record(v).id ?? trackerId(str(record(v).tracker)));
 export const labelOf = (v: Value | undefined) => str(record(v).name ?? record(v).label) || idOf(v);
 export function at(root: Data, path: Path): Value | undefined {
   let value: Value | undefined = root;
@@ -18,7 +19,11 @@ export function write(root: Data, path: Path, value?: Value) {
   for (const [i,key] of path.slice(0,-1).entries()) {
     let child:Value|undefined = Array.isArray(parent) ? parent[Number(key)] : parent[key];
     if (!child || typeof child !== 'object') {
-      child = typeof path[i+1] === 'number' ? [] : {};
+      if (typeof child==='string' && path[i-1]==='metrics') {
+        const label=metricLabel(child);
+        child=label ? {entity:child,label} : {entity:child};
+      } else if (typeof child==='string' && ['status','presence'].includes(String(key))) child={entity:child};
+      else child = typeof path[i+1] === 'number' ? [] : {};
       if (Array.isArray(parent)) parent[Number(key)] = child;
       else parent[key] = child;
     }
@@ -73,7 +78,7 @@ export function rename(root: Data, path: Path, next: string) {
   if (occupied.some(v=>v !== node && idOf(v) === next && !(canBindStatic && items(view.devices).includes(v)))) {
     throw new Error(`Duplicate ID: ${next}`);
   }
-  const replace = (n: Data,key: string) => { if (previous && n[key] === previous) n[key] = next; };
+  const replace = (n: Data,key: string) => { if (previous && (key==='id' ? idOf(n) : n[key]) === previous) n[key] = next; };
   if (collection === 'views') replace(record(root.appearance),'default_view');
   if (collection === 'floors') for (const n of buildings(view)) replace(n,'floor');
   if (building && previous) {

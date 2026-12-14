@@ -2,7 +2,10 @@ import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { defaultColors, parseCard } from './config/card.js';
 import { deviceWidths, parseConfig } from './config/building.js';
-import { accessPoints, mapped } from './state/resolve.js';
+import { accessPoints, mapped, trackerInfo } from './state/resolve.js';
+import { bindings, metricLabel, trackerId } from './config/shared.js';
+import { simplify } from './editor/simplify.js';
+import { TrackerImport, trackerPreview } from './editor/trackers.js';
 import { icons } from './render/diagram.js';
 import { Controls, type EditorHA, type Option } from './editor/controls.js';
 import { at, buildings, descendants, idOf, items, labelOf, linkConflict, location, place,
@@ -15,6 +18,7 @@ import { attachEditor, type Selection } from './editor/preview.js';
 
 export const stubConfig = () => ({type:'custom:infraboard-card',views:[{id:'home',name:'Home',layout:'building',floors:['Ground floor']}]});
 const sections:Record<string,[string,string]> = {
+  trackers:['Import WLAN devices','mdi:wifi-plus'], simplify:['Simplify configuration','mdi:broom'],
   views:['Views','mdi:view-dashboard'], settings:['View settings','mdi:tune'], floors:['Floors','mdi:layers'],
   groups:['Groups','mdi:server'], devices:['Devices','mdi:devices'], connections:['Connections','mdi:lan-connect'],
   clients:['Clients','mdi:wifi'], wan:['WAN','mdi:web'], mobiles:['Mobiles','mdi:cellphone'],
@@ -36,6 +40,7 @@ export class InfraBoardEditor extends LitElement {
   private pendingDelete=false;
   private drag?:Path;
   private importing=false;
+  private trackerImport=new TrackerImport();
   private registryId='';
   private importEntity='';
   private importData:Data={};
@@ -124,8 +129,8 @@ export class InfraBoardEditor extends LitElement {
       case 'groups': return {id:'',floor};
       case 'devices': return this.view.layout==='topology' ? {id:'',type:'server'} :
         {id:'',type:parent ? 'service':this.template,...(parent ? {parent} : {floor})};
-      case 'mobiles': return {id:'',presence:{entity:'',offline:[]}};
-      case 'clients': return {id:'',ap:{entity:''}};
+      case 'mobiles': return {id:''};
+      case 'clients': return {};
       default: return {id:''};
     }
   }
@@ -139,7 +144,7 @@ export class InfraBoardEditor extends LitElement {
   private home() {
     const keys=this.view.layout==='topology' ? ['settings','devices','mobiles'] :
       ['settings','floors','groups','devices','connections','clients','wan'];
-    return html`${this.selectView()}<div class="grid">${[...keys,'network','appearance','views','general'].map(key=>{
+    return html`${this.selectView()}<div class="grid">${[...keys,'network','appearance','views','general','simplify'].map(key=>{
       const [name,icon]=sections[key];
       return html`<button class="tile" @click=${()=>this.nav(key)}><ha-icon .icon=${icon}></ha-icon>
         ${this.t(name)} <small>${Array.isArray(this.view[key]) ? items(this.view[key]).length : ''}</small></button>`;
@@ -178,7 +183,7 @@ export class InfraBoardEditor extends LitElement {
     const view=this.view, nodes=buildings(view), floors=items(view.floors);
     const visible=new Set<Data>();
     for (const node of nodes) {
-      if (!`${labelOf(node)} ${idOf(node)}`.toLowerCase().includes(this.search.toLowerCase())) continue;
+      if (!`${this.deviceLabel(node)} ${idOf(node)} ${node.tracker ?? ''}`.toLowerCase().includes(this.search.toLowerCase())) continue;
       let n:Data|undefined=node;
       while (n && !visible.has(n)) { visible.add(n); n=n.parent ? nodes.find(p=>p.id===n!.parent) : undefined; }
     }
@@ -187,9 +192,8 @@ export class InfraBoardEditor extends LitElement {
       visited.add(n);
       const group=items(view.groups).includes(n), section=group?'groups':'devices';
       const path=[...this.viewPath,section,items(view[section]).indexOf(n)];
-      const binding=record(n.status);
-      const status=mapped({entity:str(binding.entity),attribute:str(binding.attribute),online:items(binding.online).map(str),offline:items(binding.offline).map(str)},this.ha.states);
-      return html`${this.itemRow(path,labelOf(n),str(n.icon)||icons[str(n.type)]||'mdi:server',()=>this.nav(section,path),true,status)}
+      const status=this.status(n);
+      return html`${this.itemRow(path,this.deviceLabel(n),str(n.icon)||icons[str(n.type)]||'mdi:server',()=>this.nav(section,path),true,status)}
         <div style="padding-inline-start:12px">${nodes.filter(c=>c.parent && c.parent===n.id && visible.has(c) && !visited.has(c)).map(tree)}</div>`;
     };
     return html`${floors.map((f,i)=>html`<section class="panel" @dragover=${(e:DragEvent)=>e.preventDefault()}
@@ -197,19 +201,31 @@ export class InfraBoardEditor extends LitElement {
       <strong>${labelOf(f)}</strong>${nodes.filter(n=>!n.parent && n.floor===idOf(f) && visible.has(n)).map(tree)}</section>`)}
       ${nodes.filter(n=>!visited.has(n) && visible.has(n)).map(n=>visited.has(n)?nothing:tree(n))}`;
   }
+  private deviceLabel(n:Data) {
+    return n.tracker && !n.name ? trackerInfo(str(n.tracker),this.ha.states).name ?? idOf(n) : labelOf(n);
+  }
+  private status(n:Data) {
+    try {return mapped(bindings().mapping(n.status ?? n.tracker,'status'),this.ha.states);}
+    catch {return undefined;}
+  }
   private listing() {
     const path=this.listPath(), list=items(at(this.draft,path));
     const physical=this.section==='devices' && this.view.layout==='building';
     const name=(v:Value)=>{
       const c=record(v);
+      if (c.tracker) return this.deviceLabel(c);
       return this.section==='connections' ? `${c.source || '…'} → ${c.target || '…'} · ${c.poe?'LAN (PoE)':c.type}` : labelOf(v);
     };
-    const row=(v:Value,i:number)=>this.itemRow([...path,i],name(v),sections[this.section][1],()=>this.nav(this.section,[...path,i]));
+    const row=(v:Value,i:number)=>this.itemRow([...path,i],name(v),icons[str(record(v).type)] ?? sections[this.section][1],
+      ()=>this.nav(this.section,[...path,i]),false,this.section==='clients'?this.status(record(v)):undefined);
     const matches=(v:Value)=>name(v).toLowerCase().includes(this.search.toLowerCase());
     const sources=new Set(list.map(c=>str(record(c).source)));
-    return html`<div class="toolbar">
+    return html`${this.section==='clients' ? this.controls.entity('','Add device tracker',entity=>{
+      if (entity) this.add(path,{tracker:entity});
+    },'device_tracker'):nothing}<div class="toolbar">
       ${physical?this.controls.pick('Device template',this.template,Object.keys(icons).concat('custom').map(k=>[k,this.t(k)]),v=>{this.template=v;this.requestUpdate();},false):nothing}
-      ${this.button('Add',()=>this.add(path,this.newItem(this.section)),'mdi:plus')}
+      ${this.button(this.section==='clients'?'Add manually':'Add',()=>this.add(path,this.newItem(this.section)),'mdi:plus')}
+      ${this.section==='clients'?this.button('Import WLAN devices',()=>{this.trackerImport=new TrackerImport();this.nav('trackers');},'mdi:wifi-plus'):nothing}
       ${physical?this.button('Use HA device',()=>{this.importing=true;this.registryId='';this.importEntity='';
         this.importData=this.newItem('devices');this.requestUpdate();}):nothing}
       </div><label>${this.t('Search')}<input type="search" .value=${this.search} @input=${(e:Event)=>{this.search=(e.target as HTMLInputElement).value;this.requestUpdate();}}></label>
@@ -274,6 +290,7 @@ export class InfraBoardEditor extends LitElement {
           delete view.wlan_width;
         }))}
       </fieldset>
+      ${c.toggle([...path,'show_offline_clients'],'Show offline WLAN devices',false)}
       ${c.toggle([...path,'show_address'],'Show addresses')}
       ${c.toggle([...path,'show_subnet'],'Show subnet in roof')}
       ${c.toggle([...path,'show_status'],'Show status')}${c.toggle([...path,'show_connections'],'Show connections')}`:nothing}
@@ -324,17 +341,48 @@ export class InfraBoardEditor extends LitElement {
     const type=str(record(at(this.draft,path.slice(0,-1))).type);
     return html`<details class="metrics"><summary>${this.t('Metrics')} (${list.length})</summary>${list.map((v,i)=>{
       const p=[...path,i];
+      const label=typeof v==='string' ? metricLabel(v) : str(record(v).label);
       return html`<div draggable="true" @dragstart=${(e:DragEvent)=>{this.drag=p;e.dataTransfer?.setData('text/plain',String(i));}}
         @dragover=${(e:DragEvent)=>e.preventDefault()} @drop=${(e:DragEvent)=>{e.preventDefault();this.drop(p);}}
         @dragend=${()=>{this.drag=undefined;}}>
-        ${c.source(p,str(record(v).label)||'Entity','metric',html`${c.input([...p,'label'],'Label')}${c.input([...p,'unit'],'Unit')}
+        ${c.source(p,label||'Entity','metric',html`${c.input([...p,'label'],'Label')}${c.input([...p,'unit'],'Unit')}
           ${this.button('Move up',()=>this.reorder(p,i-1))}${this.button('Move down',()=>this.reorder(p,i+1))}`)}</div>`;
     })}<div class="actions">${this.button('Add',()=>this.set(path,[...list,{entity:''}]))}
       ${(metricTemplates[type]??[]).map(m=>this.button(m.label,()=>this.set(path,[...list,{...m,label:this.t(m.label),entity:''}])))}
       </div></details>`;
   }
+  private trackerField(path:Path) {
+    const n=record(at(this.draft,path));
+    const tracker=str(n.tracker);
+    const selectTracker=(entity:string)=>{
+      this.addressMode=undefined;
+      this.edit(d=>{
+        const node=record(at(d,path));
+        if (tracker && !node.id) node.id=idOf(n);
+        if (entity) {
+          if (!node.id && (this.view.layout==='topology' || path.at(-2)!=='clients')) node.id=trackerId(entity);
+          node.tracker=entity;
+        } else delete node.tracker;
+      });
+    };
+    const ap=record(n.ap);
+    const legacy=str(ap.entity);
+    const canConvert=!tracker && path.at(-2)==='clients' && legacy.startsWith('device_tracker.') &&
+      ap.attribute==='ap_mac' && Object.keys(ap).length===2;
+    return html`${this.controls.entity(tracker,'Device tracker',selectTracker,'device_tracker')}
+      ${canConvert ? this.button('Use existing tracker',()=>this.edit(d=>{
+        const node=record(at(d,path)), ip=record(node.ip_entity);
+        node.tracker=legacy;
+        delete node.ap;
+        if (ip.entity===legacy && ip.attribute==='ip' && Object.keys(ip).length===2) delete node.ip_entity;
+        if (node.ap_map && !Object.keys(record(node.ap_map)).length) delete node.ap_map;
+      })):nothing}
+      ${tracker ? trackerPreview(tracker,this.ha.states,this.t) : nothing}`;
+  }
   private device(path:Path,client=false) {
-    const n=record(at(this.draft,path)),c=this.controls;
+    const raw=record(at(this.draft,path)),c=this.controls;
+    const n:Data={...raw,id:idOf(raw),type:raw.type ?? 'client'};
+    const tracker=str(n.tracker);
     const types=Object.keys(icons).concat('custom');
     const isCustom=!types.includes(str(n.type)) || n.type==='custom';
     const links=items(this.view.connections).map(record).filter(link=>link.source===n.id || link.target===n.id);
@@ -342,11 +390,7 @@ export class InfraBoardEditor extends LitElement {
       const id=idOf(n);this.nav('connections');
       this.add(this.listPath(),this.newItem('connections',id));
     };
-    return html`${this.identity(path)}
-      ${c.pick('Type',isCustom?'custom':str(n.type),types.map(v=>[v,this.t(v)]),v=>this.set([...path,'type'],v),false)}
-      ${isCustom?c.input([...path,'type'],'Custom type'):nothing}
-      ${!client?this.placement(path,false):nothing}${c.icon([...path,'icon'])}
-      ${this.address(path)}
+    const overrides=html`${this.address(path)}
       ${!client && n.type==='access-point'?html`<section class="panel">
         ${c.input([...path,'mac'],'AP MAC address')}
         ${c.source([...path,'mac_entity'],'AP MAC from entity')}
@@ -354,10 +398,21 @@ export class InfraBoardEditor extends LitElement {
         ${this.apPreview(idOf(n),false)}
       </section>`:nothing}
       ${c.input([...path,'domain'],'Domain')}${c.source([...path,'status'],'Status','mapping')}
+      ${client ? this.roaming(path):nothing}`;
+    return html`${this.trackerField(path)}
+      ${tracker ? html`${client ? this.apPreview(idOf(n),true):nothing}
+        ${c.input([...path,'name'],'Display name (optional)')}` : this.identity(path)}
+      ${c.pick('Type',isCustom?'custom':str(n.type),types.filter(v=>!client || v!=='access-point').map(v=>[v,this.t(v)]),v=>this.set([...path,'type'],v),false)}
+      ${isCustom?c.input([...path,'type'],'Custom type'):nothing}
+      ${!client?this.placement(path,false):nothing}${c.icon([...path,'icon'])}
+      ${tracker ? html`<details><summary>${this.t('Advanced settings')} · IP: ${this.t(n.ip || n.ip_entity?'Manual':'Automatic')}
+        · Status: ${this.t(n.status?'Manual':'Automatic')}${client?html` · AP: ${this.t(n.ap?'Manual':'Automatic')}`:nothing}</summary>
+        <label>Hostname / ID<input .value=${idOf(n)} @change=${(e:Event)=>this.edit(d=>rename(d,path,(e.target as HTMLInputElement).value.trim()))}></label>
+        ${overrides}</details>` : overrides}
       ${this.metrics([...path,'metrics'])}
       ${n.type==='router' && n.id && !client ? this.button('Set as Internet gateway',()=>this.set([...this.viewPath,'wan'],
         {...record(this.view.wan),type:'copper',source:n.id})):nothing}
-      ${client ? this.roaming(path):html`<p>${this.t('Connections')}: ${links.map(l=>l.source===n.id?l.target:l.source).join(', ')||'—'}</p>
+      ${client ? nothing:html`<p>${this.t('Connections')}: ${links.map(l=>l.source===n.id?l.target:l.source).join(', ')||'—'}</p>
         ${n.id ? c.pick('Connected to','',options(items(this.view.devices).filter(v=>idOf(v)!==n.id &&
           !links.some(l=>l.source===idOf(v)||l.target===idOf(v)))),v=>{
           if(v) this.set([...this.viewPath,'connections'],[...items(this.view.connections),{source:v,target:idOf(n),type:'lan'}]);
@@ -368,7 +423,7 @@ export class InfraBoardEditor extends LitElement {
   private address(path:Path) {
     const node=record(at(this.draft,path)),c=this.controls;
     const mode=this.addressMode ?? (node.ip_entity?'entity':node.ip?'static':'none');
-    return html`${c.pick('IP address',mode,[['none',this.t('Unset')],['static',this.t('Static IP')],['entity',this.t('Live IP')]],v=>{
+    return html`${c.pick('IP address',mode,[['none',this.t(node.tracker?'Automatic':'Unset')],['static',this.t('Static IP')],['entity',this.t('Live IP')]],v=>{
       this.addressMode=v;
       this.edit(d=>{
         const n=record(at(d,path));
@@ -396,7 +451,7 @@ export class InfraBoardEditor extends LitElement {
   private roaming(path:Path) {
     const c=this.controls, n=record(at(this.draft,path)), map=record(n.ap_map);
     const aps=options(items(this.view.devices).filter(v=>record(v).type==='access-point'));
-    return html`${c.source([...path,'ap'],'AP association')}${this.apPreview(idOf(n),true)}
+    return html`${c.source([...path,'ap'],'AP association')}${n.tracker?nothing:this.apPreview(idOf(n),true)}
       ${c.source([...path,'presence'],'Presence','mapping')}
       <details ?open=${Object.keys(map).length>0}><summary>${this.t('Manual AP overrides')}</summary>
       ${Object.entries(map).map(([key,v])=>html`${c.pick(key,str(v),aps,ap=>this.set([...path,'ap_map',key],ap))}
@@ -411,7 +466,7 @@ export class InfraBoardEditor extends LitElement {
   }
   private topology(path:Path,kind:string) {
     const n=record(at(this.draft,path)),c=this.controls, kids=items(n.children);
-    return html`${this.identity(path)}${kind==='devices'?c.pick('Type',str(n.type),[['building',this.t('Building')],['server',this.t('server')]],
+    return html`${this.trackerField(path)}${this.identity(path)}${kind==='devices'?c.pick('Type',str(n.type),[['building',this.t('Building')],['server',this.t('server')]],
       v=>this.set([...path,'type'],v),false):nothing}
       ${['icon','hostname','ip','domain','subnet'].map((key,i)=>c.input([...path,key],['Icon','Hostname','Static IP','Domain','Subnet'][i]))}
       ${c.source([...path,'ip_entity'],'Live IP')}${c.source([...path,'status'],'Status','mapping')}
@@ -426,7 +481,8 @@ export class InfraBoardEditor extends LitElement {
     const p=[...this.viewPath,'wan'], n=record(this.view.wan), c=this.controls;
     return html`${c.pick('From',str(n.source),options(items(this.view.devices)),v=>this.set(p,v?{...n,type:'copper',source:v}:undefined))}
       ${n.source?html`${c.input([...p,'label'],'Label')}
-        ${c.source([...p,'status'],'Status','mapping')}`:nothing}`;
+        ${c.toggle([...p,'inherit_status'],'Use router status',false)}
+        ${n.inherit_status ? nothing : c.source([...p,'status'],'Status','mapping')}`:nothing}`;
   }
   private duplicate(path:Path) {
     const original=at(this.draft,path);
@@ -484,6 +540,7 @@ export class InfraBoardEditor extends LitElement {
         ${this.button('Cancel',()=>{this.pendingDelete=false;this.requestUpdate();})}</section>`:nothing}`;
   }
   private back() {
+    if (this.section==='trackers') return this.nav('clients');
     if (this.selected?.at(-2)==='children') this.nav(this.section,this.selected.slice(0,-2));
     else this.nav(this.selected || this.importing?this.section:'home');
   }
@@ -492,6 +549,18 @@ export class InfraBoardEditor extends LitElement {
     if(this.selected) body=keyed(JSON.stringify(this.selected),this.detail(this.selected));
     else if(this.importing) body=this.registry();
     else switch(this.section) {
+      case 'trackers':body=this.trackerImport.render(this.view,this.ha.states,this.t,()=>this.requestUpdate(),clients=>{
+        this.set([...this.viewPath,'clients'],[...items(this.view.clients),...clients]);
+        this.nav('clients');
+      });break;
+      case 'simplify':{
+        const {draft,changes}=simplify(this.draft);
+        body=changes.length ? html`<p>${this.t('Remove these fields from all views?')}</p>
+          <ul>${changes.map(change=>html`<li><code>${change}</code></li>`)}</ul>
+          <div class="actions">${this.button('Apply changes',()=>{this.edit(d=>Object.assign(d,draft));this.nav('home');})}
+          ${this.button('Cancel',()=>this.nav('home'))}</div>` : this.t('Nothing to simplify');
+        break;
+      }
       case 'home':body=this.home();break;
       case 'general':body=this.general();break;
       case 'appearance':body=this.appearance();break;

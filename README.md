@@ -29,6 +29,72 @@ configuration directory. Under dashboard resources, add `/local/infraboard-card.
 with type **JavaScript module**. Add a manual card using `examples/home.yaml`.
 It works as a static diagram without entity mappings.
 
+## Quick setup (0.7.0)
+
+In the visual editor open **Clients → Add device tracker**. Select a Home
+Assistant tracker, then optionally set a display name, device type or icon.
+For multiple devices use **Import WLAN devices**. It lists `device_tracker`
+entities with `ap_mac`, `essid` or `radio_proto` in the current HA frontend
+state. Search and filter connected devices, guests and existing entries.
+Already configured trackers and conflicting IDs are disabled. Only selected
+trackers are added. No vendor access or network scan is involved.
+
+```yaml
+# Inside a building view; replace the placeholders with your own entity IDs.
+devices:
+  - id: upstairs-ap
+    floor: upstairs
+    type: access-point
+    tracker: "<AP device_tracker entity>"
+clients:
+  - tracker: "<client device_tracker entity>"
+    type: phone
+show_offline_clients: false
+```
+
+For a roaming client only `tracker` is required. The default ID is the part
+after `device_tracker.`. Use an explicit `id` for long-lived references or
+to bind a client to an existing static device. The default type is `client`.
+Device templates include `nintendo-switch` and `television`.
+
+- The tracker supplies `friendly_name` or `host_name`, `ip`, and status.
+  The hostname is also available on hover. The editor previews the MAC,
+  SSID, radio protocol and guest flag when reported.
+- An AP tracker supplies `mac`; a client tracker supplies `ap_mac`. The
+  matched AP determines the floor. Configure extra BSSIDs if required.
+  Explicit name, address, status, AP and MAC sources take precedence.
+  **Advanced settings** keeps those overrides available. For legacy clients
+  using a tracker's `ap_mac`, **Use existing tracker** converts the matching
+  AP and IP bindings and keeps the existing ID.
+- A `tracker` also works on wired devices and global nodes. Global mobiles
+  can use its state for presence. A building's external IP must still be
+  configured separately in a global view.
+- **Appearance → Show offline WLAN devices** retains explicitly offline
+  wireless rows. Without a known AP, roaming clients follow `unknown_ap`.
+  Unknown status has no dot. A wireless client with no status source can
+  use explicit presence for its dot.
+- **Simplify configuration** previews default and obsolete fields, empty
+  device metrics and client AP maps, and unused topology floors. Review the
+  list and apply it explicitly. Custom mappings are preserved.
+
+### Automatic status
+
+Use `status: "<entity ID>"` or `status: {entity: "<entity ID>", invert: true}`
+for an inverted sensor. With no `online` or `offline` list the card matches
+these values case-insensitively:
+
+| Online | Offline |
+| --- | --- |
+| `on`, `online`, `running`, `connected`, `home`, `active`, `up`, `true` | `off`, `offline`, `stopped`, `disconnected`, `not_home`, `inactive`, `down`, `false`, `suspended` |
+
+Providing either list switches to exact manual matching, including when a
+list is empty. Inversion applies only to recognized values. Missing,
+unavailable, unknown and unmatched states remain indeterminate.
+The same rules apply to presence and WAN mappings. Enable
+**WAN → Use router status** (`wan.inherit_status: true`) to use the source
+device's status instead of a separate Internet connectivity sensor.
+This is opt-in because a reachable router need not have Internet access.
+
 ## Building configuration
 
 Use `type: custom:infraboard-card` with a building entry in `views`. Set its `id`, `name`,
@@ -71,7 +137,7 @@ these settings to preserve the approved floor proportions as clients move.
     - {source: switch, target: ap-dg, type: lan, poe: true}
   ```
 
-- `status`: an explicit HA state mapping. Match `online` or `offline` to show a
+- `status`: an HA entity or state mapping. Match `online` or `offline` to show a
   green or red dot. Unmapped, missing, unknown or unavailable values show no dot.
 
 ### Mapping existing Home Assistant state
@@ -134,7 +200,7 @@ ap_map:
   "<observed AP value>": "<configured access-point device ID>"
 ```
 
-In 0.2.0 both `online` and `offline` lists are optional; an omitted list
+In manual mode both `online` and `offline` lists are optional; an omitted list
 matches nothing. For example, `online: ["connected"]` alone enables a green
 dot for that state. Unmapped values still show no dot.
 
@@ -158,7 +224,7 @@ each line. Additional readings wrap automatically to the next line. Legacy
 configured subnet below the roof title; it defaults to true. Legacy `shorten_ip`
 settings are ignored.
 
-Wireless clients show only their icon, name (or ID) and address. An explicitly
+Wireless clients show their icon, name, address and known status. By default an explicitly
 offline client disappears along with its links; a static WLAN connection with
 no status mapping does not imply an offline device. Wired rows stay in the
 left column even when the wireless column is empty. When an AP has visible
@@ -195,6 +261,10 @@ metrics:
     unit: "%"
 ```
 
+Each metric may also be a plain entity ID string. Short-form metrics infer
+labels for `cpu_usage`, `memory_usage`, `battery_charge`, `temperature`,
+`free_space`, `clients` and `uptime`. Use the expanded form to customize
+the label or show just a value. The editor offers suggested labels.
 Numeric metrics are rounded to at most two decimal places without trailing zeros.
 `label` and `unit` are optional. Set `attribute` to read an attribute instead
 of the entity state. A state reading uses its HA `unit_of_measurement` unless
@@ -276,8 +346,8 @@ Use **Connections** for physical links. `source_port` and `target_port` are
 optional port numbers or names; they do not affect cable placement. The editor
 checks for duplicate links and port assignments. **Network** lists addresses,
 port assignments, missing entities and IPv4 subnet warnings. Under **Status**,
-select a state or attribute and add its current value to an explicit online
-or offline list.
+select a state or attribute and optionally add its current value to a manual
+online or offline list.
 
 **Appearance** configures visibility, link/status colors and the Internet label.
 Floor sizing and spacing live under **Floors**. In YAML, `appearance.colors`
