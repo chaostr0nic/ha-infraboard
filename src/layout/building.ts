@@ -81,9 +81,10 @@ export function layout(model: Resolved) {
   const shift = Math.max(0, shaftLinks.length - 7) * 5;
   const left = 62 + shift;
   const wiredWidth = model.lan_width;
-  const wirelessLeft = left + wiredWidth + 33;
+  const wiredRight = left + wiredWidth;
+  const wirelessLeft = wiredRight + 33;
   const wirelessRight = wirelessLeft + model.wlan_width;
-  let width = wirelessRight + 16;
+  const width = wirelessRight + 16;
   function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style']) {
     const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
     const textInset = style==='child' ? 23 : style==='rack' ? 30 : 35;
@@ -115,25 +116,22 @@ export function layout(model: Resolved) {
     }
     return next;
   }
-  function group(id: string, label: string, x: number, top: number): Frame {
-    const frame = { x, y: top, w: 0, h: 0, label };
+  function group(id: string, label: string, x: number, top: number, right: number): Frame {
+    const frame = { x, y: top, w: right-x, h: 0, label };
     groups.push(frame);
     let y = top + 22;
     const members = sorted(children(id));
     const laneCount = connections.filter(c => members.some(d => d.id === c.source) && members.some(d => d.id === c.target)).length;
-    const rowEnd = x+13+wiredWidth;
-    frame.w = wiredWidth+26+Math.max(10,(laneCount-1)*5);
+    const rowEnd = right-13-Math.max(10,(laneCount-1)*5);
     for (const d of members) {
       const bottom = row(d, x+13, y, rowEnd-x-13, 25, 'rack');
       y = logical(d, x+13, bottom+(children(d.id).length ? 2 : 0), rowEnd) + 2;
     }
     for (const nested of model.groups.filter(g => g.parent === id)) {
-      const child=group(nested.id, nested.name, x+8, y);
+      const child=group(nested.id, nested.name, x+8, y, right-8);
       y=child.y+child.h+4;
-      frame.w=Math.max(frame.w,child.w+16);
     }
     frame.h = y - top + 4;
-    width=Math.max(width,x+frame.w+(model.wan ? 126 : 16));
     return frame;
   }
 
@@ -153,34 +151,33 @@ export function layout(model: Resolved) {
       for (const d of clients) placeWireless(d);
       const bottom = row(ap, left, y, wiredWidth, 30, 'ap');
       waves.push({ x: left+wiredWidth+16, y: (y+bottom)/2, active:clients.length>0 });
-      y = logical(ap, left, bottom, left+wiredWidth);
+      y = logical(ap, left, bottom, wiredRight);
       const wiredClients = [...localLinks].filter(c => c.source === ap.id);
       for (const c of wiredClients) {
         const d = byId.get(c.target)!;
         if (rows.has(d.id)) continue;
         y += 5;
-        const clientBottom = row(d, left+26, y, wiredWidth, 30, 'card');
+        const clientBottom = row(d, left+26, y, wiredWidth-26, 30, 'card');
         cable(`M${left+11} ${bottom} V${(y+clientBottom)/2} H${left+26}`,c);
-        y = logical(d, left+26, clientBottom, left+26+wiredWidth) + 2;
+        y = logical(d, left+26, clientBottom, wiredRight) + 2;
       }
       y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
     }
     for (const d of members.filter(d => !rows.has(d.id) && d.wireless)) placeWireless(d);
     for (const d of members.filter(d => !rows.has(d.id))) {
       const bottom = row(d, left, y, wiredWidth, 30, 'card');
-      y = logical(d, left, bottom, left+wiredWidth) + 7;
+      y = logical(d, left, bottom, wiredRight) + 7;
     }
     const racks = model.groups.filter(g => g.floor === floor.id && !g.parent);
     let end = Math.max(y+3, wirelessY+8, top+(floor.min_height ?? 80));
     for (const rack of racks) {
       const rackTop = Math.max(y, wirelessY) + 10;
-      y = rackTop + group(rack.id, rack.name, left, rackTop).h + 5;
+      y = rackTop + group(rack.id, rack.name, left, rackTop, wiredRight).h + 5;
       end = Math.max(end, y+6);
     }
     floors.push({ x: 5, y: top, w: width-10, h: end-top, label: floor.label });
     top = end;
   }
-  for (const floor of floors) floor.w=width-10;
   const center = (r: Row) => Math.floor(r.y + r.h/2);
   const usedPorts = new Map<string, number>();
   function port(r: Row) {

@@ -83,3 +83,7 @@ glyph rendering still needs an in-dashboard check.
 - [x] Match roaming clients to static and live AP MACs and additional BSSIDs per building view.
 - [x] Preview the detected AP and floor, flag conflicting addresses and retain manual overrides.
 - [ ] Confirm real AP association attributes and roaming between floors in Home Assistant.
+
+## 0.6.1
+- [x] Align wired AP clients and rack frames with the LAN column's right edge.
+- [x] Use white WAN dashes in both directions and increase their speed by about 10%.

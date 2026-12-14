@@ -61,8 +61,8 @@ these settings to preserve the approved floor proportions as clients move.
   the rack and reaches the globe at the last device row. Under **WAN → Status**
   select a connection entity and map its online and offline values separately
   from the router status. `wan.status` uses the same mapping as device status.
-  Online links show short, slowly moving warm-white outbound and pale-yellow
-  inbound dashes when motion is enabled. They indicate connectivity, not traffic. Offline links
+  Online links show short white dashes moving in both directions when motion
+  is enabled. They indicate connectivity, not traffic. Offline links
   have a red break and cross. Unmapped or unknown links remain static orange.
   There is no WAN status dot.
 
@@ -173,8 +173,9 @@ Keyboard users can activate these controls with Enter or Space.
 Building views always use the wide, compact layout. Old `wide_layout` and
 `compact_layout` settings are ignored. Under **Appearance → Device widths**,
 set `lan_width` (180–500, default 300) and `wlan_width` (140–400, default 200)
-per building view in steps of 10 SVG units. Physical LAN rows share a width,
-including rack devices and wired clients behind access points. The house
+per building view in steps of 10 SVG units. LAN devices, indented wired
+clients and outer rack frames share a right edge. Rack cables and padding
+fit inside the configured LAN width. The house
 reserves both columns even when no wireless clients are visible. Home Assistant
 scales the whole drawing to the available space.
 

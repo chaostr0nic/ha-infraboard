@@ -30,13 +30,13 @@ export const styles = css`
   .metric-line button { font:inherit; color:inherit; padding:0; border:0; background:none; cursor:pointer; white-space:pre-line; text-align:start; }
   .metric-line button:hover, .metric-line button:focus-visible { text-decoration:underline; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
-  .wan-pulse { display:none; fill:none; stroke-width:1.7; stroke-dasharray:4 48; stroke-linejoin:round; }
+  .wan-pulse { display:none; fill:none; stroke:#fff; stroke-width:1.7; stroke-dasharray:4 48; stroke-linejoin:round; }
   @media (prefers-reduced-motion:no-preference) {
     .animated { --flow-period:1.4s; }
     .animated .poe { animation:ib-power var(--flow-period) linear infinite; }
     .animated .poe.reverse { animation-direction:reverse; }
-    .animated .wan-pulse { display:inline; animation:ib-wan 6s linear infinite; }
-    .animated .wan-pulse.reverse { animation-direction:reverse; animation-delay:-3s; }
+    .animated .wan-pulse { display:inline; animation:ib-wan 5.45s linear infinite; }
+    .animated .wan-pulse.reverse { animation-direction:reverse; animation-delay:-2.725s; }
     .animated .wlan-active path { animation:ib-radio var(--flow-period) linear infinite; }
     .animated .wlan-active path:nth-of-type(2) { animation-delay:calc(var(--flow-period) / 4); }
     .animated .wlan-active path:nth-of-type(3) { animation-delay:calc(var(--flow-period) / 2); }
@@ -96,8 +96,8 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
     ${g.waves.map(p => svg`<g class=${p.active?'wlan-active':''} transform=${`translate(${p.x} ${p.y}) rotate(90)`} fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7">
       <path d="M-3 5 Q0 2 3 5"/><path d="M-7 0 Q0 -7 7 0"/><path d="M-11 -5 Q0 -15 11 -5"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
-    ${g.wan?.online ? svg`<path class="wan-pulse" d=${g.wan.d} stroke="#fff4d6"/>
-      <path class="wan-pulse reverse" d=${g.wan.d} stroke="#ffe680"/>` : nothing}
+    ${g.wan?.online ? svg`<path class="wan-pulse" d=${g.wan.d}/>
+      <path class="wan-pulse reverse" d=${g.wan.d}/>` : nothing}
     ${g.wan?.online===false ? svg`<path transform=${`translate(${g.wan.middle} ${g.wan.y})`}
       d="M-5 -5 L5 5 M-5 5 L5 -5" stroke=${colors.wan} stroke-width="2.5" stroke-linecap="round"/>` : nothing}
     ${g.rows.map(r => renderRow(r,g))}

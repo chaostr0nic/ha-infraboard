@@ -16,7 +16,10 @@ test('approved home fixture preserves floor, rack, cable and WAN geometry', () =
   assert.equal(scene.width,611);
   assert.deepEqual(scene.floors.map(f => f.label.split(' ')[0]), ['DG','OG','EG','KG']);
   const rack=scene.groups[0];
-  assert.deepEqual([rack.x,rack.w], [62,336]);
+  assert.deepEqual([rack.x,rack.w], [62,300]);
+  for (const r of scene.rows.filter(r=>!r.device.wireless && !r.device.parent)) {
+    assert.equal(r.x+r.w,rack.x+rack.w,r.device.id);
+  }
   assert.ok(scene.rows.filter(r=>r.style==='rack').every(r=>r.y+r.h<=rack.y+rack.h));
   const center=id=>{
     const r=scene.rows.find(r=>r.device.id===id);
@@ -27,9 +30,9 @@ test('approved home fixture preserves floor, rack, cable and WAN geometry', () =
   const switchY=center('switch');
   assert.deepEqual(cables,['ap-dg','nas','ap-og','ho-og','ap-eg','doorbell','ap-kg'].map((id,i)=>
     `M75 ${switchY-6+2*i} H${17+5*i} V${center(id)} H62`));
-  assert.deepEqual(scene.paths.filter(p => p.d.startsWith('M375 ')).map(p => p.d), [
-    `M375 ${switchY-5} H380 V${center('router')+5} H375`, `M375 ${switchY+5} H380 V${center('ups')} H375`,
-    `M375 ${switchY} H385 V${center('proxmox')} H375`, `M375 ${center('router')-4} H412 V${scene.wan.y} H568`
+  assert.deepEqual(scene.paths.filter(p => p.d.startsWith('M339 ')).map(p => p.d), [
+    `M339 ${switchY-5} H344 V${center('router')+5} H339`, `M339 ${switchY+5} H344 V${center('ups')} H339`,
+    `M339 ${switchY} H349 V${center('proxmox')} H339`, `M339 ${center('router')-4} H376 V${scene.wan.y} H568`
   ]);
   assert.equal(scene.rows.length, home().views[0].devices.length);
   assert.ok(scene.rows.every(r => r.device.online === undefined));
