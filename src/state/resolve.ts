@@ -16,6 +16,16 @@ export function value(source: Source | undefined, states: States) {
   const result = String(raw).trim();
   return result && !['unavailable', 'unknown'].includes(result) ? result : undefined;
 }
+const metricFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits:2, useGrouping:false });
+export function metricValue(source: Source, states: States) {
+  const text = value(source, states);
+  if (!text || !/^[+-]?(?:\d+[.,]\d+|[.,]\d+|\d+)(?:e[+-]?\d+)?$/i.test(text)) return text;
+  const number = Number(text.replace(',', '.'));
+  if (!Number.isFinite(number)) return text;
+  const rounded = metricFormat.format(number);
+  if (rounded === '-0') return '0';
+  return text.includes(',') ? rounded.replace('.', ',') : rounded;
+}
 export function mapped(mapping: Mapping | undefined, states: States) {
   const state = value(mapping, states);
   if (!mapping || state === undefined) return;
@@ -28,7 +38,7 @@ export function resolve(config: Building, states: States) {
     wireless:wirelessIds.has(d.id),
     ...d, address: value(d.ip_entity, states) ?? d.ip, online: mapped(d.status, states),
     readings: wirelessIds.has(d.id) ? [] : (d.metrics ?? []).flatMap(metric => {
-      const reading = value(metric, states);
+      const reading = metricValue(metric, states);
       if (!reading) return [];
       const unit = metric.unit ?? (!metric.attribute ? states[metric.entity]?.attributes.unit_of_measurement : undefined);
       const measurement = typeof unit === 'string' && unit ? `${reading} ${unit}` : reading;

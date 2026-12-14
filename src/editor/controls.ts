@@ -1,5 +1,5 @@
 import { html, nothing, type TemplateResult } from 'lit';
-import { mapped, value, type States } from '../state/resolve.js';
+import { mapped, metricValue, value, type States } from '../state/resolve.js';
 import { at, items, record, str, type Data, type Path, type Value } from './model.js';
 
 export interface HADevice { id:string; name?:string; name_by_user?:string; area_id?:string; model?:string; manufacturer?:string }
@@ -61,7 +61,7 @@ export class Controls {
     const raw = at(this.data,path), obj = typeof raw === 'string' ? {entity:raw} : record(raw);
     const id = str(obj.entity), attribute = str(obj.attribute);
     const binding = {entity:id,attribute:attribute || undefined};
-    const reading = value(binding,this.ha.states);
+    const reading = kind==='metric' ? metricValue(binding,this.ha.states) : value(binding,this.ha.states);
     const update = (key:string,v?:string) => {
       const next = {...obj};
       if (v) next[key]=v; else delete next[key];

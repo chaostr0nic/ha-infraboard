@@ -42,7 +42,7 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
         width=${w/2-12} height="20"><text y="13">• ${s}</text></svg>`)}
       ${n.subnet ? svg`<rect x="10" y=${subnetTop-y} width=${w-20} height="18" rx="4" fill="var(--infraboard-lan,#3788d8)" fill-opacity=".09"/>
         <text x=${w/2} y=${subnetTop-y+13} text-anchor="middle">${n.subnet}</text>` : nothing}
-      ${n.online === undefined ? nothing : svg`<circle cx=${w-10} cy=${top-y+12} r="2.7" fill=${n.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}/>`}
+      ${n.online === undefined ? nothing : svg`<circle cx=${w-10} cy=${top-y+12} r="4" class=${n.online ? 'status-dot online' : 'status-dot offline'}><title>${n.online ? 'Online' : 'Offline'}</title></circle>`}
     </g>${contents}
   </svg>` };
 }

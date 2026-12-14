@@ -3,7 +3,7 @@ import { parseTopology, type Topology } from './topology.js';
 import { fail, list, object, optional, unique } from './shared.js';
 
 export type View = { layout:'building'; config:Building; icon?:string } | { layout:'topology'; config:Topology; icon?:string };
-export const defaultColors = {lan:'#3788d8', poe:'#facc15', wlan:'#8995a5', wan:'#d97706', online:'#22a06b', offline:'#dc4545'};
+export const defaultColors = {lan:'#3788d8', poe:'#facc15', wlan:'#8995a5', wan:'#d97706', online:'#42e58b', offline:'#ff6363'};
 export interface CardConfig {
   views: View[]; defaultView: string; tabs: boolean; colors: Partial<typeof defaultColors>; internetLabel: string;
   animations:boolean; language?:string;

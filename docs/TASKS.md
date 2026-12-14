@@ -73,3 +73,8 @@ glyph rendering still needs an in-dashboard check.
 ## 0.5.6
 - [x] Show all available metrics inline with separators, wrapping and individual more-info actions.
 - [x] Remove device expansion, the global metrics button and its editor setting.
+
+## 0.5.7
+- [x] Enlarge online and offline dots and improve contrast in both building and topology views.
+- [x] Round numeric metrics to at most two decimal places in the card and editor preview.
+- [x] Use short, slow bidirectional WAN dashes with a constant speed across cable lengths.

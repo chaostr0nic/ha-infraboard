@@ -309,7 +309,7 @@ function parseTopology(view) {
     return { id: text(view.id, 'view.id'), name: displayName(view, 'view'), hosts, mobiles, entities };
 }
 
-const defaultColors = { lan: '#3788d8', poe: '#facc15', wlan: '#8995a5', wan: '#d97706', online: '#22a06b', offline: '#dc4545' };
+const defaultColors = { lan: '#3788d8', poe: '#facc15', wlan: '#8995a5', wan: '#d97706', online: '#42e58b', offline: '#ff6363' };
 function parseCard(input) {
     const c = object(input, 'config');
     const views = list(c.views, 'views').map((raw, i) => {
@@ -359,6 +359,19 @@ function value(source, states) {
     const result = String(raw).trim();
     return result && !['unavailable', 'unknown'].includes(result) ? result : undefined;
 }
+const metricFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrouping: false });
+function metricValue(source, states) {
+    const text = value(source, states);
+    if (!text || !/^[+-]?(?:\d+[.,]\d+|[.,]\d+|\d+)(?:e[+-]?\d+)?$/i.test(text))
+        return text;
+    const number = Number(text.replace(',', '.'));
+    if (!Number.isFinite(number))
+        return text;
+    const rounded = metricFormat.format(number);
+    if (rounded === '-0')
+        return '0';
+    return text.includes(',') ? rounded.replace('.', ',') : rounded;
+}
 function mapped(mapping, states) {
     const state = value(mapping, states);
     if (!mapping || state === undefined)
@@ -374,7 +387,7 @@ function resolve(config, states) {
         wireless: wirelessIds.has(d.id),
         ...d, address: value(d.ip_entity, states) ?? d.ip, online: mapped(d.status, states),
         readings: wirelessIds.has(d.id) ? [] : (d.metrics ?? []).flatMap(metric => {
-            const reading = value(metric, states);
+            const reading = metricValue(metric, states);
             if (!reading)
                 return [];
             const unit = metric.unit ?? (!metric.attribute ? states[metric.entity]?.attributes.unit_of_measurement : undefined);
@@ -662,6 +675,9 @@ const styles = i$6 `
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
+  .status-dot { stroke:#101820; stroke-opacity:.45; stroke-width:1; }
+  .status-dot.online { fill:var(--infraboard-online,#42e58b); }
+  .status-dot.offline { fill:var(--infraboard-offline,#ff6363); }
   .device-lines { font:13px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
@@ -673,19 +689,19 @@ const styles = i$6 `
   .metric-line button { font:inherit; color:inherit; padding:0; border:0; background:none; cursor:pointer; white-space:pre-line; text-align:start; }
   .metric-line button:hover, .metric-line button:focus-visible { text-decoration:underline; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
-  .wan-pulse { display:none; }
+  .wan-pulse { display:none; fill:none; stroke-width:1.7; stroke-dasharray:4 48; stroke-linejoin:round; }
   @media (prefers-reduced-motion:no-preference) {
     .animated { --flow-period:1.4s; }
     .animated .poe { animation:ib-power var(--flow-period) linear infinite; }
     .animated .poe.reverse { animation-direction:reverse; }
-    .animated .wan-pulse { display:inline; animation:ib-wan var(--flow-period) linear infinite; }
-    .animated .wan-pulse.reverse { animation-direction:reverse; mix-blend-mode:screen; }
+    .animated .wan-pulse { display:inline; animation:ib-wan 6s linear infinite; }
+    .animated .wan-pulse.reverse { animation-direction:reverse; animation-delay:-3s; }
     .animated .wlan-active path { animation:ib-radio var(--flow-period) linear infinite; }
     .animated .wlan-active path:nth-of-type(2) { animation-delay:calc(var(--flow-period) / 4); }
     .animated .wlan-active path:nth-of-type(3) { animation-delay:calc(var(--flow-period) / 2); }
   }
   @keyframes ib-power { to { stroke-dashoffset:-12; } }
-  @keyframes ib-wan { from { stroke-dashoffset:12; } to { stroke-dashoffset:-100; } }
+  @keyframes ib-wan { to { stroke-dashoffset:-52; } }
   @keyframes ib-radio {
     0%, 50%, 100% { stroke:var(--infraboard-wlan,#8995a5); }
     25% { stroke:var(--infraboard-lan,#3788d8); }
@@ -719,7 +735,7 @@ function renderRow(r, g) {
       </div>`)}</div>`}
     </foreignObject>
     ${d.wireless || !g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 10} cy=${r.headerHeight / 2 + y}
-      r="2.7" fill=${d.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
+      r="4" class=${d.online ? 'status-dot online' : 'status-dot offline'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
 function diagram(g, internetLabel = 'Internet', animations = true) {
@@ -738,12 +754,8 @@ function diagram(g, internetLabel = 'Internet', animations = true) {
     ${g.waves.map(p => w `<g class=${p.active ? 'wlan-active' : ''} transform=${`translate(${p.x} ${p.y}) rotate(90)`} fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7">
       <path d="M-3 5 Q0 2 3 5"/><path d="M-7 0 Q0 -7 7 0"/><path d="M-11 -5 Q0 -15 11 -5"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
-    ${g.wan?.online ? ['#fff4d6', '#ffe680'].map((color, i) => w `<g class=${i ? 'wan-pulse reverse' : 'wan-pulse'}
-      fill="none" stroke=${color} stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d=${g.wan.d} pathLength="100" stroke-dasharray="12 100" opacity=".35"/>
-      <path d=${g.wan.d} pathLength="100" stroke-dasharray="6 106" opacity=".55"/>
-      <path d=${g.wan.d} pathLength="100" stroke-dasharray="2 110"/>
-    </g>`) : A}
+    ${g.wan?.online ? w `<path class="wan-pulse" d=${g.wan.d} stroke="#fff4d6"/>
+      <path class="wan-pulse reverse" d=${g.wan.d} stroke="#ffe680"/>` : A}
     ${g.wan?.online === false ? w `<path transform=${`translate(${g.wan.middle} ${g.wan.y})`}
       d="M-5 -5 L5 5 M-5 5 L5 -5" stroke=${colors.wan} stroke-width="2.5" stroke-linecap="round"/>` : A}
     ${g.rows.map(r => renderRow(r, g))}
@@ -828,7 +840,7 @@ function panel(n, x, y, w$1, house = false) {
         width=${w$1 / 2 - 12} height="20"><text y="13">• ${s}</text></svg>`)}
       ${n.subnet ? w `<rect x="10" y=${subnetTop - y} width=${w$1 - 20} height="18" rx="4" fill="var(--infraboard-lan,#3788d8)" fill-opacity=".09"/>
         <text x=${w$1 / 2} y=${subnetTop - y + 13} text-anchor="middle">${n.subnet}</text>` : A}
-      ${n.online === undefined ? A : w `<circle cx=${w$1 - 10} cy=${top - y + 12} r="2.7" fill=${n.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}/>`}
+      ${n.online === undefined ? A : w `<circle cx=${w$1 - 10} cy=${top - y + 12} r="4" class=${n.online ? 'status-dot online' : 'status-dot offline'}><title>${n.online ? 'Online' : 'Offline'}</title></circle>`}
     </g>${contents}
   </svg>` };
 }
@@ -1127,7 +1139,7 @@ class Controls {
         const raw = at(this.data, path), obj = typeof raw === 'string' ? { entity: raw } : record(raw);
         const id = str(obj.entity), attribute = str(obj.attribute);
         const binding = { entity: id, attribute: attribute || undefined };
-        const reading = value(binding, this.ha.states);
+        const reading = kind === 'metric' ? metricValue(binding, this.ha.states) : value(binding, this.ha.states);
         const update = (key, v) => {
             const next = { ...obj };
             if (v)

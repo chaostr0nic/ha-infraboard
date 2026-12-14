@@ -61,8 +61,8 @@ these settings to preserve the approved floor proportions as clients move.
   the rack and reaches the globe at the last device row. Under **WAN → Status**
   select a connection entity and map its online and offline values separately
   from the router status. `wan.status` uses the same mapping as device status.
-  Online links carry simultaneous warm-white outbound and pale-yellow inbound
-  pulses when motion is enabled. They indicate connectivity, not traffic. Offline links
+  Online links show short, slowly moving warm-white outbound and pale-yellow
+  inbound dashes when motion is enabled. They indicate connectivity, not traffic. Offline links
   have a red break and cross. Unmapped or unknown links remain static orange.
   There is no WAN status dot.
 
@@ -166,6 +166,7 @@ metrics:
     unit: "%"
 ```
 
+Numeric metrics are rounded to at most two decimal places without trailing zeros.
 `label` and `unit` are optional. Set `attribute` to read an attribute instead
 of the entity state. A state reading uses its HA `unit_of_measurement` unless
 overridden; attribute readings use their explicitly configured unit.
