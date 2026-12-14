@@ -1,7 +1,7 @@
 import type { LiveDevice, Resolved } from '../state/resolve.js';
 
 export interface Box { x: number; y: number; w: number; h: number }
-export interface Row extends Box { device: LiveDevice; style: 'ap' | 'card' | 'rack' | 'child'; expanded:boolean; headerHeight:number; stackedAddress:boolean; inlineName:boolean; nameOffset:number; addressLabel?:string }
+export interface Row extends Box { device: LiveDevice; style: 'ap' | 'card' | 'rack' | 'child'; expanded:boolean; headerHeight:number; stackedAddress:boolean; address?:string }
 interface Frame extends Box { label: string }
 type Ink = 'lan' | 'logical' | 'wan';
 export const metricLineHeight = 15;
@@ -65,36 +65,20 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
   }
   const extra = [...model.groups, ...devices].reduce((max,node) => Math.max(max,extraWidth(node)),0) + (model.wide_layout ? 60 : 0);
   const width = 480 + shift + 2*extra;
-  const localPrefix = model.shorten_ip && model.subnet?.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.)(\d{1,3})\/24$/);
-  const prefix = localPrefix && localPrefix[0].split('/')[0].split('.').every(n=>Number(n)<256) ? localPrefix[1] : undefined;
-  const groupKey = (d:LiveDevice) => d.parent ? `parent:${d.parent}` : `floor:${d.floor}`;
-  const hostWidths = new Map<string,number>();
-  for (const d of devices.filter(d=>!d.wireless)) {
-    const key=groupKey(d);
-    hostWidths.set(key,Math.max(hostWidths.get(key) ?? 0,labelWidth(d.id,true)));
-  }
   function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style']) {
     const expanded = device.readings.length > 1 && isExpanded(device.id);
     const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
-    const suffix = prefix && address?.startsWith(prefix) ? address.slice(prefix.length) : undefined;
-    const addressLabel = suffix && /^\d{1,3}$/.test(suffix) && Number(suffix)<256 ? `.${suffix}` : address;
     const textInset = style==='child' ? 20 : style==='rack' ? 26 : 30;
     const available = Math.max(12, w-textInset-(model.show_status && !device.wireless && (model.compact_layout || device.online!==undefined) ? 16 : 6));
-    const hostnameWidth = labelWidth(device.wireless ? device.name : device.id,true);
-    const addressWidth = addressLabel ? labelWidth(addressLabel,false) : 0;
-    const stackedAddress = Boolean(address && hostnameWidth + 4 + addressWidth > available);
-    // Reserve room for wrapping even when a single label exceeds the entire row.
-    const headerLines = Math.max(1,Math.ceil(hostnameWidth/available))
+    const addressWidth = address ? labelWidth(address,false) : 0;
+    const stackedAddress = Boolean(address && available-addressWidth-4 < 38);
+    const nameSpace = !address || stackedAddress ? available : available-addressWidth-4;
+    const headerLines = Math.max(1,Math.ceil(labelWidth(device.name,true)/nameSpace))
       + (stackedAddress ? Math.ceil(addressWidth/available) : 0);
     headerHeight += (headerLines-1)*metricLineHeight;
-    const distinctName = !device.wireless && device.name !== device.id;
-    const nameOffset = (hostWidths.get(groupKey(device)) ?? hostnameWidth) + 6;
-    const nameSpace = available-nameOffset-addressWidth-5;
-    const inlineName = model.compact_layout && distinctName && nameSpace>=36;
-    if (inlineName) headerHeight += (Math.max(1,Math.ceil(labelWidth(device.name,false)/nameSpace))-1)*metricLineHeight;
-    const detailLines = Math.max(Number(distinctName && !inlineName), expanded ? device.readings.length : Math.min(device.readings.length,1));
+    const detailLines = expanded ? device.readings.length : Math.min(device.readings.length,1);
     const h = headerHeight + (detailLines ? detailLines * metricLineHeight + 4 : 0);
-    rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight, stackedAddress, inlineName, nameOffset, addressLabel });
+    rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight, stackedAddress, address });
     return y+h;
   }
   const collator = new Intl.Collator('en', { numeric: true });
@@ -130,12 +114,11 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
   }
 
   let top = 65;
-  const waves: { x: number; y: number }[] = [];
+  const waves: { x: number; y: number; active:boolean }[] = [];
+  const wiredWidth = 188 + extra;
   for (const floor of model.floors) {
     let y = top+25, wirelessY = y;
     const members = devices.filter(d => d.floor === floor.id && !d.parent);
-    const hasWireless = members.some(d => wireless.some(c => c.target === d.id));
-    const wiredWidth = (hasWireless ? 168 : 291) + extra;
     const placeWireless = (d: LiveDevice) => {
       const bottom = row(d, left+221+extra, wirelessY, 181+extra, 20, 'card');
       wirelessY = logical(d, left+221+extra, bottom, left+402+2*extra) + (floor.wlan_gap ?? 8);
@@ -143,9 +126,10 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
     for (const ap of members.filter(d => d.type === 'access-point')) {
       y = Math.max(y, wirelessY);
       wirelessY = y;
-      for (const d of members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id))) placeWireless(d);
+      const clients = members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id));
+      for (const d of clients) placeWireless(d);
       const bottom = row(ap, left, y, wiredWidth, 24, 'ap');
-      waves.push({ x: left+wiredWidth+21, y: (y+bottom)/2 });
+      waves.push({ x: left+wiredWidth+16, y: (y+bottom)/2, active:clients.length>0 });
       y = logical(ap, left, bottom, left+wiredWidth);
       const wiredClients = [...localLinks].filter(c => c.source === ap.id);
       for (const c of wiredClients) {
@@ -158,7 +142,7 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
       }
       y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
     }
-    for (const d of members.filter(d => !rows.has(d.id) && wireless.some(c => c.target === d.id))) placeWireless(d);
+    for (const d of members.filter(d => !rows.has(d.id) && d.wireless)) placeWireless(d);
     for (const d of members.filter(d => !rows.has(d.id))) {
       const bottom = row(d, left, y, wiredWidth, 24, 'card');
       y = logical(d, left, bottom, left+wiredWidth) + 7;
@@ -167,8 +151,7 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
     let end = Math.max(y+3, wirelessY+8, top+(floor.min_height ?? 80));
     for (const rack of racks) {
       const rackTop = Math.max(y, wirelessY) + 10;
-      y = group(rack.id, rack.name, left, rackTop, left+291+extra) + 5;
-      wirelessY = y;
+      y = group(rack.id, rack.name, left, rackTop, left+wiredWidth+24) + 5;
       end = Math.max(end, y+6);
     }
     floors.push({ x: 5, y: top, w: width-10, h: end-top, label: floor.label });

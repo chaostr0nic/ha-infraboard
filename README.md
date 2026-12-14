@@ -42,7 +42,7 @@ these settings to preserve the approved floor proportions as clients move.
   `parent`. An optional `icon` overrides the default MDI icon. `ip_entity`
   supplies a live IP, then `ip` is the fallback; `domain` is shown if neither
   address exists. `name` is an optional display label; without it the card
-  uses the ID alone. Building rows always lead with the ID and right-align the
+  uses the ID alone. Building rows show the name, expose the ID on hover and right-align the full
   address. Changing the label does not change the ID.
 - `groups`: named, uniquely identified containers on a floor or inside another
   group. A device can also be the parent of logical children. Contained items
@@ -116,18 +116,18 @@ building view to hide addresses (including domains), status dots, or connection
 graphics respectively. All default to `true`. Hiding connections keeps devices
 on their assigned floors and in their wired or wireless groups.
 
-Building rows and rack entries use compact hostname, display-name and address
-columns. The first available metric appears underneath. Disable `compact_layout`
-in a building view for the stacked presentation. `show_subnet` displays the
-configured subnet below the roof title. `shorten_ip` abbreviates local IPv4
-addresses only for a configured `/24`; hover for the full address. Both options
-default to true and can be changed independently under **Appearance**.
+Building rows and rack entries display the name and full address. The first
+available metric starts directly below the name. `show_subnet` displays the
+configured subnet below the roof title; it defaults to true. Legacy `shorten_ip`
+settings are ignored.
 
 Wireless clients show only their icon, name (or ID) and address. An explicitly
 offline client disappears along with its links; a static WLAN connection with
-no status mapping does not imply an offline device. Floors without wireless
-clients use wider wired rows. In narrow rows, the address can move below
-the hostname while remaining right-aligned. Click a device row to toggle its
+no status mapping does not imply an offline device. Wired rows stay in the
+left column even when the wireless column is empty. When an AP has visible
+wireless clients, its radio waves pulse toward them in the LAN color at the
+PoE animation cadence. Disabled animations or reduced motion keep the symbol
+static. Click a device row to toggle its
 additional metrics. **Show all metrics** toggles the remaining metrics for the current building
 view. Each card instance keeps its own selection until the dashboard reloads.
 The default is collapsed; set `expand_metrics: true` on a building view for

@@ -1,5 +1,5 @@
 const german: Record<string,string> = {
-  'Compact device rows':'Kompaktes Gerätelayout', 'Shorten local IP addresses':'Lokale IP-Adressen verkürzen',
+  'Compact device rows':'Kompaktes Gerätelayout',
   'Show subnet in roof':'Subnetz im Dach anzeigen',
   'Wide and compact layout':'Breite, kompakte Ansicht',
   Animations:'Animationen', 'Expand metrics by default':'Alle Metriken standardmäßig anzeigen',

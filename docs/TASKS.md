@@ -49,3 +49,7 @@ glyph rendering still needs an in-dashboard check.
 - [x] Simplify WLAN client rows and omit explicitly offline clients and their cables.
 - [x] Remove the LAN shaft background and device detail entity; retain individual and view-wide metric expansion.
 - [x] Add an optional wide building layout with inline display names when space permits.
+
+## 0.5.1
+- [x] Show display names and full addresses, with hostname tooltips and left-aligned readings.
+- [x] Reserve the right column for wireless clients and animate active AP radio arcs at the PoE cadence.

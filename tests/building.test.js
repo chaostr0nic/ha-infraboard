@@ -16,7 +16,8 @@ test('approved home fixture preserves floor, rack, cable and WAN geometry', () =
   assert.equal(scene.width,480);
   assert.deepEqual(scene.floors.map(f => f.label.split(' ')[0]), ['DG','OG','EG','KG']);
   const rack=scene.groups[0];
-  assert.deepEqual([rack.x,rack.w,rack.h], [62,291,336]);
+  assert.deepEqual([rack.x,rack.w], [62,212]);
+  assert.ok(scene.rows.filter(r=>r.style==='rack').every(r=>r.y+r.h<=rack.y+rack.h));
   const center=id=>{
     const r=scene.rows.find(r=>r.device.id===id);
     return Math.floor(r.y+r.h/2);
@@ -26,9 +27,9 @@ test('approved home fixture preserves floor, rack, cable and WAN geometry', () =
   const switchY=center('switch');
   assert.deepEqual(cables,['ap-dg','nas','ap-og','ho-og','ap-eg','doorbell','ap-kg'].map((id,i)=>
     `M75 ${switchY-6+2*i} H${17+5*i} V${center(id)} H62`));
-  assert.deepEqual(scene.paths.filter(p => p.d.startsWith('M330 ')).map(p => p.d), [
-    `M330 ${switchY-5} H335 V${center('router')+5} H330`, `M330 ${switchY+5} H335 V${center('ups')} H330`,
-    `M330 ${switchY} H340 V${center('proxmox')} H330`, `M330 ${scene.wan.y} H437`
+  assert.deepEqual(scene.paths.filter(p => p.d.startsWith('M251 ')).map(p => p.d), [
+    `M251 ${switchY-5} H256 V${center('router')+5} H251`, `M251 ${switchY+5} H256 V${center('ups')} H251`,
+    `M251 ${switchY} H261 V${center('proxmox')} H251`, `M251 ${scene.wan.y} H437`
   ]);
   assert.equal(scene.rows.length, home().views[0].devices.length);
   assert.ok(scene.rows.every(r => r.device.online === undefined));
@@ -112,13 +113,13 @@ test('optional status lists, live metric updates and hidden connections preserve
   const scene = (config, states) => layout(resolve(config, states));
   const row = g => g.rows.find(r => r.device.id === ap.id);
   const missing = scene(config,{ fixture:state('unavailable',{clients:4}) });
-  assert.equal(row(missing).h,43);
+  assert.equal(row(missing).h,row(missing).headerHeight);
   const states = { fixture:state('connected',{clients:0}), load:state('50') };
   const visible = scene(config,states);
   assert.equal(row(visible).device.online,true);
   assert.deepEqual(row(visible).device.readings,[{entity:'fixture',text:'Clients: 0'},{entity:'load',text:'50 %'}]);
-  assert.equal(row(visible).h,43);
-  assert.equal(row(layout(resolve(config,states),id=>id===ap.id)).h,58);
+  assert.equal(row(visible).h,row(visible).headerHeight+19);
+  assert.equal(row(layout(resolve(config,states),id=>id===ap.id)).h,row(visible).h+15);
   Object.assign(view,{ show_address:false, show_status:false, show_connections:false });
   const hidden = scene(parseConfig(input), states);
   assert.deepEqual(hidden.rows.map(r=>r.device),visible.rows.map(r=>r.device));

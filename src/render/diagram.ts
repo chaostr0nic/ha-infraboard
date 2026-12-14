@@ -20,9 +20,6 @@ export const styles = css`
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
   .metric-line { overflow:hidden; }
   .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:10.5px; }
-  .device-header .device-name { margin-inline-start:2px; }
-  .device-header.columns { display:grid; grid-template-columns:var(--hostname-column) minmax(0,1fr) max-content; }
-  .device-header.columns .device-name { margin:0; }
   .device-header.stacked { flex-direction:column; align-items:stretch; justify-content:center; gap:1px; }
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
@@ -32,10 +29,18 @@ export const styles = css`
   .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
   @media (prefers-reduced-motion:no-preference) {
-    .animated .poe { animation:ib-power 1.4s linear infinite; }
+    .animated { --flow-period:1.4s; }
+    .animated .poe { animation:ib-power var(--flow-period) linear infinite; }
     .animated .poe.reverse { animation-direction:reverse; }
+    .animated .wlan-active path { animation:ib-radio var(--flow-period) linear infinite; }
+    .animated .wlan-active path:nth-of-type(2) { animation-delay:calc(var(--flow-period) / 4); }
+    .animated .wlan-active path:nth-of-type(3) { animation-delay:calc(var(--flow-period) / 2); }
   }
   @keyframes ib-power { to { stroke-dashoffset:-12; } }
+  @keyframes ib-radio {
+    0%, 50%, 100% { stroke:var(--infraboard-wlan,#8995a5); }
+    25% { stroke:var(--infraboard-lan,#3788d8); }
+  }
   nav { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
   nav button { font:inherit; border:0; color:inherit; background:none; padding:8px; cursor:pointer; }
   nav button[aria-pressed=true] { color:var(--primary-color); border-bottom:2px solid currentColor; }
@@ -47,15 +52,12 @@ function renderRow(r: Row, g: Geometry) {
   const size = inline ? 14 : 18;
   const iconX = x+(r.style === 'child' ? 1 : 7);
   const textX = x+(r.style === 'child' ? 20 : inline ? 26 : 30);
-  const address = g.showAddress ? d.address ?? (d.wireless ? undefined : d.domain) : undefined;
-  const primary = d.wireless ? d.name : d.id;
   const readings=r.expanded ? d.readings : d.readings.slice(0,1);
-  const alias=!d.wireless && !r.inlineName && d.name!==d.id ? d.name : undefined;
   const inset=g.showStatus && !d.wireless && (g.compact || d.online!==undefined) ? 16 : 6;
   const expandable=d.readings.length>1;
-  return svg`<g aria-label=${d.id} data-expand=${expandable ? d.id : nothing} role=${expandable ? 'button' : nothing}
+  return svg`<g aria-label=${d.name} data-expand=${expandable ? d.id : nothing} role=${expandable ? 'button' : nothing}
     tabindex=${expandable ? '0' : nothing} aria-expanded=${expandable ? String(r.expanded) : nothing}>
-    <title>${[d.id,address].filter(Boolean).join(' · ')}</title>
+    <title>${d.id}</title>
     <rect class=${r.style==='child' ? '' : 'frame'} x=${x} y=${y} width=${w} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${r.style==='child' ? 0 : ap ? .09 : .12}/>
     <foreignObject x=${iconX} y=${y+(h-size)/2} width=${size} height=${size}>
@@ -63,13 +65,10 @@ function renderRow(r: Row, g: Geometry) {
         .icon=${d.icon ?? icons[d.type] ?? 'mdi:devices'}></ha-icon>`}
     </foreignObject>
     <foreignObject x=${textX} y=${y} width=${Math.max(1,x+w-textX-inset)} height=${h}>
-      ${html`<div class="device-lines"><div class=${r.inlineName?'device-header columns':r.stackedAddress?'device-header stacked':'device-header'} style=${`height:${r.headerHeight}px;--hostname-column:${r.nameOffset-4}px`}>
-        <strong title=${primary}>${primary}</strong>${r.inlineName ? html`<span class="device-name">${d.name}</span>` : nothing}
-        ${address ? html`<span title=${address}>${r.addressLabel}</span>` : nothing}
-      </div>${alias && !readings.length ? html`<div class="metric-line" style=${`height:${metricLineHeight}px`}><span title=${alias}>${alias}</span></div>`:nothing}
-      ${readings.map((m,i)=>html`<div class="metric-line" style=${`height:${metricLineHeight}px;padding-left:${r.inlineName ? r.nameOffset : 0}px`}>
-        ${i===0 && alias ? html`<span title=${alias}>${alias}</span> · `:nothing}
-        <span data-detail=${m.entity} role="button" tabindex="0" title=${m.text}>${m.text}</span></div>`)}</div>`}
+      ${html`<div class="device-lines" title=${d.id}><div class=${r.stackedAddress?'device-header stacked':'device-header'} style=${`height:${r.headerHeight}px`}>
+        <strong>${d.name}</strong>${r.address ? html`<span>${r.address}</span>` : nothing}
+      </div>${readings.map(m=>html`<div class="metric-line" style=${`height:${metricLineHeight}px`}>
+        <span data-detail=${m.entity} role="button" tabindex="0">${m.text}</span></div>`)}</div>`}
     </foreignObject>
     ${d.wireless || !g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-8} cy=${r.headerHeight/2+y}
       r="2.7" fill=${d.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
@@ -87,8 +86,8 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
       <text x=${f.x+13} y=${f.y+15} font-size="10" font-weight="bold">${f.label}</text>`)}
     ${g.paths.map(p => svg`<path d=${p.d} fill="none" stroke=${colors[p.ink]} stroke-width=${p.ink === 'logical' ? 1 : 1.7} stroke-linejoin="round"/>`)}
     ${g.paths.filter(p=>p.flow).map(p=>svg`<path class=${`poe ${p.flow}`} d=${p.d} fill="none" stroke-width="1.7" stroke-linejoin="round"/>`)}
-    ${g.waves.map(p => svg`<g transform=${`translate(${p.x} ${p.y}) rotate(90)`}>
-      <path d="M-11 -5 Q0 -15 11 -5 M-7 0 Q0 -7 7 0 M-3 5 Q0 2 3 5" fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7"/>
+    ${g.waves.map(p => svg`<g class=${p.active?'wlan-active':''} transform=${`translate(${p.x} ${p.y}) rotate(90)`} fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7">
+      <path d="M-3 5 Q0 2 3 5"/><path d="M-7 0 Q0 -7 7 0"/><path d="M-11 -5 Q0 -15 11 -5"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
     ${g.rows.map(r => renderRow(r,g))}
     ${g.wan ? svg`<g transform=${`translate(${g.wan.x} ${g.wan.y})`}>
