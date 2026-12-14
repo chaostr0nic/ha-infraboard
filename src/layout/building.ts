@@ -2,7 +2,7 @@ import type { LiveDevice, Resolved } from '../state/resolve.js';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Row extends Box { device: LiveDevice; style: 'ap' | 'card' | 'rack' | 'child'; metricLines:LiveDevice['readings'][]; headerHeight:number; stackedAddress:boolean; address?:string; textInset:number; rightInset:number }
-interface Frame extends Box { label: string }
+interface Frame extends Box { id:string; label: string }
 type Ink = 'lan' | 'logical' | 'wan';
 export const metricLineHeight = 15;
 const textContext = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
@@ -47,19 +47,19 @@ function wrapMetrics(readings:LiveDevice['readings'], available:number) {
 export function layout(model: Resolved) {
   const rows = new Map<string, Row>();
   const floors: Frame[] = [], groups: Frame[] = [];
-  const paths: { d: string; ink: Ink; flow?:'forward'|'reverse' }[] = [];
+  const paths: { d: string; ink: Ink; flow?:'forward'|'reverse'; link?:Resolved['connections'][number] }[] = [];
   const addPath = (d: string, ink: Ink = 'lan') => paths.push({ d, ink });
   const devices = model.devices;
   const byId = new Map(devices.map(d => [d.id, d]));
   const priority = (type?: string) => type === 'switch' ? 2 : type === 'access-point' ? 1 : 0;
   const connections = model.connections.map(c => {
     if (c.type === 'lan' && priority(byId.get(c.target)?.type) > priority(byId.get(c.source)?.type)) {
-      return { ...c, source: c.target, target: c.source, reversed:true };
+      return { ...c, link:c, source: c.target, target: c.source, reversed:true };
     }
-    return { ...c, reversed:false };
+    return { ...c, link:c, reversed:false };
   });
   type RoutedLink = typeof connections[number];
-  const cable = (d:string, c:RoutedLink) => paths.push({d, ink:'lan',flow:c.poe ? (c.reversed?'reverse':'forward') : undefined});
+  const cable = (d:string, c:RoutedLink) => paths.push({d, ink:'lan',link:c.link,flow:c.poe ? (c.reversed?'reverse':'forward') : undefined});
   const children = (id: string) => devices.filter(d => d.parent === id);
   const sameRack = (a: LiveDevice, b: LiveDevice) => a.parent && a.parent === b.parent;
   const apBranch = (a: LiveDevice, b: LiveDevice) =>
@@ -117,7 +117,7 @@ export function layout(model: Resolved) {
     return next;
   }
   function group(id: string, label: string, x: number, top: number, right: number): Frame {
-    const frame = { x, y: top, w: right-x, h: 0, label };
+    const frame = { id, x, y: top, w: right-x, h: 0, label };
     groups.push(frame);
     let y = top + 22;
     const members = sorted(children(id));
@@ -175,7 +175,7 @@ export function layout(model: Resolved) {
       y = rackTop + group(rack.id, rack.name, left, rackTop, wiredRight).h + 5;
       end = Math.max(end, y+6);
     }
-    floors.push({ x: 5, y: top, w: width-10, h: end-top, label: floor.label });
+    floors.push({ id:floor.id, x: 5, y: top, w: width-10, h: end-top, label: floor.label });
     top = end;
   }
   const center = (r: Row) => Math.floor(r.y + r.h/2);

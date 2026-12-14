@@ -11,6 +11,7 @@ import { translator } from './editor/language.js';
 import { networkPanel } from './editor/network.js';
 import { editorStyles } from './editor/styles.js';
 import { metricTemplates } from './editor/templates.js';
+import { attachEditor, type Selection } from './editor/preview.js';
 
 export const stubConfig = () => ({type:'custom:infraboard-card',views:[{id:'home',name:'Home',layout:'building',floors:['Ground floor']}]});
 const sections:Record<string,[string,string]> = {
@@ -39,13 +40,47 @@ export class InfraBoardEditor extends LitElement {
   private importEntity='';
   private importData:Data={};
   private lastValid='';
+  private previewLink?:ReturnType<typeof attachEditor>;
+  connectedCallback() {
+    super.connectedCallback();
+    this.previewLink=attachEditor(this,selection=>this.openPreviewTarget(selection));
+    this.requestUpdate();
+  }
+  disconnectedCallback() {
+    this.previewLink?.disconnect();
+    super.disconnectedCallback();
+  }
+  protected updated() {
+    if (!this.previewLink || this.error) return;
+    const editingView=this.selected?.length===2 && this.selected[0]==='views';
+    const view=editingView ? idOf(at(this.draft,this.selected!)) : idOf(this.view);
+    const target=editingView ? 'settings' : this.selected?.slice(2).join('/') ?? this.section;
+    this.previewLink.publish({view,target});
+  }
+  private async openPreviewTarget({view,target,metric}:Selection) {
+    if (this.error) return;
+    const index=items(this.draft.views).findIndex(v=>idOf(v)===view);
+    if (index<0) return;
+    const [section,...rest]=target.split('/');
+    const path:Path=['views',index,section,...rest.map((key,i)=>i%2 ? key : Number(key))];
+    if (rest.length && at(this.draft,path)===undefined) return;
+    this.viewIndex=index;
+    this.nav(section,rest.length ? path : undefined);
+    await this.updateComplete;
+    const details=this.renderRoot.querySelector<HTMLDetailsElement>('details.metrics');
+    if (metric && details) details.open=true;
+    const anchor=metric && details ? details : this.renderRoot.querySelector('header');
+    anchor?.scrollIntoView({block:'nearest'});
+  }
   set hass(ha:EditorHA) { this.ha=ha; this.requestUpdate(); }
   setConfig(config:Data) {
     const snapshot=JSON.stringify(config);
     if (snapshot===this.lastValid) return;
     this.draft=structuredClone(config);
     this.lastValid=snapshot;
-    this.viewIndex=Math.min(this.viewIndex,Math.max(0,items(config.views).length-1));
+    const initial=items(config.views).findIndex(v=>idOf(v)===record(config.appearance).default_view);
+    this.viewIndex=initial<0 ? 0 : initial;
+    this.error='';
     this.nav('home');
     try {parseCard(config);} catch(e) {this.error=String(e);}
   }
@@ -287,7 +322,7 @@ export class InfraBoardEditor extends LitElement {
   private metrics(path:Path) {
     const c=this.controls,list=items(at(this.draft,path));
     const type=str(record(at(this.draft,path.slice(0,-1))).type);
-    return html`<details><summary>${this.t('Metrics')} (${list.length})</summary>${list.map((v,i)=>{
+    return html`<details class="metrics"><summary>${this.t('Metrics')} (${list.length})</summary>${list.map((v,i)=>{
       const p=[...path,i];
       return html`<div draggable="true" @dragstart=${(e:DragEvent)=>{this.drag=p;e.dataTransfer?.setData('text/plain',String(i));}}
         @dragover=${(e:DragEvent)=>e.preventDefault()} @drop=${(e:DragEvent)=>{e.preventDefault();this.drop(p);}}

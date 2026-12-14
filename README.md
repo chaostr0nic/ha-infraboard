@@ -252,6 +252,14 @@ mobiles:
 
 ## Visual editor (0.3.0)
 
+In Home Assistant's visual card editor, click a device in the preview to
+open its configuration. Click a reading to expand **Metrics**. The roof,
+floor labels, group frames, LAN/PoE cables and WAN globe or line also open
+their settings. In global views, generated containers open their source
+node. Light blue indicates hover; turquoise marks the current selection.
+View changes and selections stay in sync within the edit dialog. On the
+dashboard, readings still open Home Assistant's more-info dialog.
+
 In **Edit dashboard → Add card → InfraBoard**, select a view and open **Devices**.
 Choose a device template and enter its hostname/ID, or select an existing Home
 Assistant device, review its entities and explicitly apply your mappings. The

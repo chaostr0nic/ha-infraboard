@@ -1,5 +1,6 @@
 import { css, html, nothing, svg } from 'lit';
 import { metricLineHeight, type Geometry, type Row } from '../layout/building.js';
+import type { Building } from '../config/building.js';
 
 export const icons: Record<string,string> = {
   'access-point': 'mdi:access-point', router: 'mdi:router-wireless', switch: 'mdi:switch',
@@ -16,6 +17,15 @@ export const styles = css`
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
+  [data-preview] [data-edit] { cursor:pointer; }
+  [data-preview] [data-edit]:hover { --edit-outline:#8bd5ff; }
+  [data-preview] [data-edit][data-selected] { --edit-outline:#20d6bf; }
+  [data-preview] [data-edit]:is(:hover,[data-selected]) > :is(rect,path,.frame) {
+    stroke:var(--edit-outline); stroke-width:2; stroke-opacity:1;
+  }
+  [data-preview] .wire:is(:hover,[data-selected]) > path { stroke-width:3; }
+  [data-preview] .wire > .hit { stroke:transparent !important; stroke-width:5 !important; }
+  .wan-pulse { pointer-events:none; }
   .status-dot { stroke:#101820; stroke-opacity:.45; stroke-width:1; }
   .status-dot.online { fill:var(--infraboard-online,#42e58b); }
   .status-dot.offline { fill:var(--infraboard-offline,#ff6363); }
@@ -51,7 +61,7 @@ export const styles = css`
   nav button { font:inherit; border:0; color:inherit; background:none; padding:8px; cursor:pointer; }
   nav button[aria-pressed=true] { color:var(--primary-color); border-bottom:2px solid currentColor; }
 `;
-function renderRow(r: Row, g: Geometry) {
+function renderRow(r: Row, g: Geometry, target?:string) {
   const { x,y,w,h,device:d } = r;
   const inline = r.style === 'rack' || r.style === 'child';
   const ap = r.style === 'ap';
@@ -59,7 +69,7 @@ function renderRow(r: Row, g: Geometry) {
   const iconX = x+(r.style === 'child' ? 3 : 10);
   const textX = x+r.textInset;
   const inset=r.rightInset;
-  return svg`<g aria-label=${d.name}>
+  return svg`<g aria-label=${d.name} data-edit=${target ?? nothing}>
     <title>${d.id}</title>
     <rect class=${r.style==='child' ? '' : 'frame'} x=${x} y=${y} width=${w} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${r.style==='child' ? 0 : ap ? .09 : .12}/>
@@ -80,28 +90,43 @@ function renderRow(r: Row, g: Geometry) {
       r="4" class=${d.online ? 'status-dot online' : 'status-dot offline'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
-export function diagram(g: Geometry, internetLabel = 'Internet', animations=true) {
+export function diagram(g: Geometry, internetLabel = 'Internet', animations=true, config?:Building) {
+  const targets=new Map<string,string>();
+  if (config) {
+    for (const key of ['devices','groups','clients'] as const) {
+      config[key].forEach((item,i)=>targets.set(item.id,`${key}/${i}`));
+    }
+  }
   const colors = { lan:'var(--infraboard-lan,#3788d8)', logical:'var(--infraboard-wlan,#8995a5)',
     wan:g.wan?.online===false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };
   return html`<ha-card><svg class=${animations?'animated':''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
-    <path d=${`M5 65 L${g.width/2} 5 L${g.width-5} 65 Z`} fill="none" stroke="#64748b"/>
+    <g data-edit="settings"><path d=${`M5 65 L${g.width/2} 5 L${g.width-5} 65 Z`} fill="transparent" stroke="#64748b"/>
     <text x=${g.width/2} y=${g.subnet ? 40 : 46} font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
     ${g.subnet ? svg`<text class="secondary" x=${g.width/2} y="56" font-size="10" text-anchor="middle">${g.subnet}</text>` : nothing}
-    ${g.floors.map(f => svg`<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
-      <text x=${g.labelX} y=${f.y+18} font-size="12" font-weight="bold">${f.label}</text>`)}
-    ${g.groups.map(f => svg`<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="4" fill="#64748b" fill-opacity=".12"/>
-      <text x=${f.x+13} y=${f.y+15} font-size="10" font-weight="bold">${f.label}</text>`)}
-    ${g.paths.map(p => svg`<path d=${p.d} fill="none" stroke=${colors[p.ink]} stroke-width=${p.ink === 'logical' ? 1 : 1.7} stroke-linejoin="round"/>`)}
+    </g>
+    ${g.floors.map((f,i) => svg`<g data-edit=${config?.floors[i] ? `floors/${i}` : nothing}>
+      <rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
+      <text x=${g.labelX} y=${f.y+18} font-size="12" font-weight="bold">${f.label}</text></g>`)}
+    ${g.groups.map(f => svg`<g data-edit=${targets.get(f.id) ?? nothing}><rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="4" fill="#64748b" fill-opacity=".12"/>
+      <text x=${f.x+13} y=${f.y+15} font-size="10" font-weight="bold">${f.label}</text></g>`)}
+    ${g.paths.map(p => {
+      const index=config && p.link ? config.connections.indexOf(p.link) : -1;
+      const target=p.ink==='wan' ? 'wan' : index>=0 ? `connections/${index}` : nothing;
+      return svg`<g class="wire" data-edit=${target} fill="none">
+        <path d=${p.d} stroke=${colors[p.ink]} stroke-width=${p.ink === 'logical' ? 1 : 1.7} stroke-linejoin="round"/>
+        ${config && target!==nothing ? svg`<path class="hit" d=${p.d}/>` : nothing}</g>`;
+    })}
     ${g.paths.filter(p=>p.flow).map(p=>svg`<path class=${`poe ${p.flow}`} d=${p.d} fill="none" stroke-width="1.7" stroke-linejoin="round"/>`)}
     ${g.waves.map(p => svg`<g class=${p.active?'wlan-active':''} transform=${`translate(${p.x} ${p.y}) rotate(90)`} fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7">
       <path d="M-3 5 Q0 2 3 5"/><path d="M-7 0 Q0 -7 7 0"/><path d="M-11 -5 Q0 -15 11 -5"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
     ${g.wan?.online ? svg`<path class="wan-pulse" d=${g.wan.d}/>
       <path class="wan-pulse reverse" d=${g.wan.d}/>` : nothing}
-    ${g.wan?.online===false ? svg`<path transform=${`translate(${g.wan.middle} ${g.wan.y})`}
+    ${g.wan?.online===false ? svg`<path data-edit="wan" transform=${`translate(${g.wan.middle} ${g.wan.y})`}
       d="M-5 -5 L5 5 M-5 5 L5 -5" stroke=${colors.wan} stroke-width="2.5" stroke-linecap="round"/>` : nothing}
-    ${g.rows.map(r => renderRow(r,g))}
-    ${g.wan ? svg`<g transform=${`translate(${g.wan.x} ${g.wan.y})`}>
+    ${g.rows.map(r => renderRow(r,g,targets.get(r.device.id)))}
+    ${g.wan ? svg`<g data-edit="wan" transform=${`translate(${g.wan.x} ${g.wan.y})`}>
+      <rect x="-13" y="-13" width="26" height="26" rx="5" fill="transparent"/>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <text y="-16" font-size="10" text-anchor="middle">${internetLabel}</text>
       <text x=${g.wan.middle-g.wan.x} y="16" style="fill:var(--infraboard-wan,#d97706)" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : nothing}

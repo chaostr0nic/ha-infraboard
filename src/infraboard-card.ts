@@ -6,6 +6,7 @@ import { diagram, styles } from './render/diagram.js';
 import { resolveTopology } from './state/topology.js';
 import { topologyDiagram } from './render/topology.js';
 import { stubConfig } from './editor.js';
+import { attachPreview, type Selection } from './editor/preview.js';
 import { styleMap } from 'lit/directives/style-map.js';
 
 export class InfraBoardCard extends LitElement {
@@ -16,11 +17,48 @@ export class InfraBoardCard extends LitElement {
   private active?: View;
   private states: States = {};
   private scene?: { width:number; height:number; content:TemplateResult };
+  private previewLink?:ReturnType<typeof attachPreview>;
+  private selection?:Selection;
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.previewLink=attachPreview(this,selection=>{
+      if (selection?.view===this.selection?.view && selection?.target===this.selection?.target) return;
+      this.selection=selection;
+      this.active=this.config?.views.find(v=>v.config.id===selection?.view) ?? this.active;
+      this.refresh();
+    });
+    if (this.previewLink) this.addEventListener('click',this.previewClick,true);
+  }
+  disconnectedCallback() {
+    this.previewLink?.disconnect();
+    this.removeEventListener('click',this.previewClick,true);
+    if (this.selection) {
+      this.selection=undefined;
+      this.refresh();
+    }
+    super.disconnectedCallback();
+  }
+  private previewClick=(event:MouseEvent)=>{
+    if (!this.selection || !this.active) return;
+    const path=event.composedPath();
+    const hit=path.find(el=>el instanceof Element && el.hasAttribute('data-edit'));
+    if (!(hit instanceof Element) || !this.renderRoot.contains(hit)) return;
+    event.stopPropagation();
+    this.previewLink?.open({view:this.active.config.id,target:hit.getAttribute('data-edit')!,
+      metric:path.some(el=>el instanceof Element && el.classList.contains('metric-line'))});
+  };
+  protected updated() {
+    if (!this.selection) return;
+    const selected=this.selection?.view===this.active?.config.id ? this.selection?.target : undefined;
+    this.renderRoot.querySelectorAll('[data-edit]').forEach(el=>
+      el.toggleAttribute('data-selected',el.getAttribute('data-edit')===selected));
+  }
 
   setConfig(input: unknown) {
     const config = parseCard(input);
     const selected = this.config?.defaultView === config.defaultView && config.tabs ? this.active?.config.id : undefined;
-    this.active = config.views.find(v => v.config.id === selected) ?? config.views.find(v => v.config.id === config.defaultView);
+    this.active = config.views.find(v => v.config.id === (this.selection?.view ?? selected)) ?? config.views.find(v => v.config.id === config.defaultView);
     this.config = config;
     this.refresh();
   }
@@ -34,7 +72,7 @@ export class InfraBoardCard extends LitElement {
     if (this.active.layout === 'building') {
       const g = layout(resolve(this.active.config,this.states));
       this.scene = {width:g.width,height:g.height,
-        content:diagram(g,this.config?.internetLabel,this.config?.animations)};
+        content:diagram(g,this.config?.internetLabel,this.config?.animations,this.selection ? this.active.config : undefined)};
     } else this.scene = topologyDiagram(resolveTopology(this.active.config,this.states),this.config?.internetLabel);
     this.requestUpdate();
   }
@@ -50,9 +88,12 @@ export class InfraBoardCard extends LitElement {
   protected render() {
     if (!this.config || !this.scene) return nothing;
     return html`${this.config.tabs && this.config.views.length > 1 ? html`<nav aria-label="Infrastructure views">
-      ${this.config.views.map(v => html`<button aria-pressed=${v === this.active} @click=${() => {this.active=v; this.refresh();}}>
+      ${this.config.views.map(v => html`<button aria-pressed=${v === this.active} @click=${() => {
+        if (this.selection) this.previewLink?.open({view:v.config.id,target:'home'});
+        else {this.active=v; this.refresh();}
+      }}>
         ${v.icon ? html`<ha-icon .icon=${v.icon}></ha-icon>` : nothing}${v.config.name}</button>`)}</nav>` : nothing}
-      <div class="scene" style=${styleMap(Object.fromEntries(Object.entries(this.config.colors).map(([k,v])=>[`--infraboard-${k}`,v])))}>${this.scene.content}</div>`;
+      <div class="scene" ?data-preview=${!!this.selection} style=${styleMap(Object.fromEntries(Object.entries(this.config.colors).map(([k,v])=>[`--infraboard-${k}`,v])))}>${this.scene.content}</div>`;
   }
 }
 if (!customElements.get('infraboard-card')) customElements.define('infraboard-card', InfraBoardCard);

@@ -521,11 +521,11 @@ function layout(model) {
     const priority = (type) => type === 'switch' ? 2 : type === 'access-point' ? 1 : 0;
     const connections = model.connections.map(c => {
         if (c.type === 'lan' && priority(byId.get(c.target)?.type) > priority(byId.get(c.source)?.type)) {
-            return { ...c, source: c.target, target: c.source, reversed: true };
+            return { ...c, link: c, source: c.target, target: c.source, reversed: true };
         }
-        return { ...c, reversed: false };
+        return { ...c, link: c, reversed: false };
     });
-    const cable = (d, c) => paths.push({ d, ink: 'lan', flow: c.poe ? (c.reversed ? 'reverse' : 'forward') : undefined });
+    const cable = (d, c) => paths.push({ d, ink: 'lan', link: c.link, flow: c.poe ? (c.reversed ? 'reverse' : 'forward') : undefined });
     const children = (id) => devices.filter(d => d.parent === id);
     const sameRack = (a, b) => a.parent && a.parent === b.parent;
     const apBranch = (a, b) => a.type === 'access-point' && a.floor === b.floor && !a.parent && !b.parent && b.type !== 'access-point';
@@ -582,7 +582,7 @@ function layout(model) {
         return next;
     }
     function group(id, label, x, top, right) {
-        const frame = { x, y: top, w: right - x, h: 0, label };
+        const frame = { id, x, y: top, w: right - x, h: 0, label };
         groups.push(frame);
         let y = top + 22;
         const members = sorted(children(id));
@@ -642,7 +642,7 @@ function layout(model) {
             y = rackTop + group(rack.id, rack.name, left, rackTop, wiredRight).h + 5;
             end = Math.max(end, y + 6);
         }
-        floors.push({ x: 5, y: top, w: width - 10, h: end - top, label: floor.label });
+        floors.push({ id: floor.id, x: 5, y: top, w: width - 10, h: end - top, label: floor.label });
         top = end;
     }
     const center = (r) => Math.floor(r.y + r.h / 2);
@@ -716,6 +716,15 @@ const styles = i$6 `
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
+  [data-preview] [data-edit] { cursor:pointer; }
+  [data-preview] [data-edit]:hover { --edit-outline:#8bd5ff; }
+  [data-preview] [data-edit][data-selected] { --edit-outline:#20d6bf; }
+  [data-preview] [data-edit]:is(:hover,[data-selected]) > :is(rect,path,.frame) {
+    stroke:var(--edit-outline); stroke-width:2; stroke-opacity:1;
+  }
+  [data-preview] .wire:is(:hover,[data-selected]) > path { stroke-width:3; }
+  [data-preview] .wire > .hit { stroke:transparent !important; stroke-width:5 !important; }
+  .wan-pulse { pointer-events:none; }
   .status-dot { stroke:#101820; stroke-opacity:.45; stroke-width:1; }
   .status-dot.online { fill:var(--infraboard-online,#42e58b); }
   .status-dot.offline { fill:var(--infraboard-offline,#ff6363); }
@@ -751,7 +760,7 @@ const styles = i$6 `
   nav button { font:inherit; border:0; color:inherit; background:none; padding:8px; cursor:pointer; }
   nav button[aria-pressed=true] { color:var(--primary-color); border-bottom:2px solid currentColor; }
 `;
-function renderRow(r, g) {
+function renderRow(r, g, target) {
     const { x, y, w: w$1, h, device: d } = r;
     const inline = r.style === 'rack' || r.style === 'child';
     const ap = r.style === 'ap';
@@ -759,7 +768,7 @@ function renderRow(r, g) {
     const iconX = x + (r.style === 'child' ? 3 : 10);
     const textX = x + r.textInset;
     const inset = r.rightInset;
-    return w `<g aria-label=${d.name}>
+    return w `<g aria-label=${d.name} data-edit=${target ?? A}>
     <title>${d.id}</title>
     <rect class=${r.style === 'child' ? '' : 'frame'} x=${x} y=${y} width=${w$1} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${r.style === 'child' ? 0 : ap ? .09 : .12}/>
@@ -779,28 +788,43 @@ function renderRow(r, g) {
       r="4" class=${d.online ? 'status-dot online' : 'status-dot offline'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
-function diagram(g, internetLabel = 'Internet', animations = true) {
+function diagram(g, internetLabel = 'Internet', animations = true, config) {
+    const targets = new Map();
+    if (config) {
+        for (const key of ['devices', 'groups', 'clients']) {
+            config[key].forEach((item, i) => targets.set(item.id, `${key}/${i}`));
+        }
+    }
     const colors = { lan: 'var(--infraboard-lan,#3788d8)', logical: 'var(--infraboard-wlan,#8995a5)',
         wan: g.wan?.online === false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };
     return b `<ha-card><svg class=${animations ? 'animated' : ''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
-    <path d=${`M5 65 L${g.width / 2} 5 L${g.width - 5} 65 Z`} fill="none" stroke="#64748b"/>
+    <g data-edit="settings"><path d=${`M5 65 L${g.width / 2} 5 L${g.width - 5} 65 Z`} fill="transparent" stroke="#64748b"/>
     <text x=${g.width / 2} y=${g.subnet ? 40 : 46} font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
     ${g.subnet ? w `<text class="secondary" x=${g.width / 2} y="56" font-size="10" text-anchor="middle">${g.subnet}</text>` : A}
-    ${g.floors.map(f => w `<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
-      <text x=${g.labelX} y=${f.y + 18} font-size="12" font-weight="bold">${f.label}</text>`)}
-    ${g.groups.map(f => w `<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="4" fill="#64748b" fill-opacity=".12"/>
-      <text x=${f.x + 13} y=${f.y + 15} font-size="10" font-weight="bold">${f.label}</text>`)}
-    ${g.paths.map(p => w `<path d=${p.d} fill="none" stroke=${colors[p.ink]} stroke-width=${p.ink === 'logical' ? 1 : 1.7} stroke-linejoin="round"/>`)}
+    </g>
+    ${g.floors.map((f, i) => w `<g data-edit=${config?.floors[i] ? `floors/${i}` : A}>
+      <rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
+      <text x=${g.labelX} y=${f.y + 18} font-size="12" font-weight="bold">${f.label}</text></g>`)}
+    ${g.groups.map(f => w `<g data-edit=${targets.get(f.id) ?? A}><rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="4" fill="#64748b" fill-opacity=".12"/>
+      <text x=${f.x + 13} y=${f.y + 15} font-size="10" font-weight="bold">${f.label}</text></g>`)}
+    ${g.paths.map(p => {
+        const index = config && p.link ? config.connections.indexOf(p.link) : -1;
+        const target = p.ink === 'wan' ? 'wan' : index >= 0 ? `connections/${index}` : A;
+        return w `<g class="wire" data-edit=${target} fill="none">
+        <path d=${p.d} stroke=${colors[p.ink]} stroke-width=${p.ink === 'logical' ? 1 : 1.7} stroke-linejoin="round"/>
+        ${config && target !== A ? w `<path class="hit" d=${p.d}/>` : A}</g>`;
+    })}
     ${g.paths.filter(p => p.flow).map(p => w `<path class=${`poe ${p.flow}`} d=${p.d} fill="none" stroke-width="1.7" stroke-linejoin="round"/>`)}
     ${g.waves.map(p => w `<g class=${p.active ? 'wlan-active' : ''} transform=${`translate(${p.x} ${p.y}) rotate(90)`} fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7">
       <path d="M-3 5 Q0 2 3 5"/><path d="M-7 0 Q0 -7 7 0"/><path d="M-11 -5 Q0 -15 11 -5"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
     ${g.wan?.online ? w `<path class="wan-pulse" d=${g.wan.d}/>
       <path class="wan-pulse reverse" d=${g.wan.d}/>` : A}
-    ${g.wan?.online === false ? w `<path transform=${`translate(${g.wan.middle} ${g.wan.y})`}
+    ${g.wan?.online === false ? w `<path data-edit="wan" transform=${`translate(${g.wan.middle} ${g.wan.y})`}
       d="M-5 -5 L5 5 M-5 5 L5 -5" stroke=${colors.wan} stroke-width="2.5" stroke-linecap="round"/>` : A}
-    ${g.rows.map(r => renderRow(r, g))}
-    ${g.wan ? w `<g transform=${`translate(${g.wan.x} ${g.wan.y})`}>
+    ${g.rows.map(r => renderRow(r, g, targets.get(r.device.id)))}
+    ${g.wan ? w `<g data-edit="wan" transform=${`translate(${g.wan.x} ${g.wan.y})`}>
+      <rect x="-13" y="-13" width="26" height="26" rx="5" fill="transparent"/>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <text y="-16" font-size="10" text-anchor="middle">${internetLabel}</text>
       <text x=${g.wan.middle - g.wan.x} y="16" style="fill:var(--infraboard-wan,#d97706)" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : A}
@@ -808,8 +832,8 @@ function diagram(g, internetLabel = 'Internet', animations = true) {
 }
 
 function resolveTopology(config, states) {
-    function resolve(n, icon, home = false) {
-        const children = n.children.map(child => resolve(child, 'mdi:cube-outline'));
+    function resolve(n, target, icon, home = false) {
+        const children = n.children.map((child, i) => resolve(child, `${target}/children/${i}`, 'mdi:cube-outline'));
         if (n.containers) {
             const items = rawValue(n.containers, states);
             if (Array.isArray(items)) {
@@ -818,20 +842,20 @@ function resolveTopology(config, states) {
                     if (typeof name !== 'string' || !name.trim())
                         continue;
                     const domain = n.containers.domain_key && item?.[n.containers.domain_key];
-                    children.push({ name, icon: 'mdi:cube-outline', labels: typeof domain === 'string' && domain ? [domain] : [], summary: [], children: [] });
+                    children.push({ target, name, icon: 'mdi:cube-outline', labels: typeof domain === 'string' && domain ? [domain] : [], summary: [], children: [] });
                 }
             }
         }
         const address = value(n.ip_entity, states) ?? n.ip;
         const labels = [n.hostname, home ? undefined : address, n.domain].filter((s) => !!s);
-        return { name: n.name, icon: n.icon ?? icon, online: mapped(n.status, states),
+        return { target, name: n.name, icon: n.icon ?? icon, online: mapped(n.status, states),
             labels, summary: n.summary, children, subnet: n.subnet, externalIp: home ? address : undefined };
     }
     return { title: config.name,
-        homes: config.hosts.filter(n => n.type === 'building').map(n => resolve(n, 'mdi:home-outline', true)),
-        servers: config.hosts.filter(n => n.type === 'server').map(n => resolve(n, 'mdi:server')),
+        homes: config.hosts.filter(n => n.type === 'building').map(n => resolve(n, `devices/${config.hosts.indexOf(n)}`, 'mdi:home-outline', true)),
+        servers: config.hosts.filter(n => n.type === 'server').map(n => resolve(n, `devices/${config.hosts.indexOf(n)}`, 'mdi:server')),
         mobiles: config.mobiles.filter(n => mapped(n.presence, states) === false).map(n => {
-            const mobile = resolve(n, 'mdi:cellphone');
+            const mobile = resolve(n, `mobiles/${config.mobiles.indexOf(n)}`, 'mdi:cellphone');
             const network = value(n.network, states);
             if (network)
                 mobile.labels.push(network);
@@ -866,8 +890,8 @@ function panel(n, x, y, w$1, house = false) {
     });
     const bottom = cursor + 6;
     return { bottom, graphic: w `<svg x=${x} y=${y} width=${w$1} height=${bottom - y}>
-    ${house ? w `<path class="frame" fill="none" d=${`M1 36 L${w$1 / 2} 1 L${w$1 - 1} 36 Z`}/>` : A}
-    <g>
+    <g data-edit=${n.target ?? 'mobiles'}>
+    ${house ? w `<path class="frame" fill="transparent" d=${`M1 36 L${w$1 / 2} 1 L${w$1 - 1} 36 Z`}/>` : A}
       <title>${[n.name, n.externalIp, ...n.labels, n.subnet].filter(Boolean).join(' · ')}</title>
       <rect x="1" y=${top - y} width=${w$1 - 2} height=${bottom - top - 1} rx="4" class="frame" fill="#64748b" fill-opacity=".09"/>
       <foreignObject x="10" y=${top - y + 6} width="16" height="16">
@@ -911,10 +935,10 @@ function topologyDiagram(scene, internetLabel = 'Internet') {
     }
     return { width: 480, height: bottom, content: b `<ha-card><svg viewBox=${`0 0 480 ${bottom}`} role="group" aria-label=${scene.title} font-size="10">
     ${cables.map(d => w `<path d=${d} fill="none" stroke="var(--infraboard-lan,#3788d8)" stroke-width="1.7" stroke-linejoin="round"/>`)}
-    <rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
+    <g data-edit="appearance"><rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
     <foreignObject x="183" y="23" width="24" height="24">${b `<ha-icon .icon=${'mdi:web'}></ha-icon>`}</foreignObject>
     <text x="215" y="34" font-size="12" font-weight="bold">${internetLabel}</text><text x="215" y="48" class="secondary">WAN</text>
-    ${blocks}</svg></ha-card>` };
+    </g>${blocks}</svg></ha-card>` };
 }
 
 /**
@@ -1344,6 +1368,50 @@ const metricTemplates = {
     container: [{ label: 'Memory', unit: '%' }], nas: [{ label: 'Storage', unit: '%' }], phone: [{ label: 'Battery', unit: '%' }]
 };
 
+const dialogs = new WeakMap();
+function bridge(node) {
+    let current = node;
+    while (current) {
+        if (current instanceof Element && current.localName === 'hui-dialog-edit-card') {
+            let channel = dialogs.get(current);
+            if (!channel) {
+                channel = { listeners: new Set() };
+                dialogs.set(current, channel);
+            }
+            return channel;
+        }
+        current = current instanceof ShadowRoot ? current.host : current.parentNode;
+    }
+}
+function attachEditor(node, open) {
+    const channel = bridge(node);
+    if (!channel)
+        return;
+    channel.editor = open;
+    function publish(selection) {
+        if (!channel || channel.editor !== open)
+            return;
+        channel.selection = selection;
+        for (const listener of channel.listeners)
+            listener(selection);
+    }
+    return { publish, disconnect() {
+            if (channel?.editor === open) {
+                publish();
+                delete channel.editor;
+            }
+        } };
+}
+function attachPreview(node, listener) {
+    const channel = bridge(node);
+    if (!channel)
+        return;
+    channel.listeners.add(listener);
+    listener(channel.selection);
+    return { open(selection) { channel.editor?.(selection); },
+        disconnect() { channel.listeners.delete(listener); } };
+}
+
 const stubConfig = () => ({ type: 'custom:infraboard-card', views: [{ id: 'home', name: 'Home', layout: 'building', floors: ['Ground floor'] }] });
 const sections = {
     views: ['Views', 'mdi:view-dashboard'], settings: ['View settings', 'mdi:tune'], floors: ['Floors', 'mdi:layers'],
@@ -1370,6 +1438,43 @@ class InfraBoardEditor extends i$3 {
     importEntity = '';
     importData = {};
     lastValid = '';
+    previewLink;
+    connectedCallback() {
+        super.connectedCallback();
+        this.previewLink = attachEditor(this, selection => this.openPreviewTarget(selection));
+        this.requestUpdate();
+    }
+    disconnectedCallback() {
+        this.previewLink?.disconnect();
+        super.disconnectedCallback();
+    }
+    updated() {
+        if (!this.previewLink || this.error)
+            return;
+        const editingView = this.selected?.length === 2 && this.selected[0] === 'views';
+        const view = editingView ? idOf(at(this.draft, this.selected)) : idOf(this.view);
+        const target = editingView ? 'settings' : this.selected?.slice(2).join('/') ?? this.section;
+        this.previewLink.publish({ view, target });
+    }
+    async openPreviewTarget({ view, target, metric }) {
+        if (this.error)
+            return;
+        const index = items(this.draft.views).findIndex(v => idOf(v) === view);
+        if (index < 0)
+            return;
+        const [section, ...rest] = target.split('/');
+        const path = ['views', index, section, ...rest.map((key, i) => i % 2 ? key : Number(key))];
+        if (rest.length && at(this.draft, path) === undefined)
+            return;
+        this.viewIndex = index;
+        this.nav(section, rest.length ? path : undefined);
+        await this.updateComplete;
+        const details = this.renderRoot.querySelector('details.metrics');
+        if (metric && details)
+            details.open = true;
+        const anchor = metric && details ? details : this.renderRoot.querySelector('header');
+        anchor?.scrollIntoView({ block: 'nearest' });
+    }
     set hass(ha) { this.ha = ha; this.requestUpdate(); }
     setConfig(config) {
         const snapshot = JSON.stringify(config);
@@ -1377,7 +1482,9 @@ class InfraBoardEditor extends i$3 {
             return;
         this.draft = structuredClone(config);
         this.lastValid = snapshot;
-        this.viewIndex = Math.min(this.viewIndex, Math.max(0, items(config.views).length - 1));
+        const initial = items(config.views).findIndex(v => idOf(v) === record(config.appearance).default_view);
+        this.viewIndex = initial < 0 ? 0 : initial;
+        this.error = '';
         this.nav('home');
         try {
             parseCard(config);
@@ -1651,7 +1758,7 @@ class InfraBoardEditor extends i$3 {
     metrics(path) {
         const c = this.controls, list = items(at(this.draft, path));
         const type = str(record(at(this.draft, path.slice(0, -1))).type);
-        return b `<details><summary>${this.t('Metrics')} (${list.length})</summary>${list.map((v, i) => {
+        return b `<details class="metrics"><summary>${this.t('Metrics')} (${list.length})</summary>${list.map((v, i) => {
             const p = [...path, i];
             return b `<div draggable="true" @dragstart=${(e) => { this.drag = p; e.dataTransfer?.setData('text/plain', String(i)); }}
         @dragover=${(e) => e.preventDefault()} @drop=${(e) => { e.preventDefault(); this.drop(p); }}
@@ -1898,10 +2005,50 @@ class InfraBoardCard extends i$3 {
     active;
     states = {};
     scene;
+    previewLink;
+    selection;
+    connectedCallback() {
+        super.connectedCallback();
+        this.previewLink = attachPreview(this, selection => {
+            if (selection?.view === this.selection?.view && selection?.target === this.selection?.target)
+                return;
+            this.selection = selection;
+            this.active = this.config?.views.find(v => v.config.id === selection?.view) ?? this.active;
+            this.refresh();
+        });
+        if (this.previewLink)
+            this.addEventListener('click', this.previewClick, true);
+    }
+    disconnectedCallback() {
+        this.previewLink?.disconnect();
+        this.removeEventListener('click', this.previewClick, true);
+        if (this.selection) {
+            this.selection = undefined;
+            this.refresh();
+        }
+        super.disconnectedCallback();
+    }
+    previewClick = (event) => {
+        if (!this.selection || !this.active)
+            return;
+        const path = event.composedPath();
+        const hit = path.find(el => el instanceof Element && el.hasAttribute('data-edit'));
+        if (!(hit instanceof Element) || !this.renderRoot.contains(hit))
+            return;
+        event.stopPropagation();
+        this.previewLink?.open({ view: this.active.config.id, target: hit.getAttribute('data-edit'),
+            metric: path.some(el => el instanceof Element && el.classList.contains('metric-line')) });
+    };
+    updated() {
+        if (!this.selection)
+            return;
+        const selected = this.selection?.view === this.active?.config.id ? this.selection?.target : undefined;
+        this.renderRoot.querySelectorAll('[data-edit]').forEach(el => el.toggleAttribute('data-selected', el.getAttribute('data-edit') === selected));
+    }
     setConfig(input) {
         const config = parseCard(input);
         const selected = this.config?.defaultView === config.defaultView && config.tabs ? this.active?.config.id : undefined;
-        this.active = config.views.find(v => v.config.id === selected) ?? config.views.find(v => v.config.id === config.defaultView);
+        this.active = config.views.find(v => v.config.id === (this.selection?.view ?? selected)) ?? config.views.find(v => v.config.id === config.defaultView);
         this.config = config;
         this.refresh();
     }
@@ -1917,7 +2064,7 @@ class InfraBoardCard extends i$3 {
         if (this.active.layout === 'building') {
             const g = layout(resolve(this.active.config, this.states));
             this.scene = { width: g.width, height: g.height,
-                content: diagram(g, this.config?.internetLabel, this.config?.animations) };
+                content: diagram(g, this.config?.internetLabel, this.config?.animations, this.selection ? this.active.config : undefined) };
         }
         else
             this.scene = topologyDiagram(resolveTopology(this.active.config, this.states), this.config?.internetLabel);
@@ -1937,9 +2084,16 @@ class InfraBoardCard extends i$3 {
         if (!this.config || !this.scene)
             return A;
         return b `${this.config.tabs && this.config.views.length > 1 ? b `<nav aria-label="Infrastructure views">
-      ${this.config.views.map(v => b `<button aria-pressed=${v === this.active} @click=${() => { this.active = v; this.refresh(); }}>
+      ${this.config.views.map(v => b `<button aria-pressed=${v === this.active} @click=${() => {
+            if (this.selection)
+                this.previewLink?.open({ view: v.config.id, target: 'home' });
+            else {
+                this.active = v;
+                this.refresh();
+            }
+        }}>
         ${v.icon ? b `<ha-icon .icon=${v.icon}></ha-icon>` : A}${v.config.name}</button>`)}</nav>` : A}
-      <div class="scene" style=${o(Object.fromEntries(Object.entries(this.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}>${this.scene.content}</div>`;
+      <div class="scene" ?data-preview=${!!this.selection} style=${o(Object.fromEntries(Object.entries(this.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}>${this.scene.content}</div>`;
     }
 }
 if (!customElements.get('infraboard-card'))

@@ -87,3 +87,8 @@ glyph rendering still needs an in-dashboard check.
 ## 0.6.1
 - [x] Align wired AP clients and rack frames with the LAN column's right edge.
 - [x] Use white WAN dashes in both directions and increase their speed by about 10%.
+
+## 0.6.2
+- [x] Link preview clicks to visual editor sections and metrics within the same card dialog.
+- [x] Synchronize view selection and highlight editable building and topology elements.
+- [ ] Confirm click-to-edit in Home Assistant's standard and Sections card dialogs.

@@ -27,8 +27,8 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
   });
   const bottom = cursor + 6;
   return { bottom, graphic:svg`<svg x=${x} y=${y} width=${w} height=${bottom-y}>
-    ${house ? svg`<path class="frame" fill="none" d=${`M1 36 L${w/2} 1 L${w-1} 36 Z`}/>` : nothing}
-    <g>
+    <g data-edit=${n.target ?? 'mobiles'}>
+    ${house ? svg`<path class="frame" fill="transparent" d=${`M1 36 L${w/2} 1 L${w-1} 36 Z`}/>` : nothing}
       <title>${[n.name,n.externalIp,...n.labels,n.subnet].filter(Boolean).join(' · ')}</title>
       <rect x="1" y=${top-y} width=${w-2} height=${bottom-top-1} rx="4" class="frame" fill="#64748b" fill-opacity=".09"/>
       <foreignObject x="10" y=${top-y+6} width="16" height="16">
@@ -73,8 +73,8 @@ export function topologyDiagram(scene: Scene, internetLabel = 'Internet') {
   }
   return { width:480, height:bottom, content:html`<ha-card><svg viewBox=${`0 0 480 ${bottom}`} role="group" aria-label=${scene.title} font-size="10">
     ${cables.map(d => svg`<path d=${d} fill="none" stroke="var(--infraboard-lan,#3788d8)" stroke-width="1.7" stroke-linejoin="round"/>`)}
-    <rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
+    <g data-edit="appearance"><rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
     <foreignObject x="183" y="23" width="24" height="24">${html`<ha-icon .icon=${'mdi:web'}></ha-icon>`}</foreignObject>
     <text x="215" y="34" font-size="12" font-weight="bold">${internetLabel}</text><text x="215" y="48" class="secondary">WAN</text>
-    ${blocks}</svg></ha-card>` };
+    </g>${blocks}</svg></ha-card>` };
 }
