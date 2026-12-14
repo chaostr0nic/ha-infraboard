@@ -211,7 +211,11 @@ function parseConfig(input) {
         function port(value) {
             return typeof value === 'number' && Number.isInteger(value) ? String(value) : optional(value, 'connection.port');
         }
-        return { source: from, target: to, type: c.type, source_port: port(c.source_port), target_port: port(c.target_port) };
+        if (c.poe !== undefined && typeof c.poe !== 'boolean')
+            fail('connection.poe', 'expected a boolean');
+        if (c.poe && c.type !== 'lan')
+            fail('connection.poe', 'requires a LAN connection');
+        return { source: from, target: to, type: c.type, poe: c.poe, source_port: port(c.source_port), target_port: port(c.target_port) };
     });
     const clients = entries('clients').map(c => {
         const id = text(c.id, 'client.id');
@@ -240,9 +244,9 @@ function parseConfig(input) {
         wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL' };
     }
     const unknown_ap = v.unknown_ap ?? 'unassigned';
-    function visible(key) {
+    function visible(key, fallback = true) {
         if (v[key] === undefined)
-            return true;
+            return fallback;
         if (typeof v[key] !== 'boolean')
             fail(key, 'expected a boolean');
         return v[key];
@@ -251,7 +255,8 @@ function parseConfig(input) {
         fail('unknown_ap', 'expected unassigned or omit');
     return { id: text(v.id, 'view.id'), name: displayName(v, 'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
         floors, devices, groups, connections, clients, unknown_ap, wan, entities,
-        show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections') };
+        show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections'),
+        expand_metrics: visible('expand_metrics', false) };
 }
 
 function parseTopology(view) {
@@ -293,7 +298,7 @@ function parseTopology(view) {
     return { id: text(view.id, 'view.id'), name: displayName(view, 'view'), hosts, mobiles, entities };
 }
 
-const defaultColors = { lan: '#3788d8', wlan: '#8995a5', wan: '#d97706', online: '#22a06b', offline: '#dc4545' };
+const defaultColors = { lan: '#3788d8', poe: '#facc15', wlan: '#8995a5', wan: '#d97706', online: '#22a06b', offline: '#dc4545' };
 function parseCard(input) {
     const c = object(input, 'config');
     const views = list(c.views, 'views').map((raw, i) => {
@@ -321,7 +326,11 @@ function parseCard(input) {
         if (color)
             colors[key] = color;
     }
-    return { views, defaultView, tabs, colors, internetLabel: optional(appearance.internet_label, 'internet_label') ?? 'Internet' };
+    const animations = appearance.animations === undefined ? true : appearance.animations;
+    if (typeof animations !== 'boolean')
+        fail('appearance.animations', 'expected a boolean');
+    return { views, defaultView, tabs, colors, animations, language: optional(appearance.language, 'language'),
+        internetLabel: optional(appearance.internet_label, 'internet_label') ?? 'Internet' };
 }
 
 function rawValue(source, states) {
@@ -351,12 +360,13 @@ function mapped(mapping, states) {
 function resolve(config, states) {
     const live = (d) => ({
         ...d, address: value(d.ip_entity, states) ?? d.ip, online: mapped(d.status, states),
-        metricLines: (d.metrics ?? []).flatMap(metric => {
+        readings: (d.metrics ?? []).flatMap(metric => {
             const reading = value(metric, states);
             if (!reading)
                 return [];
-            const measurement = metric.unit ? `${reading} ${metric.unit}` : reading;
-            return metric.label ? `${metric.label}: ${measurement}` : measurement;
+            const unit = metric.unit ?? (!metric.attribute ? states[metric.entity]?.attributes.unit_of_measurement : undefined);
+            const measurement = typeof unit === 'string' && unit ? `${reading} ${unit}` : reading;
+            return [{ entity: metric.entity, text: metric.label ? `${metric.label}: ${measurement}` : measurement }];
         })
     });
     const roaming = new Set(config.clients.map(c => c.id));
@@ -383,7 +393,7 @@ function resolve(config, states) {
 }
 
 const metricLineHeight = 12;
-function layout(model) {
+function layout(model, isExpanded = () => model.expand_metrics) {
     const rows = new Map();
     const floors = [], groups = [];
     const paths = [];
@@ -393,10 +403,11 @@ function layout(model) {
     const priority = (type) => type === 'switch' ? 2 : type === 'access-point' ? 1 : 0;
     const connections = model.connections.map(c => {
         if (c.type === 'lan' && priority(byId.get(c.target)?.type) > priority(byId.get(c.source)?.type)) {
-            return { ...c, source: c.target, target: c.source };
+            return { ...c, source: c.target, target: c.source, reversed: true };
         }
-        return c;
+        return { ...c, reversed: false };
     });
+    const cable = (d, c) => paths.push({ d, ink: 'lan', flow: c.poe ? (c.reversed ? 'reverse' : 'forward') : undefined });
     const children = (id) => devices.filter(d => d.parent === id);
     const sameRack = (a, b) => a.parent && a.parent === b.parent;
     const apBranch = (a, b) => a.type === 'access-point' && a.floor === b.floor && !a.parent && !b.parent && b.type !== 'access-point';
@@ -432,9 +443,10 @@ function layout(model) {
     }
     const extra = [...model.groups, ...devices].reduce((max, node) => Math.max(max, extraWidth(node)), 0);
     const width = 480 + shift + 2 * extra;
-    function row(device, x, y, w, h, style) {
-        h += metricLineHeight * device.metricLines.length;
-        rows.set(device.id, { device, x, y, w, h, style });
+    function row(device, x, y, w, headerHeight, style) {
+        const expanded = device.readings.length > 1 && isExpanded(device.id);
+        const h = headerHeight + metricLineHeight * (expanded ? device.readings.length : Math.min(device.readings.length, 1));
+        rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight });
         return y + h;
     }
     const collator = new Intl.Collator('en', { numeric: true });
@@ -474,7 +486,7 @@ function layout(model) {
         let y = top + 25, wirelessY = y;
         const members = devices.filter(d => d.floor === floor.id && !d.parent);
         const placeWireless = (d) => {
-            const bottom = row(d, left + 221 + extra, wirelessY, 181 + extra, 25, 'card');
+            const bottom = row(d, left + 221 + extra, wirelessY, 181 + extra, 20, 'card');
             wirelessY = logical(d, left + 221 + extra, bottom, left + 402 + 2 * extra) + (floor.wlan_gap ?? 8);
         };
         for (const ap of members.filter(d => d.type === 'access-point')) {
@@ -482,27 +494,25 @@ function layout(model) {
             wirelessY = y;
             for (const d of members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id)))
                 placeWireless(d);
-            const bottom = row(ap, left, y, 168 + extra, 40, 'ap');
-            waves.push({ x: left + 189 + extra, y: y + 18 });
+            const bottom = row(ap, left, y, 168 + extra, 20, 'ap');
+            waves.push({ x: left + 189 + extra, y: y + 10 });
             y = logical(ap, left, bottom, left + 168 + extra);
-            let start = y;
             const wiredClients = [...localLinks].filter(c => c.source === ap.id);
             for (const c of wiredClients) {
                 const d = byId.get(c.target);
                 if (rows.has(d.id))
                     continue;
                 y += 5;
-                const bottom = row(d, left + 26, y, 142 + extra, 28, 'card');
-                addPath(`M${left + 11} ${start} V${y + 13} H${left + 26}`);
-                start = y + 13;
-                y = logical(d, left + 26, bottom, left + 168 + extra) + 2;
+                const clientBottom = row(d, left + 26, y, 142 + extra, 20, 'card');
+                cable(`M${left + 11} ${bottom} V${y + 10} H${left + 26}`, c);
+                y = logical(d, left + 26, clientBottom, left + 168 + extra) + 2;
             }
             y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
         }
         for (const d of members.filter(d => !rows.has(d.id) && wireless.some(c => c.target === d.id)))
             placeWireless(d);
         for (const d of members.filter(d => !rows.has(d.id))) {
-            const bottom = row(d, left, y, 168 + extra, 28, 'card');
+            const bottom = row(d, left, y, 168 + extra, 20, 'card');
             y = logical(d, left, bottom, left + 168 + extra) + 7;
         }
         const racks = model.groups.filter(g => g.floor === floor.id && !g.parent);
@@ -527,7 +537,7 @@ function layout(model) {
     shaftLinks.sort((a, b) => center(rows.get(a.target)) - center(rows.get(b.target)));
     shaftLinks.forEach((c, i) => {
         const a = rows.get(c.source), b = rows.get(c.target);
-        addPath(`M${a.x} ${port(a)} H${17 + i * 5} V${port(b)} H${b.x}`);
+        cable(`M${a.x} ${port(a)} H${17 + i * 5} V${port(b)} H${b.x}`, c);
     });
     // Nearest siblings use the inner lane on each side of the switch.
     for (const device of devices) {
@@ -535,14 +545,14 @@ function layout(model) {
         if (!a)
             continue;
         const siblings = connections.filter(c => c.type === 'lan' && c.source === device.id && sameRack(device, byId.get(c.target)))
-            .map(c => rows.get(c.target)).sort((p, q) => Math.abs(p.y - a.y) - Math.abs(q.y - a.y));
+            .map(link => ({ link, row: rows.get(link.target) })).sort((p, q) => Math.abs(p.row.y - a.y) - Math.abs(q.row.y - a.y));
         for (const above of [true, false]) {
-            const side = siblings.filter(b => (b.y < a.y) === above);
-            side.forEach((b, i) => {
+            const side = siblings.filter(b => (b.row.y < a.y) === above);
+            side.forEach(({ link, row: b }, i) => {
                 const edge = a.x + a.w, sign = above ? -1 : 1;
                 const start = center(a) + sign * 5 * (1 - i / Math.max(side.length - 1, 1));
                 const finish = center(b) + (above ? 5 : 0);
-                addPath(`M${edge} ${start} H${edge + (i + 1) * 5} V${finish} H${b.x + b.w}`);
+                cable(`M${edge} ${start} H${edge + (i + 1) * 5} V${finish} H${b.x + b.w}`, link);
             });
         }
     }
@@ -569,7 +579,24 @@ const styles = i$6 `
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
-  [data-detail] { cursor:pointer; }
+  [data-detail], [data-expand] { cursor:pointer; }
+  .device-lines { font:10px/1 Arial,sans-serif; color:var(--primary-text-color); }
+  .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
+  .device-header strong,.device-header span,.metric-line { overflow:hidden; }
+  .device-header strong,.device-header span { text-overflow:ellipsis; }
+  .device-header span { margin-inline-start:auto; max-width:58%; flex-shrink:0; }
+  .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
+  .metric-line { height:12px; font-size:9.5px; }
+  .metric-line span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .metric-line .alias { max-width:45%; }
+  .metric-tools { display:flex; justify-content:flex-end; padding:2px 6px; }
+  .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
+  .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
+  @media (prefers-reduced-motion:no-preference) {
+    .animated .poe { animation:ib-power 1.4s linear infinite; }
+    .animated .poe.reverse { animation-direction:reverse; }
+  }
+  @keyframes ib-power { to { stroke-dashoffset:-12; } }
   nav { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
   nav button { font:inherit; border:0; color:inherit; background:none; padding:8px; cursor:pointer; }
   nav button[aria-pressed=true] { color:var(--primary-color); border-bottom:2px solid currentColor; }
@@ -581,37 +608,36 @@ function renderRow(r, g) {
     const size = inline ? 14 : 18;
     const iconX = x + (r.style === 'child' ? 1 : 7);
     const textX = x + (r.style === 'child' ? 20 : inline ? 26 : 30);
-    const headerHeight = h - metricLineHeight * d.metricLines.length;
-    const baseline = inline ? y + headerHeight / 2 + 3.5 : y + (ap ? 16 : 11);
     const address = g.showAddress ? d.address ?? d.domain : undefined;
-    const metrics = d.metricLines;
-    const secondaryY = ap ? 30 : 22;
-    return w `<g data-detail=${d.detail_entity ?? A} role=${d.detail_entity ? 'button' : A}
-    tabindex=${d.detail_entity ? '0' : A} aria-label=${d.detail_entity ? `Details: ${d.name}` : A}>
-    <title>${[d.name, address, ...metrics].filter(Boolean).join(' · ')}</title>
-    ${r.style === 'child' ? A : w `<rect class="frame" x=${x} y=${y} width=${w$1} height=${h} rx="4"
-      fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${ap ? .09 : .12}/>`}
-    <foreignObject x=${iconX} y=${y + (headerHeight - size) / 2} width=${size} height=${size}>
+    const expandable = d.readings.length > 1;
+    const readings = r.expanded ? d.readings : d.readings.slice(0, 1);
+    const inset = g.showStatus && d.online !== undefined ? 16 : 6;
+    return w `<g data-expand=${expandable ? d.id : A} data-detail=${!expandable && d.detail_entity || A}
+    role=${expandable || d.detail_entity ? 'button' : A} tabindex=${expandable || d.detail_entity ? '0' : A}
+    aria-expanded=${expandable ? String(r.expanded) : A} aria-label=${d.id}>
+    <title>${[d.id, address].filter(Boolean).join(' · ')}</title>
+    <rect class=${r.style === 'child' ? '' : 'frame'} x=${x} y=${y} width=${w$1} height=${h} rx="4"
+      fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${r.style === 'child' ? 0 : ap ? .09 : .12}/>
+    <foreignObject x=${iconX} y=${y + (h - size) / 2} width=${size} height=${size}
+      data-detail=${d.detail_entity ?? A} role=${expandable && d.detail_entity ? 'button' : A}
+      tabindex=${expandable && d.detail_entity ? '0' : A} aria-label=${d.detail_entity ?? A}>
       ${b `<ha-icon style=${`display:block;--mdc-icon-size:${size}px;line-height:${size}px`}
         .icon=${d.icon ?? icons[d.type] ?? 'mdi:devices'}></ha-icon>`}
     </foreignObject>
-    <svg x=${textX} y=${y} width=${Math.max(1, x + w$1 - textX - (inline && address ? 95 : 12))} height=${h}>
-      <text y=${baseline - y} font-size=${ap ? 11 : inline ? 10 : 10.5} font-weight=${ap ? 'bold' : 'normal'}>${d.name}</text>
-    </svg>
-    ${address ? w `<svg x=${inline ? Math.max(x, x + w$1 - 95) : textX} y=${y}
-      width=${inline ? Math.min(w$1, 95) : Math.max(1, x + w$1 - textX - 4)} height=${h}>
-      <text class="secondary" x=${inline ? Math.min(w$1, 95) - 17 : 0} y=${inline ? baseline - y : secondaryY}
-        font-size=${inline ? 10 : 9.5} text-anchor=${inline ? 'end' : 'start'}>${address}</text></svg>` : A}
-    ${metrics.length ? w `<svg x=${textX} y=${y} width=${Math.max(1, x + w$1 - textX - 4)} height=${h}>
-      ${metrics.map((line, i) => w `<text class="secondary" y=${(inline ? baseline - y + metricLineHeight : secondaryY + Number(Boolean(address)) * metricLineHeight) + i * metricLineHeight}
-        font-size="9.5">${line}</text>`)}</svg>` : A}
-    ${!g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 8} cy=${inline ? y + headerHeight / 2 : y + 7}
+    <foreignObject x=${textX} y=${y} width=${Math.max(1, x + w$1 - textX - inset)} height=${h}>
+      ${b `<div class="device-lines"><div class="device-header" style=${`height:${r.headerHeight}px`}>
+        <strong title=${d.id}>${d.id}</strong>${address ? b `<span title=${address}>${address}</span>` : A}
+      </div>${readings.map((m, i) => b `<div class="metric-line" style=${`height:${metricLineHeight}px`}>
+        ${i === 0 && d.name !== d.id ? b `<span class="alias" title=${d.name}>${d.name}</span> · ` : A}
+        <span data-detail=${m.entity} role="button" tabindex="0" title=${m.text}>${m.text}</span></div>`)}</div>`}
+    </foreignObject>
+    ${!g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 8} cy=${r.headerHeight / 2 + y}
       r="2.7" fill=${d.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
-function diagram(g, internetLabel = 'Internet') {
+function diagram(g, internetLabel = 'Internet', animations = true, toolbar = A) {
     const colors = { lan: 'var(--infraboard-lan,#3788d8)', logical: 'var(--infraboard-wlan,#8995a5)', wan: 'var(--infraboard-wan,#d97706)' };
-    return b `<ha-card><svg viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
+    return b `<ha-card>${toolbar}<svg class=${animations ? 'animated' : ''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <path d=${`M5 65 L${g.width / 2} 5 L${g.width - 5} 65 Z`} fill="none" stroke="#64748b"/>
     <text x=${g.width / 2} y="46" font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
     ${g.floors.map(f => w `<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
@@ -620,6 +646,7 @@ function diagram(g, internetLabel = 'Internet') {
     ${g.groups.map(f => w `<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="4" fill="#64748b" fill-opacity=".12"/>
       <text x=${f.x + 13} y=${f.y + 15} font-size="10" font-weight="bold">${f.label}</text>`)}
     ${g.paths.map(p => w `<path d=${p.d} fill="none" stroke=${colors[p.ink]} stroke-width=${p.ink === 'logical' ? 1 : 1.7} stroke-linejoin="round"/>`)}
+    ${g.paths.filter(p => p.flow).map(p => w `<path class=${`poe ${p.flow}`} d=${p.d} fill="none" stroke-width="1.7" stroke-linejoin="round"/>`)}
     ${g.waves.map(p => w `<g transform=${`translate(${p.x} ${p.y}) rotate(90)`}>
       <path d="M-11 -5 Q0 -15 11 -5 M-7 0 Q0 -7 7 0 M-3 5 Q0 2 3 5" fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
@@ -1030,6 +1057,8 @@ class Controls {
 }
 
 const german = {
+    Animations: 'Animationen', 'Expand metrics by default': 'Alle Metriken standardmäßig anzeigen',
+    'Show all metrics': 'Alle Metriken anzeigen', 'Collapse all metrics': 'Alle Metriken einklappen',
     General: 'Allgemein', Views: 'Ansichten', Building: 'Gebäude', Topology: 'Topologie', Floors: 'Stockwerke',
     Groups: 'Gruppen / Racks', Devices: 'Geräte', Connections: 'Verbindungen', Clients: 'Dynamische Clients',
     Mobiles: 'Mobilgeräte', Services: 'Dienste', Appearance: 'Darstellung', Network: 'Netzwerkübersicht',
@@ -1338,7 +1367,7 @@ class InfraBoardEditor extends i$3 {
         const physical = this.section === 'devices' && this.view.layout === 'building';
         const name = (v) => {
             const c = record(v);
-            return this.section === 'connections' ? `${c.source || '…'} → ${c.target || '…'} · ${c.type}` : labelOf(v);
+            return this.section === 'connections' ? `${c.source || '…'} → ${c.target || '…'} · ${c.poe ? 'LAN (PoE)' : c.type}` : labelOf(v);
         };
         const row = (v, i) => this.itemRow([...path, i], name(v), sections[this.section][1], () => this.nav(this.section, [...path, i]));
         const matches = (v) => name(v).toLowerCase().includes(this.search.toLowerCase());
@@ -1396,12 +1425,14 @@ class InfraBoardEditor extends i$3 {
         const p = ['appearance'], app = record(this.draft.appearance), c = this.controls;
         return b `${c.pick('Default view', str(app.default_view), options(items(this.draft.views)), v => this.set([...p, 'default_view'], v || undefined))}
       ${c.toggle([...p, 'tabs'], 'Tabs')}
+      ${c.toggle([...p, 'animations'], 'Animations')}
       ${c.pick('Language', str(app.language), [['', 'Auto'], ['en', 'English'], ['de', 'Deutsch']], v => this.set([...p, 'language'], v || undefined), false)}`;
     }
     appearance() {
         const c = this.controls, path = this.viewPath, colors = record(record(this.draft.appearance).colors);
         return b `${this.view.layout === 'building' ? b `${c.toggle([...path, 'show_address'], 'Show addresses')}
-      ${c.toggle([...path, 'show_status'], 'Show status')}${c.toggle([...path, 'show_connections'], 'Show connections')}` : A}
+      ${c.toggle([...path, 'show_status'], 'Show status')}${c.toggle([...path, 'show_connections'], 'Show connections')}
+      ${c.toggle([...path, 'expand_metrics'], 'Expand metrics by default', false)}` : A}
       ${c.input(['appearance', 'internet_label'], 'Internet label')}
       <div class="grid">${Object.entries(defaultColors).map(([key, fallback]) => b `<label>${key.toUpperCase()}
         <input type="color" .value=${str(colors[key]) || fallback} @change=${(e) => this.set(['appearance', 'colors', key], e.target.value)}></label>`)}</div>
@@ -1438,7 +1469,14 @@ class InfraBoardEditor extends i$3 {
       ${c.input([...path, 'source_port'], 'Source port')}
       ${c.pick('To', str(node.target), devices.filter(([v]) => v !== node.source), v => this.set([...path, 'target'], v))}
       ${c.input([...path, 'target_port'], 'Target port')}
-      ${c.pick('Type', str(node.type), [['lan', 'LAN'], ['wlan', 'WLAN']], v => this.set([...path, 'type'], v), false)}`;
+      ${c.pick('Type', node.poe ? 'poe' : str(node.type), [['lan', 'LAN'], ['poe', 'LAN (PoE)'], ['wlan', 'WLAN']], v => this.edit(d => {
+            const link = record(at(d, path));
+            link.type = v === 'poe' ? 'lan' : v;
+            if (v === 'poe')
+                link.poe = true;
+            else
+                delete link.poe;
+        }), false)}`;
     }
     metrics(path) {
         const c = this.controls, list = items(at(this.draft, path));
@@ -1663,8 +1701,17 @@ class InfraBoardCard extends i$3 {
     active;
     states = {};
     scene;
+    expansions = new Map();
+    language;
     setConfig(input) {
         const config = parseCard(input);
+        for (const id of this.expansions.keys()) {
+            const before = this.config?.views.find(v => v.config.id === id);
+            const after = config.views.find(v => v.config.id === id);
+            if (before?.layout !== 'building' || after?.layout !== 'building' || before.config.expand_metrics !== after.config.expand_metrics) {
+                this.expansions.delete(id);
+            }
+        }
         const selected = this.config?.defaultView === config.defaultView && config.tabs ? this.active?.config.id : undefined;
         this.active = config.views.find(v => v.config.id === selected) ?? config.views.find(v => v.config.id === config.defaultView);
         this.config = config;
@@ -1672,16 +1719,29 @@ class InfraBoardCard extends i$3 {
     }
     set hass(hass) {
         const previous = this.states;
+        const language = hass.locale?.language ?? hass.language;
+        const languageChanged = this.language !== language;
+        this.language = language;
         this.states = hass.states;
-        if (this.active && [...this.active.config.entities].some(id => previous[id] !== this.states[id]))
+        if (this.active && (languageChanged || [...this.active.config.entities].some(id => previous[id] !== this.states[id])))
             this.refresh();
     }
     refresh() {
         if (!this.active)
             return;
         if (this.active.layout === 'building') {
-            const g = layout(resolve(this.active.config, this.states));
-            this.scene = { width: g.width, height: g.height, content: diagram(g, this.config?.internetLabel) };
+            const view = this.active.config;
+            const expansion = this.expansions.get(view.id) ?? { all: view.expand_metrics, overrides: new Set() };
+            this.expansions.set(view.id, expansion);
+            const g = layout(resolve(view, this.states), id => expansion.all !== expansion.overrides.has(id));
+            const expandable = g.rows.filter(row => row.device.readings.length > 1);
+            const allOpen = expandable.every(row => row.expanded);
+            const t = translator(this.config?.language ?? this.language);
+            const toolbar = expandable.length ? b `<div class="metric-tools"><button aria-pressed=${String(allOpen)}
+        @click=${() => { expansion.all = !allOpen; expansion.overrides.clear(); this.refresh(); }}>
+        ${t(allOpen ? 'Collapse all metrics' : 'Show all metrics')}</button></div>` : A;
+            this.scene = { width: g.width, height: g.height, toolbarHeight: expandable.length ? 32 : 0,
+                content: diagram(g, this.config?.internetLabel, this.config?.animations, toolbar) };
         }
         else
             this.scene = topologyDiagram(resolveTopology(this.active.config, this.states), this.config?.internetLabel);
@@ -1692,15 +1752,23 @@ class InfraBoardCard extends i$3 {
             return 1;
         const width = this.clientWidth || this.scene.width;
         const nav = this.config?.tabs && this.config.views.length > 1 ? 44 : 0;
-        return Math.ceil((this.scene.height * width / this.scene.width + nav) / 50);
+        return Math.ceil((this.scene.height * width / this.scene.width + nav + (this.scene.toolbarHeight ?? 0)) / 50);
     }
     details(e) {
         if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ')
             return;
-        const node = e.composedPath().find((el) => el instanceof Element && el.hasAttribute('data-detail'));
+        const node = e.composedPath().find((el) => el instanceof Element && (el.hasAttribute('data-detail') || el.hasAttribute('data-expand')));
         if (!node)
             return;
         e.preventDefault();
+        const id = node.getAttribute('data-expand');
+        if (id && this.active) {
+            const overrides = this.expansions.get(this.active.config.id)?.overrides;
+            if (overrides && !overrides.delete(id))
+                overrides.add(id);
+            this.refresh();
+            return;
+        }
         this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: node.getAttribute('data-detail') }, bubbles: true, composed: true }));
     }
     render() {

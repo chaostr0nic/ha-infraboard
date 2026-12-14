@@ -38,15 +38,28 @@ these settings to preserve the approved floor proportions as clients move.
   `parent`. An optional `icon` overrides the default MDI icon. `ip_entity`
   supplies a live IP, then `ip` is the fallback; `domain` is shown if neither
   address exists. `name` is an optional display label; without it the card
-  shows the ID. Changing the label does not change the ID.
+  uses the ID alone. Building rows always lead with the ID and right-align the
+  address. Changing the label does not change the ID.
 - `groups`: named, uniquely identified containers on a floor or inside another
   group. A device can also be the parent of logical children. Contained items
   inherit their parent's floor. Rack siblings sort by numeric IP, then ID;
   items without an IP come last.
 - `connections`: `{source, target, type}` with device IDs and `lan` or `wlan`.
   For WLAN, use the AP as source and the client as target. A `parent` alone
-  never implies a network cable. Optional `wan: {source, type: copper, label}`
+  never implies a network cable. To mark a powered link, choose **LAN (PoE)**
+  in the connection editor or set `type: lan` and `poe: true`. Its blue cable
+  has short yellow segments moving from the configured source to the target.
+  **General → Animations** (`appearance.animations`, default `true`) controls
+  motion for the whole card. Disabled animations and the system reduced-motion
+  preference both leave the segments visible but stationary.
+  Optional `wan: {source, type: copper, label}`
   draws the horizontal Internet link.
+
+  ```yaml
+  connections:
+    - {source: switch, target: ap-dg, type: lan, poe: true}
+  ```
+
 - `status`: an explicit HA state mapping. Match `online` or `offline` to show a
   green or red dot. Unmapped, missing, unknown or unavailable values show no dot.
 
@@ -99,9 +112,18 @@ building view to hide addresses (including domains), status dots, or connection
 graphics respectively. All default to `true`. Hiding connections keeps devices
 on their assigned floors and in their wired or wireless groups.
 
-Add `metrics` to an access point or ordinary device card (including wireless
-clients). Each available reading gets a line below the name and optional
-address. From 0.3.0, rack and logical child rows also expand when they have readings.
+In 0.4.0, a building device with no available metrics occupies one line,
+including in racks and nested services. Otherwise the second line shows its
+optional name (only when different from its ID), followed by the first
+available metric in configuration order. Click the row to expand or collapse
+the remaining metrics. **Show all metrics** controls the current building
+view. Each card instance keeps its own selection until the dashboard reloads.
+The default is collapsed; set `expand_metrics: true` on a building view for
+an expanded start. Neither button changes the saved configuration.
+
+Click a metric to open its entity's more-info dialog. Click the device icon
+for `detail_entity`; if there is nothing to expand, the row also opens it.
+Keyboard users can activate these controls with Enter or Space.
 
 ```yaml
 # Inside a device, using your own Home Assistant entity ID:
@@ -112,7 +134,9 @@ metrics:
 ```
 
 `label` and `unit` are optional. Set `attribute` to read an attribute instead
-of the entity state. Missing, unknown and unavailable readings take no space.
+of the entity state. A state reading uses its HA `unit_of_measurement` unless
+overridden; attribute readings use their explicitly configured unit.
+Missing, unknown and unavailable readings take no space.
 
 ## Global views, tabs and editor (expanded 0.2.0)
 
@@ -186,7 +210,7 @@ or offline list. Set a detail entity to open HA's more-info dialog from the card
 
 **Appearance** configures visibility, link/status colors and the Internet label.
 Floor sizing and spacing live under **Floors**. In YAML, `appearance.colors`
-accepts `lan`, `wlan`, `wan`, `online`, `offline` as `#RRGGBB`; use
+accepts `lan`, `poe`, `wlan`, `wan`, `online`, `offline` as `#RRGGBB`; use
 `appearance.internet_label` for the Internet caption. All overrides are optional.
 **General** selects the default view, tabs and editor language (`appearance.language`:
 `de` or `en`, otherwise HA's language with English fallback).

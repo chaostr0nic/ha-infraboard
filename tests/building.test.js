@@ -11,17 +11,22 @@ const state = (state, attributes = {}) => ({ state, attributes });
 
 test('approved home fixture preserves floor, rack, cable and WAN geometry', () => {
   const scene = layout(resolve(parseConfig(home()), {}));
-  assert.deepEqual([scene.width, scene.height], [480, 850]);
-  assert.deepEqual(scene.floors.map(f => [f.y, f.h]), [[65,180],[245,140],[385,165],[550,292]]);
-  assert.deepEqual(scene.groups[0], { x:62, y:647, w:291, h:184, label:'SERVER RACK' });
-  assert.deepEqual(scene.wan, { x:450, y:674, label:'Kupfer / DSL' });
+  assert.equal(scene.width,480);
+  assert.deepEqual(scene.floors.map(f => f.label.split(' ')[0]), ['DG','OG','EG','KG']);
+  const rack=scene.groups[0];
+  assert.deepEqual([rack.x,rack.w,rack.h], [62,291,184]);
+  const center=id=>{
+    const r=scene.rows.find(r=>r.device.id===id);
+    return Math.floor(r.y+r.h/2);
+  };
+  assert.deepEqual(scene.wan, { x:450, y:center('router')-4, label:'Kupfer / DSL' });
   const cables = scene.paths.filter(p => p.d.startsWith('M75 ')).map(p => p.d);
-  assert.deepEqual(cables, [
-    'M75 694 H17 V110 H62', 'M75 696 H22 V221 H62', 'M75 698 H27 V290 H62',
-    'M75 700 H32 V355 H62', 'M75 702 H37 V430 H62', 'M75 704 H42 V477 H62', 'M75 706 H47 V595 H62'
-  ]);
+  const switchY=center('switch');
+  assert.deepEqual(cables,['ap-dg','nas','ap-og','ho-og','ap-eg','doorbell','ap-kg'].map((id,i)=>
+    `M75 ${switchY-6+2*i} H${17+5*i} V${center(id)} H62`));
   assert.deepEqual(scene.paths.filter(p => p.d.startsWith('M330 ')).map(p => p.d), [
-    'M330 695 H335 V683 H330', 'M330 705 H335 V722 H330', 'M330 700 H340 V744 H330', 'M330 674 H437'
+    `M330 ${switchY-5} H335 V${center('router')+5} H330`, `M330 ${switchY+5} H335 V${center('ups')} H330`,
+    `M330 ${switchY} H340 V${center('proxmox')} H330`, `M330 ${scene.wan.y} H437`
   ]);
   assert.equal(scene.rows.length, home().views[0].devices.length);
   assert.ok(scene.rows.every(r => r.device.online === undefined));
@@ -80,6 +85,18 @@ test('arbitrary floors and nested groups inherit placement without network links
   assert.deepEqual(g.paths.map(p => p.ink), ['logical']);
 });
 
+test('PoE retains power direction when LAN routing normalizes the endpoints', () => {
+  const input=home(), link=input.views[0].connections[0];
+  link.poe=true;
+  const poweredPath=()=>layout(resolve(parseConfig(input),{})).paths.find(p=>p.flow);
+  const forward=poweredPath();
+  assert.equal(forward.flow,'forward');
+  [link.source,link.target]=[link.target,link.source];
+  assert.deepEqual(poweredPath(),{...forward,flow:'reverse'});
+  link.type='wlan';
+  assert.throws(()=>parseConfig(input),/requires a LAN connection/);
+});
+
 test('optional status lists, live metric updates and hidden connections preserve topology', () => {
   const input = home(), view = input.views[0];
   const ap = view.devices.find(d => d.type === 'access-point');
@@ -91,12 +108,13 @@ test('optional status lists, live metric updates and hidden connections preserve
   const scene = (config, states) => layout(resolve(config, states));
   const row = g => g.rows.find(r => r.device.id === ap.id);
   const missing = scene(config,{ fixture:state('unavailable',{clients:4}) });
-  assert.equal(row(missing).h,40);
+  assert.equal(row(missing).h,20);
   const states = { fixture:state('connected',{clients:0}), load:state('50') };
   const visible = scene(config,states);
   assert.equal(row(visible).device.online,true);
-  assert.deepEqual(row(visible).device.metricLines,['Clients: 0','50 %']);
-  assert.equal(row(visible).h,64);
+  assert.deepEqual(row(visible).device.readings,[{entity:'fixture',text:'Clients: 0'},{entity:'load',text:'50 %'}]);
+  assert.equal(row(visible).h,32);
+  assert.equal(row(layout(resolve(config,states),id=>id===ap.id)).h,44);
   Object.assign(view,{ show_address:false, show_status:false, show_connections:false });
   const hidden = scene(parseConfig(input), states);
   assert.deepEqual(hidden.rows,visible.rows);

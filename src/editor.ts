@@ -166,7 +166,7 @@ export class InfraBoardEditor extends LitElement {
     const physical=this.section==='devices' && this.view.layout==='building';
     const name=(v:Value)=>{
       const c=record(v);
-      return this.section==='connections' ? `${c.source || '…'} → ${c.target || '…'} · ${c.type}` : labelOf(v);
+      return this.section==='connections' ? `${c.source || '…'} → ${c.target || '…'} · ${c.poe?'LAN (PoE)':c.type}` : labelOf(v);
     };
     const row=(v:Value,i:number)=>this.itemRow([...path,i],name(v),sections[this.section][1],()=>this.nav(this.section,[...path,i]));
     const matches=(v:Value)=>name(v).toLowerCase().includes(this.search.toLowerCase());
@@ -218,12 +218,14 @@ export class InfraBoardEditor extends LitElement {
     const p=['appearance'], app=record(this.draft.appearance), c=this.controls;
     return html`${c.pick('Default view',str(app.default_view),options(items(this.draft.views)),v=>this.set([...p,'default_view'],v||undefined))}
       ${c.toggle([...p,'tabs'],'Tabs')}
+      ${c.toggle([...p,'animations'],'Animations')}
       ${c.pick('Language',str(app.language),[['','Auto'],['en','English'],['de','Deutsch']],v=>this.set([...p,'language'],v||undefined),false)}`;
   }
   private appearance() {
     const c=this.controls, path=this.viewPath, colors=record(record(this.draft.appearance).colors);
     return html`${this.view.layout==='building'?html`${c.toggle([...path,'show_address'],'Show addresses')}
-      ${c.toggle([...path,'show_status'],'Show status')}${c.toggle([...path,'show_connections'],'Show connections')}`:nothing}
+      ${c.toggle([...path,'show_status'],'Show status')}${c.toggle([...path,'show_connections'],'Show connections')}
+      ${c.toggle([...path,'expand_metrics'],'Expand metrics by default',false)}`:nothing}
       ${c.input(['appearance','internet_label'],'Internet label')}
       <div class="grid">${Object.entries(defaultColors).map(([key,fallback])=>html`<label>${key.toUpperCase()}
         <input type="color" .value=${str(colors[key])||fallback} @change=${(e:Event)=>this.set(['appearance','colors',key],(e.target as HTMLInputElement).value)}></label>`)}</div>
@@ -260,7 +262,11 @@ export class InfraBoardEditor extends LitElement {
       ${c.input([...path,'source_port'],'Source port')}
       ${c.pick('To',str(node.target),devices.filter(([v])=>v!==node.source),v=>this.set([...path,'target'],v))}
       ${c.input([...path,'target_port'],'Target port')}
-      ${c.pick('Type',str(node.type),[['lan','LAN'],['wlan','WLAN']],v=>this.set([...path,'type'],v),false)}`;
+      ${c.pick('Type',node.poe?'poe':str(node.type),[['lan','LAN'],['poe','LAN (PoE)'],['wlan','WLAN']],v=>this.edit(d=>{
+        const link=record(at(d,path));
+        link.type=v==='poe'?'lan':v;
+        if (v==='poe') link.poe=true; else delete link.poe;
+      }),false)}`;
   }
   private metrics(path:Path) {
     const c=this.controls,list=items(at(this.draft,path));

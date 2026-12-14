@@ -2,7 +2,7 @@ import type { Building, Device } from '../config/building.js';
 import type { Mapping, Source } from '../config/shared.js';
 
 export type States = Record<string, { state: string; attributes: Record<string, unknown> } | undefined>;
-export interface LiveDevice extends Device { address?: string; online?: boolean; metricLines: string[] }
+export interface LiveDevice extends Device { address?: string; online?: boolean; readings: {entity:string; text:string}[] }
 
 export function rawValue(source: Source | undefined, states: States) {
   if (!source) return;
@@ -25,11 +25,12 @@ export function mapped(mapping: Mapping | undefined, states: States) {
 export function resolve(config: Building, states: States) {
   const live = (d: Device): LiveDevice => ({
     ...d, address: value(d.ip_entity, states) ?? d.ip, online: mapped(d.status, states),
-    metricLines: (d.metrics ?? []).flatMap(metric => {
+    readings: (d.metrics ?? []).flatMap(metric => {
       const reading = value(metric, states);
       if (!reading) return [];
-      const measurement = metric.unit ? `${reading} ${metric.unit}` : reading;
-      return metric.label ? `${metric.label}: ${measurement}` : measurement;
+      const unit = metric.unit ?? (!metric.attribute ? states[metric.entity]?.attributes.unit_of_measurement : undefined);
+      const measurement = typeof unit === 'string' && unit ? `${reading} ${unit}` : reading;
+      return [{entity:metric.entity, text:metric.label ? `${metric.label}: ${measurement}` : measurement}];
     })
   });
   const roaming = new Set(config.clients.map(c => c.id));

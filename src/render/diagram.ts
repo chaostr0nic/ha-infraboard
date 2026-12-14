@@ -1,4 +1,4 @@
-import { css, html, nothing, svg } from 'lit';
+import { css, html, nothing, svg, type TemplateResult } from 'lit';
 import { metricLineHeight, type Geometry, type Row } from '../layout/building.js';
 
 export const icons: Record<string,string> = {
@@ -14,7 +14,24 @@ export const styles = css`
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
-  [data-detail] { cursor:pointer; }
+  [data-detail], [data-expand] { cursor:pointer; }
+  .device-lines { font:10px/1 Arial,sans-serif; color:var(--primary-text-color); }
+  .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
+  .device-header strong,.device-header span,.metric-line { overflow:hidden; }
+  .device-header strong,.device-header span { text-overflow:ellipsis; }
+  .device-header span { margin-inline-start:auto; max-width:58%; flex-shrink:0; }
+  .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
+  .metric-line { height:12px; font-size:9.5px; }
+  .metric-line span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .metric-line .alias { max-width:45%; }
+  .metric-tools { display:flex; justify-content:flex-end; padding:2px 6px; }
+  .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
+  .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
+  @media (prefers-reduced-motion:no-preference) {
+    .animated .poe { animation:ib-power 1.4s linear infinite; }
+    .animated .poe.reverse { animation-direction:reverse; }
+  }
+  @keyframes ib-power { to { stroke-dashoffset:-12; } }
   nav { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
   nav button { font:inherit; border:0; color:inherit; background:none; padding:8px; cursor:pointer; }
   nav button[aria-pressed=true] { color:var(--primary-color); border-bottom:2px solid currentColor; }
@@ -26,37 +43,36 @@ function renderRow(r: Row, g: Geometry) {
   const size = inline ? 14 : 18;
   const iconX = x+(r.style === 'child' ? 1 : 7);
   const textX = x+(r.style === 'child' ? 20 : inline ? 26 : 30);
-  const headerHeight = h - metricLineHeight * d.metricLines.length;
-  const baseline = inline ? y+headerHeight/2+3.5 : y+(ap ? 16 : 11);
   const address = g.showAddress ? d.address ?? d.domain : undefined;
-  const metrics = d.metricLines;
-  const secondaryY = ap ? 30 : 22;
-  return svg`<g data-detail=${d.detail_entity ?? nothing} role=${d.detail_entity ? 'button' : nothing}
-    tabindex=${d.detail_entity ? '0' : nothing} aria-label=${d.detail_entity ? `Details: ${d.name}` : nothing}>
-    <title>${[d.name,address,...metrics].filter(Boolean).join(' · ')}</title>
-    ${r.style === 'child' ? nothing : svg`<rect class="frame" x=${x} y=${y} width=${w} height=${h} rx="4"
-      fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${ap ? .09 : .12}/>`}
-    <foreignObject x=${iconX} y=${y+(headerHeight-size)/2} width=${size} height=${size}>
+  const expandable=d.readings.length>1;
+  const readings=r.expanded ? d.readings : d.readings.slice(0,1);
+  const inset=g.showStatus && d.online!==undefined ? 16 : 6;
+  return svg`<g data-expand=${expandable ? d.id : nothing} data-detail=${!expandable && d.detail_entity || nothing}
+    role=${expandable || d.detail_entity ? 'button' : nothing} tabindex=${expandable || d.detail_entity ? '0' : nothing}
+    aria-expanded=${expandable ? String(r.expanded) : nothing} aria-label=${d.id}>
+    <title>${[d.id,address].filter(Boolean).join(' · ')}</title>
+    <rect class=${r.style==='child' ? '' : 'frame'} x=${x} y=${y} width=${w} height=${h} rx="4"
+      fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${r.style==='child' ? 0 : ap ? .09 : .12}/>
+    <foreignObject x=${iconX} y=${y+(h-size)/2} width=${size} height=${size}
+      data-detail=${d.detail_entity ?? nothing} role=${expandable && d.detail_entity?'button':nothing}
+      tabindex=${expandable && d.detail_entity?'0':nothing} aria-label=${d.detail_entity ?? nothing}>
       ${html`<ha-icon style=${`display:block;--mdc-icon-size:${size}px;line-height:${size}px`}
         .icon=${d.icon ?? icons[d.type] ?? 'mdi:devices'}></ha-icon>`}
     </foreignObject>
-    <svg x=${textX} y=${y} width=${Math.max(1,x+w-textX-(inline && address ? 95 : 12))} height=${h}>
-      <text y=${baseline-y} font-size=${ap ? 11 : inline ? 10 : 10.5} font-weight=${ap ? 'bold' : 'normal'}>${d.name}</text>
-    </svg>
-    ${address ? svg`<svg x=${inline ? Math.max(x,x+w-95) : textX} y=${y}
-      width=${inline ? Math.min(w,95) : Math.max(1,x+w-textX-4)} height=${h}>
-      <text class="secondary" x=${inline ? Math.min(w,95)-17 : 0} y=${inline ? baseline-y : secondaryY}
-        font-size=${inline ? 10 : 9.5} text-anchor=${inline ? 'end' : 'start'}>${address}</text></svg>` : nothing}
-    ${metrics.length ? svg`<svg x=${textX} y=${y} width=${Math.max(1,x+w-textX-4)} height=${h}>
-      ${metrics.map((line,i) => svg`<text class="secondary" y=${(inline ? baseline-y+metricLineHeight : secondaryY + Number(Boolean(address))*metricLineHeight) + i*metricLineHeight}
-        font-size="9.5">${line}</text>`)}</svg>` : nothing}
-    ${!g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-8} cy=${inline ? y+headerHeight/2 : y+7}
+    <foreignObject x=${textX} y=${y} width=${Math.max(1,x+w-textX-inset)} height=${h}>
+      ${html`<div class="device-lines"><div class="device-header" style=${`height:${r.headerHeight}px`}>
+        <strong title=${d.id}>${d.id}</strong>${address ? html`<span title=${address}>${address}</span>` : nothing}
+      </div>${readings.map((m,i)=>html`<div class="metric-line" style=${`height:${metricLineHeight}px`}>
+        ${i===0 && d.name!==d.id ? html`<span class="alias" title=${d.name}>${d.name}</span> · `:nothing}
+        <span data-detail=${m.entity} role="button" tabindex="0" title=${m.text}>${m.text}</span></div>`)}</div>`}
+    </foreignObject>
+    ${!g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-8} cy=${r.headerHeight/2+y}
       r="2.7" fill=${d.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
-export function diagram(g: Geometry, internetLabel = 'Internet') {
+export function diagram(g: Geometry, internetLabel = 'Internet', animations=true, toolbar:TemplateResult|typeof nothing=nothing) {
   const colors = { lan:'var(--infraboard-lan,#3788d8)', logical:'var(--infraboard-wlan,#8995a5)', wan:'var(--infraboard-wan,#d97706)' };
-  return html`<ha-card><svg viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
+  return html`<ha-card>${toolbar}<svg class=${animations?'animated':''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <path d=${`M5 65 L${g.width/2} 5 L${g.width-5} 65 Z`} fill="none" stroke="#64748b"/>
     <text x=${g.width/2} y="46" font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
     ${g.floors.map(f => svg`<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
@@ -65,6 +81,7 @@ export function diagram(g: Geometry, internetLabel = 'Internet') {
     ${g.groups.map(f => svg`<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="4" fill="#64748b" fill-opacity=".12"/>
       <text x=${f.x+13} y=${f.y+15} font-size="10" font-weight="bold">${f.label}</text>`)}
     ${g.paths.map(p => svg`<path d=${p.d} fill="none" stroke=${colors[p.ink]} stroke-width=${p.ink === 'logical' ? 1 : 1.7} stroke-linejoin="round"/>`)}
+    ${g.paths.filter(p=>p.flow).map(p=>svg`<path class=${`poe ${p.flow}`} d=${p.d} fill="none" stroke-width="1.7" stroke-linejoin="round"/>`)}
     ${g.waves.map(p => svg`<g transform=${`translate(${p.x} ${p.y}) rotate(90)`}>
       <path d="M-11 -5 Q0 -15 11 -5 M-7 0 Q0 -7 7 0 M-3 5 Q0 2 3 5" fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}

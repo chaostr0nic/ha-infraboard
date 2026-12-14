@@ -6,7 +6,7 @@ export interface Device {
 }
 export interface Group { id: string; name: string; floor?: string; parent?: string }
 export interface Connection {
-  source: string; target: string; type: 'lan' | 'wlan'; source_port?: string; target_port?: string;
+  source: string; target: string; type: 'lan' | 'wlan'; poe?: boolean; source_port?: string; target_port?: string;
 }
 export interface Client {
   id: string; name: string; type: string; icon?: string; ap: Source;
@@ -19,7 +19,7 @@ export interface Building {
   id: string; title: string; name: string; floors: Floor[];
   devices: Device[]; groups: Group[]; connections: Connection[]; clients: Client[];
   unknown_ap: 'unassigned' | 'omit'; wan?: { source: string; label: string };
-  entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean;
+  entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean; expand_metrics: boolean;
 }
 
 export function parseConfig(input: unknown): Building {
@@ -92,7 +92,9 @@ export function parseConfig(input: unknown): Building {
     function port(value: unknown) {
       return typeof value === 'number' && Number.isInteger(value) ? String(value) : optional(value,'connection.port');
     }
-    return { source: from, target: to, type: c.type, source_port:port(c.source_port), target_port:port(c.target_port) };
+    if (c.poe !== undefined && typeof c.poe !== 'boolean') fail('connection.poe','expected a boolean');
+    if (c.poe && c.type !== 'lan') fail('connection.poe','requires a LAN connection');
+    return { source: from, target: to, type: c.type, poe:c.poe, source_port:port(c.source_port), target_port:port(c.target_port) };
   });
   const clients = entries('clients').map(c => {
     const id = text(c.id, 'client.id');
@@ -117,13 +119,14 @@ export function parseConfig(input: unknown): Building {
     wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL' };
   }
   const unknown_ap = v.unknown_ap ?? 'unassigned';
-  function visible(key: string) {
-    if (v[key] === undefined) return true;
+  function visible(key: string, fallback=true) {
+    if (v[key] === undefined) return fallback;
     if (typeof v[key] !== 'boolean') fail(key, 'expected a boolean');
     return v[key];
   }
   if (unknown_ap !== 'unassigned' && unknown_ap !== 'omit') fail('unknown_ap', 'expected unassigned or omit');
   return { id: text(v.id, 'view.id'), name: displayName(v,'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
     floors, devices, groups, connections, clients, unknown_ap, wan, entities,
-    show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections') };
+    show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections'),
+    expand_metrics:visible('expand_metrics',false) };
 }

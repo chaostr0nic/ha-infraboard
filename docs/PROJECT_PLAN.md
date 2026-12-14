@@ -10,6 +10,7 @@ One generic card with independently configurable views; optional tabs or separat
 - 0.3.0: task-based bilingual editor, hostname IDs, optional display names,
   safe reference edits, HA registry-assisted input, network diagnostics,
   port assignments, hierarchy management and appearance options.
+- 0.4.0: compact hostname-first building rows, expandable metrics and optional animated PoE links.
 
 Future release scope and numbering are decided by the maintainer. The card
 consumes existing Home Assistant frontend state without polling, vendor APIs

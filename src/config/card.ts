@@ -3,9 +3,10 @@ import { parseTopology, type Topology } from './topology.js';
 import { fail, list, object, optional, unique } from './shared.js';
 
 export type View = { layout:'building'; config:Building; icon?:string } | { layout:'topology'; config:Topology; icon?:string };
-export const defaultColors = {lan:'#3788d8', wlan:'#8995a5', wan:'#d97706', online:'#22a06b', offline:'#dc4545'};
+export const defaultColors = {lan:'#3788d8', poe:'#facc15', wlan:'#8995a5', wan:'#d97706', online:'#22a06b', offline:'#dc4545'};
 export interface CardConfig {
   views: View[]; defaultView: string; tabs: boolean; colors: Partial<typeof defaultColors>; internetLabel: string;
+  animations:boolean; language?:string;
 }
 export function parseCard(input: unknown): CardConfig {
   const c = object(input,'config');
@@ -28,5 +29,8 @@ export function parseCard(input: unknown): CardConfig {
     if (color && !/^#[0-9a-f]{6}$/i.test(color)) fail(`colors.${key}`,'expected #RRGGBB');
     if (color) colors[key] = color;
   }
-  return {views, defaultView, tabs, colors, internetLabel:optional(appearance.internet_label,'internet_label') ?? 'Internet'};
+  const animations = appearance.animations === undefined ? true : appearance.animations;
+  if (typeof animations !== 'boolean') fail('appearance.animations','expected a boolean');
+  return {views, defaultView, tabs, colors, animations, language:optional(appearance.language,'language'),
+    internetLabel:optional(appearance.internet_label,'internet_label') ?? 'Internet'};
 }

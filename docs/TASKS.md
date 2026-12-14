@@ -34,3 +34,8 @@ glyph rendering still needs an in-dashboard check.
 - [x] Check rename, registry-assisted device creation, status capture, link editing and narrow layout using a browser fixture.
 - [ ] Verify native HA selectors, actual registry contents and touch interactions in a real dashboard.
 - [ ] Wishlist: edit directly from the card preview; configuration import/export; undo/redo.
+
+## 0.4.0
+- [x] Compact building rows with right-aligned addresses and individual/per-view metric expansion.
+- [x] Direction-aware LAN (PoE) overlays, configurable color and motion, with reduced-motion support.
+- [ ] Verify device expansion, more-info actions and PoE animation in Home Assistant.

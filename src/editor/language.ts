@@ -1,4 +1,6 @@
 const german: Record<string,string> = {
+  Animations:'Animationen', 'Expand metrics by default':'Alle Metriken standardmäßig anzeigen',
+  'Show all metrics':'Alle Metriken anzeigen', 'Collapse all metrics':'Alle Metriken einklappen',
   General:'Allgemein', Views:'Ansichten', Building:'Gebäude', Topology:'Topologie', Floors:'Stockwerke',
   Groups:'Gruppen / Racks', Devices:'Geräte', Connections:'Verbindungen', Clients:'Dynamische Clients',
   Mobiles:'Mobilgeräte', Services:'Dienste', Appearance:'Darstellung', Network:'Netzwerkübersicht',

@@ -1,30 +1,32 @@
 import type { LiveDevice, Resolved } from '../state/resolve.js';
 
 export interface Box { x: number; y: number; w: number; h: number }
-export interface Row extends Box { device: LiveDevice; style: 'ap' | 'card' | 'rack' | 'child' }
+export interface Row extends Box { device: LiveDevice; style: 'ap' | 'card' | 'rack' | 'child'; expanded:boolean; headerHeight:number }
 interface Frame extends Box { label: string }
 type Ink = 'lan' | 'logical' | 'wan';
 export const metricLineHeight = 12;
 
-export function layout(model: Resolved) {
+export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>model.expand_metrics) {
   const rows = new Map<string, Row>();
   const floors: Frame[] = [], groups: Frame[] = [];
-  const paths: { d: string; ink: Ink }[] = [];
+  const paths: { d: string; ink: Ink; flow?:'forward'|'reverse' }[] = [];
   const addPath = (d: string, ink: Ink = 'lan') => paths.push({ d, ink });
   const devices = model.devices;
   const byId = new Map(devices.map(d => [d.id, d]));
   const priority = (type?: string) => type === 'switch' ? 2 : type === 'access-point' ? 1 : 0;
   const connections = model.connections.map(c => {
     if (c.type === 'lan' && priority(byId.get(c.target)?.type) > priority(byId.get(c.source)?.type)) {
-      return { ...c, source: c.target, target: c.source };
+      return { ...c, source: c.target, target: c.source, reversed:true };
     }
-    return c;
+    return { ...c, reversed:false };
   });
+  type RoutedLink = typeof connections[number];
+  const cable = (d:string, c:RoutedLink) => paths.push({d, ink:'lan',flow:c.poe ? (c.reversed?'reverse':'forward') : undefined});
   const children = (id: string) => devices.filter(d => d.parent === id);
   const sameRack = (a: LiveDevice, b: LiveDevice) => a.parent && a.parent === b.parent;
   const apBranch = (a: LiveDevice, b: LiveDevice) =>
     a.type === 'access-point' && a.floor === b.floor && !a.parent && !b.parent && b.type !== 'access-point';
-  const localLinks = new Set<Resolved['connections'][number]>();
+  const localLinks = new Set<RoutedLink>();
   const branched = new Set<string>();
   const wireless = connections.filter(c => c.type === 'wlan');
   for (const c of connections) {
@@ -56,9 +58,10 @@ export function layout(model: Resolved) {
   }
   const extra = [...model.groups, ...devices].reduce((max,node) => Math.max(max,extraWidth(node)),0);
   const width = 480 + shift + 2*extra;
-  function row(device: LiveDevice, x: number, y: number, w: number, h: number, style: Row['style']) {
-    h += metricLineHeight * device.metricLines.length;
-    rows.set(device.id, { device, x, y, w, h, style });
+  function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style']) {
+    const expanded = device.readings.length > 1 && isExpanded(device.id);
+    const h = headerHeight + metricLineHeight * (expanded ? device.readings.length : Math.min(device.readings.length,1));
+    rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight });
     return y+h;
   }
   const collator = new Intl.Collator('en', { numeric: true });
@@ -99,32 +102,30 @@ export function layout(model: Resolved) {
     let y = top+25, wirelessY = y;
     const members = devices.filter(d => d.floor === floor.id && !d.parent);
     const placeWireless = (d: LiveDevice) => {
-      const bottom = row(d, left+221+extra, wirelessY, 181+extra, 25, 'card');
+      const bottom = row(d, left+221+extra, wirelessY, 181+extra, 20, 'card');
       wirelessY = logical(d, left+221+extra, bottom, left+402+2*extra) + (floor.wlan_gap ?? 8);
     };
     for (const ap of members.filter(d => d.type === 'access-point')) {
       y = Math.max(y, wirelessY);
       wirelessY = y;
       for (const d of members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id))) placeWireless(d);
-      const bottom = row(ap, left, y, 168+extra, 40, 'ap');
-      waves.push({ x: left+189+extra, y: y+18 });
+      const bottom = row(ap, left, y, 168+extra, 20, 'ap');
+      waves.push({ x: left+189+extra, y: y+10 });
       y = logical(ap, left, bottom, left+168+extra);
-      let start = y;
       const wiredClients = [...localLinks].filter(c => c.source === ap.id);
       for (const c of wiredClients) {
         const d = byId.get(c.target)!;
         if (rows.has(d.id)) continue;
         y += 5;
-        const bottom = row(d, left+26, y, 142+extra, 28, 'card');
-        addPath(`M${left+11} ${start} V${y+13} H${left+26}`);
-        start = y+13;
-        y = logical(d, left+26, bottom, left+168+extra) + 2;
+        const clientBottom = row(d, left+26, y, 142+extra, 20, 'card');
+        cable(`M${left+11} ${bottom} V${y+10} H${left+26}`,c);
+        y = logical(d, left+26, clientBottom, left+168+extra) + 2;
       }
       y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
     }
     for (const d of members.filter(d => !rows.has(d.id) && wireless.some(c => c.target === d.id))) placeWireless(d);
     for (const d of members.filter(d => !rows.has(d.id))) {
-      const bottom = row(d, left, y, 168+extra, 28, 'card');
+      const bottom = row(d, left, y, 168+extra, 20, 'card');
       y = logical(d, left, bottom, left+168+extra) + 7;
     }
     const racks = model.groups.filter(g => g.floor === floor.id && !g.parent);
@@ -149,21 +150,21 @@ export function layout(model: Resolved) {
   shaftLinks.sort((a,b) => center(rows.get(a.target)!) - center(rows.get(b.target)!));
   shaftLinks.forEach((c,i) => {
     const a = rows.get(c.source)!, b = rows.get(c.target)!;
-    addPath(`M${a.x} ${port(a)} H${17+i*5} V${port(b)} H${b.x}`);
+    cable(`M${a.x} ${port(a)} H${17+i*5} V${port(b)} H${b.x}`,c);
   });
   // Nearest siblings use the inner lane on each side of the switch.
   for (const device of devices) {
     const a = rows.get(device.id);
     if (!a) continue;
     const siblings = connections.filter(c => c.type === 'lan' && c.source === device.id && sameRack(device, byId.get(c.target)!))
-      .map(c => rows.get(c.target)!).sort((p,q) => Math.abs(p.y-a.y)-Math.abs(q.y-a.y));
+      .map(link => ({link,row:rows.get(link.target)!})).sort((p,q) => Math.abs(p.row.y-a.y)-Math.abs(q.row.y-a.y));
     for (const above of [true,false]) {
-      const side = siblings.filter(b => (b.y < a.y) === above);
-      side.forEach((b,i) => {
+      const side = siblings.filter(b => (b.row.y < a.y) === above);
+      side.forEach(({link,row:b},i) => {
         const edge = a.x+a.w, sign = above ? -1 : 1;
         const start = center(a) + sign*5*(1-i/Math.max(side.length-1,1));
         const finish = center(b) + (above ? 5 : 0);
-        addPath(`M${edge} ${start} H${edge+(i+1)*5} V${finish} H${b.x+b.w}`);
+        cable(`M${edge} ${start} H${edge+(i+1)*5} V${finish} H${b.x+b.w}`,link);
       });
     }
   }
