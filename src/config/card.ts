@@ -1,6 +1,6 @@
 import { parseConfig, type Building } from './building.js';
 import { parseTopology, type Topology } from './topology.js';
-import { fail, list, object, optional, unique } from './shared.js';
+import { fail, list, object, optional, text, unique } from './shared.js';
 
 export type View = { layout:'building'; config:Building; icon?:string } | { layout:'topology'; config:Topology; icon?:string };
 export const defaultColors = {lan:'#3788d8', poe:'#facc15', wlan:'#8995a5', wan:'#d97706', online:'#42e58b', offline:'#ff6363'};
@@ -10,10 +10,16 @@ export interface CardConfig {
 }
 export function parseCard(input: unknown): CardConfig {
   const c = object(input,'config');
-  const views = list(c.views,'views').map((raw,i): View => {
-    const v = object(raw,`views[${i}]`), icon = optional(v.icon,'view.icon');
-    if (v.layout === 'topology') return {layout:'topology',config:parseTopology(v),icon};
-    return {layout:'building',config:parseConfig({views:[v]}),icon};
+  const raw=list(c.views,'views').map((v,i)=>object(v,`views[${i}]`));
+  const buildings=new Map<string,Building>();
+  for (const v of raw) if (v.layout!=='topology') {
+    const config=parseConfig({views:[v]});
+    buildings.set(config.id,config);
+  }
+  const views = raw.map((v): View => {
+    const icon = optional(v.icon,'view.icon');
+    if (v.layout === 'topology') return {layout:'topology',config:parseTopology(v,buildings),icon};
+    return {layout:'building',config:buildings.get(text(v.id,'view.id'))!,icon};
   });
   if (!views.length) fail('views','expected at least one view');
   const ids = unique(views.map(v => v.config.id),'views');

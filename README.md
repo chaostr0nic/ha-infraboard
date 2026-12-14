@@ -29,6 +29,109 @@ configuration directory. Under dashboard resources, add `/local/infraboard-card.
 with type **JavaScript module**. Add a manual card using `examples/home.yaml`.
 It works as a static diagram without entity mappings.
 
+## Live overview and editor tools (0.8.0)
+
+New building overlays are opt-in. Click the roof in the visual preview or
+open **View settings → Roof summary** to select counters. Under **Appearance**
+enable the WLAN band and signal independently.
+
+```yaml
+# Inside a building view
+roof: {online: true, offline: true, lan: true, wlan: true, aps: true}
+show_band: true
+show_signal: true
+```
+
+Online/offline count known device and client states, including hidden offline
+clients. Unmapped states count toward neither. LAN counts wired rows outside
+logical device subtrees; WLAN counts configured static and roaming clients.
+A roaming client replacing a static device counts once. APs counts only
+access points explicitly online.
+
+Band detection reads `band`, `frequency` or `radio` (including `ng` for
+2.4 GHz and `na` for 5 GHz). Signal bars and a numeric reading use `signal`,
+`signal_strength` or `rssi`. Negative values are dBm; percentage values
+need a percent sign or a sensor with `%` as its unit. Override either with
+`band` or `signal` on a wireless device or client, using an HA entity ID or
+an `{entity, attribute}` source. Missing data stays blank. A radio protocol
+alone does not determine the band or signal strength.
+
+### Connection throughput
+
+Select **WAN** or a **LAN** connection and expand **Live traffic**. Configure
+one or both directions with existing rate sensors, not cumulative counters:
+
+```yaml
+# Inside wan or an individual LAN connection
+download: "<download rate entity>"
+upload: {entity: "<rate entity>", attribute: "<upload attribute>", unit: Mbit/s}
+```
+
+An explicit unit takes priority over an inline unit or the sensor's
+`unit_of_measurement`. Supported examples include `bit/s`, `kbps`, `Mbit/s`,
+`Gbit/s`, `B/s`, `MB/s` and `KiB/s`. Bytes convert to bits and the card
+selects a readable decimal unit. Missing or unsupported rates are omitted.
+Downstream is Internet to router or LAN source to target; upstream is the
+reverse. WAN readings appear beside the link and LAN rates on the target
+row. White dashes speed up independently with throughput. Zero stops that
+direction. Offline WAN takes precedence. Without rate mappings the original
+WAN connectivity animation remains. Reduced motion keeps the readings.
+
+### Global IT
+
+In the building view open **Device tools**, choose a topology destination
+and click **Link building summary**. This creates a live home panel with
+the five counters, source subnet and WAN state. Select individual devices
+or clients and use **Link selection** to reuse them as hosts or away mobiles.
+The topology editor also offers **Source view** and **Source device** on
+individual nodes, including nested services. Fields set locally override
+inherited values. The building's public IP still requires its own mapping.
+
+```yaml
+# Inside views, alongside a building view with id: home
+- id: global
+  layout: topology
+  name: Global IT
+  devices:
+    - {id: house, type: building, from_view: home}
+    - id: remote
+      type: server
+      name: VPS
+      domain: "<server domain>"
+      containers: {entity: "<inventory entity>", attribute: "<container list attribute>"}
+      children:
+        - {id: service, name: Service, domain: "<service domain>"}
+  mobiles:
+    - {id: mobile, from_view: home, from_device: "<client ID>"}
+  vpns:
+    - {name: VPN, source: house, target: remote, status: "<tunnel state entity>"}
+```
+
+Replace placeholders with actual mappings. A linked mobile uses presence
+or its tracker and appears only on a known away state. VPN links connect a
+building to a server and indicate mapped tunnel status; unknown is neutral.
+Portainer-style lists already exposed by HA can supply `name`, `Name` or
+`Names[0]` and `State`/`state`. Configure `name_key` and `domain_key` for
+other attributes. No direct Portainer or VPN API access is required.
+
+### Editing devices
+
+- The editor keeps up to 50 valid changes for undo/redo during the session.
+  Undo also discards an incomplete draft. Restoring a snapshot returns to
+  the editor home page.
+- **Device tools** supports multi-selection, bulk type/icon or floor changes,
+  and copying between views. Devices without a matching destination floor
+  fall back to the first floor. Copying does not duplicate cables. Duplicate
+  IDs block the operation. Building-to-topology transfers create references.
+- **Export selection** writes one device or a list to the YAML text area.
+  Paste YAML and click **Import YAML** to add entries to the selected group.
+  For a reusable template select one device, enter a name and save. Templates
+  live in `device_templates` on the card. Load a template into YAML and
+  adjust its ID, placement and bindings before importing.
+- Device forms suggest existing HA entities by tracker registry association
+  or matching entity IDs. Apply suggestions explicitly. **Network** lists
+  missing, unknown or unavailable sources across all views.
+
 ## Quick setup (0.7.0)
 
 In the visual editor open **Clients → Add device tracker**. Select a Home

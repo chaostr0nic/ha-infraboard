@@ -1,11 +1,12 @@
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { defaultColors, parseCard } from './config/card.js';
-import { deviceWidths, parseConfig } from './config/building.js';
+import { counters, deviceWidths, parseConfig } from './config/building.js';
 import { accessPoints, mapped, trackerInfo } from './state/resolve.js';
 import { bindings, metricLabel, trackerId } from './config/shared.js';
 import { simplify } from './editor/simplify.js';
 import { TrackerImport, trackerPreview } from './editor/trackers.js';
+import { DeviceTools, suggestions } from './editor/tools.js';
 import { icons } from './render/diagram.js';
 import { Controls, type EditorHA, type Option } from './editor/controls.js';
 import { at, buildings, descendants, idOf, items, labelOf, linkConflict, location, place,
@@ -18,6 +19,7 @@ import { attachEditor, type Selection } from './editor/preview.js';
 
 export const stubConfig = () => ({type:'custom:infraboard-card',views:[{id:'home',name:'Home',layout:'building',floors:['Ground floor']}]});
 const sections:Record<string,[string,string]> = {
+  vpns:['VPN','mdi:vpn'],tools:['Device tools','mdi:tools'],
   trackers:['Import WLAN devices','mdi:wifi-plus'], simplify:['Simplify configuration','mdi:broom'],
   views:['Views','mdi:view-dashboard'], settings:['View settings','mdi:tune'], floors:['Floors','mdi:layers'],
   groups:['Groups','mdi:server'], devices:['Devices','mdi:devices'], connections:['Connections','mdi:lan-connect'],
@@ -41,10 +43,13 @@ export class InfraBoardEditor extends LitElement {
   private drag?:Path;
   private importing=false;
   private trackerImport=new TrackerImport();
+  private tools=new DeviceTools();
   private registryId='';
   private importEntity='';
   private importData:Data={};
   private lastValid='';
+  private undo:string[]=[];
+  private redo:string[]=[];
   private previewLink?:ReturnType<typeof attachEditor>;
   connectedCallback() {
     super.connectedCallback();
@@ -81,6 +86,7 @@ export class InfraBoardEditor extends LitElement {
   setConfig(config:Data) {
     const snapshot=JSON.stringify(config);
     if (snapshot===this.lastValid) return;
+    this.undo=[];this.redo=[];
     this.draft=structuredClone(config);
     this.lastValid=snapshot;
     const initial=items(config.views).findIndex(v=>idOf(v)===record(config.appearance).default_view);
@@ -94,21 +100,39 @@ export class InfraBoardEditor extends LitElement {
   private get t() { return translator(str(record(this.draft.appearance).language) || this.ha.locale?.language || this.ha.language); }
   private get controls() { return new Controls(this.draft,this.ha,this.t,(p,v)=>this.set(p,v)); }
   private nav(section:string,path?:Path) {
+    if (section==='tools') this.tools=new DeviceTools();
     this.section=section; this.selected=path; this.pendingDelete=false; this.importing=false;
     this.addressMode=undefined;
     this.search=''; this.requestUpdate();
   }
-  private edit(fn:(draft:Data)=>void) {
+  private restore(back:boolean) {
+    const dirty=!!this.error || JSON.stringify(this.draft)!==this.lastValid;
+    const snapshot=back && dirty ? this.lastValid : (back?this.undo:this.redo).pop();
+    if (!snapshot) return;
+    if (!dirty) (back?this.redo:this.undo).push(this.lastValid);
+    this.lastValid=snapshot;
+    this.draft=JSON.parse(snapshot);
+    this.error='';
+    this.viewIndex=Math.min(this.viewIndex,items(this.draft.views).length-1);
+    this.nav('home');
+    this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:structuredClone(this.draft)},bubbles:true,composed:true}));
+  }
+  private edit(fn:(draft:Data)=>void,atomic=false) {
     const next=structuredClone(this.draft);
     try {
       fn(next);
-      this.draft=next;
+      if (!atomic) this.draft=next;
       parseCard(next);
       for (const v of items(next.views)) {
         const conflict=linkConflict(record(v));
         if (conflict) throw new Error(`${this.t('Port or link conflict')}: ${conflict}`);
       }
       this.error='';
+      this.draft=next;
+      if (JSON.stringify(next)===this.lastValid) {this.requestUpdate();return;}
+      this.undo.push(this.lastValid);
+      if (this.undo.length>50) this.undo.shift();
+      this.redo=[];
       this.lastValid=JSON.stringify(next);
       this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:structuredClone(next)},bubbles:true,composed:true}));
     } catch (e) { this.error=e instanceof Error ? e.message : String(e); }
@@ -126,6 +150,7 @@ export class InfraBoardEditor extends LitElement {
     switch(kind) {
       case 'views': return {id:'',layout:'building',floors:['Ground floor']};
       case 'connections': return {source:parent ?? '',target:'',type:'lan'};
+      case 'vpns':return {name:'VPN',source:'',target:''};
       case 'groups': return {id:'',floor};
       case 'devices': return this.view.layout==='topology' ? {id:'',type:'server'} :
         {id:'',type:parent ? 'service':this.template,...(parent ? {parent} : {floor})};
@@ -142,9 +167,9 @@ export class InfraBoardEditor extends LitElement {
       s=>{this.viewIndex=Number(s);this.nav('home');},false);
   }
   private home() {
-    const keys=this.view.layout==='topology' ? ['settings','devices','mobiles'] :
+    const keys=this.view.layout==='topology' ? ['settings','devices','mobiles','vpns'] :
       ['settings','floors','groups','devices','connections','clients','wan'];
-    return html`${this.selectView()}<div class="grid">${[...keys,'network','appearance','views','general','simplify'].map(key=>{
+    return html`${this.selectView()}<div class="grid">${[...keys,'tools','network','appearance','views','general','simplify'].map(key=>{
       const [name,icon]=sections[key];
       return html`<button class="tile" @click=${()=>this.nav(key)}><ha-icon .icon=${icon}></ha-icon>
         ${this.t(name)} <small>${Array.isArray(this.view[key]) ? items(this.view[key]).length : ''}</small></button>`;
@@ -291,6 +316,8 @@ export class InfraBoardEditor extends LitElement {
         }))}
       </fieldset>
       ${c.toggle([...path,'show_offline_clients'],'Show offline WLAN devices',false)}
+      ${c.toggle([...path,'show_band'],'WLAN band',false)}
+      ${c.toggle([...path,'show_signal'],'Signal strength',false)}
       ${c.toggle([...path,'show_address'],'Show addresses')}
       ${c.toggle([...path,'show_subnet'],'Show subnet in roof')}
       ${c.toggle([...path,'show_status'],'Show status')}${c.toggle([...path,'show_connections'],'Show connections')}`:nothing}
@@ -312,7 +339,8 @@ export class InfraBoardEditor extends LitElement {
     return html`${this.identity(path)}
       ${c.pick('Type',str(view.layout),[['building',this.t('Building')],['topology',this.t('Topology')]],v=>this.set([...path,'layout'],v),false)}
       ${c.icon([...path,'icon'])}
-      ${view.layout==='building'?html`${c.input([...path,'title'],'Roof label')}${c.input([...path,'subnet'],'Subnet')}`:nothing}`;
+      ${view.layout==='building'?html`${c.input([...path,'title'],'Roof label')}${c.input([...path,'subnet'],'Subnet')}
+        <fieldset><legend>${this.t('Roof summary')}</legend>${counters.map((key,i)=>c.toggle([...path,'roof',key],['Online','Offline','LAN','WLAN','Active APs'][i],false))}</fieldset>`:nothing}`;
   }
   private placement(path:Path,group:boolean) {
     const node=record(at(this.draft,path)), view=this.view, exclusions=descendants(view,idOf(node));
@@ -324,6 +352,12 @@ export class InfraBoardEditor extends LitElement {
       this.edit(d=>place(record(at(d,this.viewPath)),record(at(d,path)),key,v.slice(key.length+1)));
     },false);
   }
+  private traffic(path:Path) {
+    const c=this.controls;
+    return html`<fieldset><legend>${this.t('Live traffic')}</legend>
+      ${['download','upload'].map((key,i)=>c.source([...path,key],i?'Upload':'Download','source',
+        html`${c.input([...path,key,'unit'],'Rate unit override')}`))}</fieldset>`;
+  }
   private connection(path:Path) {
     const c=this.controls, node=record(at(this.draft,path)), devices=options(items(this.view.devices));
     return html`${c.pick('From',str(node.source),devices.filter(([v])=>v!==node.target),v=>this.set([...path,'source'],v))}
@@ -334,7 +368,7 @@ export class InfraBoardEditor extends LitElement {
         const link=record(at(d,path));
         link.type=v==='poe'?'lan':v;
         if (v==='poe') link.poe=true; else delete link.poe;
-      }),false)}`;
+      }),false)}${node.type==='lan'?this.traffic(path):nothing}`;
   }
   private metrics(path:Path) {
     const c=this.controls,list=items(at(this.draft,path));
@@ -398,6 +432,8 @@ export class InfraBoardEditor extends LitElement {
         ${this.apPreview(idOf(n),false)}
       </section>`:nothing}
       ${c.input([...path,'domain'],'Domain')}${c.source([...path,'status'],'Status','mapping')}
+      ${client || items(this.view.connections).some(v=>record(v).type==='wlan' && record(v).target===n.id) ?
+        html`${c.source([...path,'band'],'WLAN band')}${c.source([...path,'signal'],'Signal strength')}`:nothing}
       ${client ? this.roaming(path):nothing}`;
     return html`${this.trackerField(path)}
       ${tracker ? html`${client ? this.apPreview(idOf(n),true):nothing}
@@ -405,6 +441,7 @@ export class InfraBoardEditor extends LitElement {
       ${c.pick('Type',isCustom?'custom':str(n.type),types.filter(v=>!client || v!=='access-point').map(v=>[v,this.t(v)]),v=>this.set([...path,'type'],v),false)}
       ${isCustom?c.input([...path,'type'],'Custom type'):nothing}
       ${!client?this.placement(path,false):nothing}${c.icon([...path,'icon'])}
+      ${suggestions(n,c,(key,entity)=>this.set([...path,key],key==='metrics'?[...items(n.metrics),entity]:entity),!client)}
       ${tracker ? html`<details><summary>${this.t('Advanced settings')} · IP: ${this.t(n.ip || n.ip_entity?'Manual':'Automatic')}
         · Status: ${this.t(n.status?'Manual':'Automatic')}${client?html` · AP: ${this.t(n.ap?'Manual':'Automatic')}`:nothing}</summary>
         <label>Hostname / ID<input .value=${idOf(n)} @change=${(e:Event)=>this.edit(d=>rename(d,path,(e.target as HTMLInputElement).value.trim()))}></label>
@@ -466,8 +503,24 @@ export class InfraBoardEditor extends LitElement {
   }
   private topology(path:Path,kind:string) {
     const n=record(at(this.draft,path)),c=this.controls, kids=items(n.children);
-    return html`${this.trackerField(path)}${this.identity(path)}${kind==='devices'?c.pick('Type',str(n.type),[['building',this.t('Building')],['server',this.t('server')]],
-      v=>this.set([...path,'type'],v),false):nothing}
+    const homes=items(this.draft.views).filter(v=>record(v).layout==='building');
+    const home=record(homes.find(v=>idOf(v)===n.from_view));
+    const sourceDevices=[...items(home.clients),...items(home.devices)];
+    return html`${c.pick('Source view',str(n.from_view),options(homes),v=>this.edit(d=>{
+      const item=record(at(d,path));
+      delete item.from_device;
+      if (v) {
+        item.from_view=v;
+        if (item.type==='building' && !item.id) item.id=v;
+      } else delete item.from_view;
+    }))}
+      ${n.from_view && n.type!=='building' ? c.pick('Source device',str(n.from_device),options(sourceDevices),v=>this.edit(d=>{
+        const item=record(at(d,path));
+        if (v) {item.from_device=v;if (!item.id) item.id=v;} else delete item.from_device;
+      })):nothing}
+      ${this.trackerField(path)}${this.identity(path)}${kind==='devices'?c.pick('Type',str(n.type),[['building',this.t('Building')],['server',this.t('server')]],
+      v=>this.edit(d=>{const node=record(at(d,path));node.type=v;if(v==='building') delete node.from_device;}),false):nothing}
+      ${suggestions(n,c,(key,entity)=>this.set([...path,key],entity),false)}
       ${['icon','hostname','ip','domain','subnet'].map((key,i)=>c.input([...path,key],['Icon','Hostname','Static IP','Domain','Subnet'][i]))}
       ${c.source([...path,'ip_entity'],'Live IP')}${c.source([...path,'status'],'Status','mapping')}
       ${c.values([...path,'summary'],'Summary')}${kind==='mobiles'?html`${c.source([...path,'presence'],'Presence','mapping')}
@@ -482,7 +535,7 @@ export class InfraBoardEditor extends LitElement {
     return html`${c.pick('From',str(n.source),options(items(this.view.devices)),v=>this.set(p,v?{...n,type:'copper',source:v}:undefined))}
       ${n.source?html`${c.input([...p,'label'],'Label')}
         ${c.toggle([...p,'inherit_status'],'Use router status',false)}
-        ${n.inherit_status ? nothing : c.source([...p,'status'],'Status','mapping')}`:nothing}`;
+        ${n.inherit_status ? nothing : c.source([...p,'status'],'Status','mapping')}${this.traffic(p)}`:nothing}`;
   }
   private duplicate(path:Path) {
     const original=at(this.draft,path);
@@ -505,10 +558,13 @@ export class InfraBoardEditor extends LitElement {
       const view=record(at(d,this.viewPath));
       if(view.layout==='building' && ['devices','groups'].includes(kind) && idOf(node)) removeNode(view,record(at(d,path)),cascade);
       else {
+        if (kind==='devices' && view.layout==='topology' && view.vpns) {
+          view.vpns=items(view.vpns).filter(v=>record(v).source!==idOf(node) && record(v).target!==idOf(node));
+        }
         if(kind==='views' && record(d.appearance).default_view===idOf(node)) delete record(d.appearance).default_view;
         write(d,path,undefined);
       }
-    });
+    },true);
     this.viewIndex=Math.max(0,Math.min(this.viewIndex,items(this.draft.views).length-1));
   }
   private detail(path:Path) {
@@ -528,6 +584,14 @@ export class InfraBoardEditor extends LitElement {
       }
       case 'groups': fields=html`${this.identity(path)}${this.placement(path,true)}`;break;
       case 'connections': fields=this.connection(path);break;
+      case 'vpns': {
+        const hosts=(type:string)=>options(items(this.view.devices).filter(v=>record(v).type===type));
+        fields=html`${c.input([...path,'name'],'Label')}
+          ${c.pick('Building',str(record(n).source),hosts('building'),v=>this.set([...path,'source'],v))}
+          ${c.pick('server',str(record(n).target),hosts('server'),v=>this.set([...path,'target'],v))}
+          ${c.source([...path,'status'],'Status','mapping')}`;
+        break;
+      }
       case 'clients': fields=this.device(path,true);break;
       default: fields=this.view.layout==='topology'?this.topology(path,kind):this.device(path);
     }
@@ -549,6 +613,9 @@ export class InfraBoardEditor extends LitElement {
     if(this.selected) body=keyed(JSON.stringify(this.selected),this.detail(this.selected));
     else if(this.importing) body=this.registry();
     else switch(this.section) {
+      case 'tools':body=this.tools.render(this.controls,this.viewIndex,()=>this.requestUpdate(),change=>{
+        this.edit(change,true);return !this.error;
+      });break;
       case 'trackers':body=this.trackerImport.render(this.view,this.ha.states,this.t,()=>this.requestUpdate(),clients=>{
         this.set([...this.viewPath,'clients'],[...items(this.view.clients),...clients]);
         this.nav('clients');
@@ -564,14 +631,16 @@ export class InfraBoardEditor extends LitElement {
       case 'home':body=this.home();break;
       case 'general':body=this.general();break;
       case 'appearance':body=this.appearance();break;
-      case 'network':body=networkPanel(this.view,this.ha.states,this.t);break;
+      case 'network':body=networkPanel(this.view,this.ha.states,this.t,this.draft);break;
       case 'settings':body=this.settings(this.viewPath);break;
       case 'wan':body=this.wan();break;
       default:body=this.listing();
     }
     return html`<header>${this.section!=='home'?this.button('Back',()=>this.back(),'mdi:arrow-left'):nothing}
       <strong>${this.section==='home'?'InfraBoard':this.t(sections[this.section][0])}</strong>
-      <small>${this.selected?labelOf(at(this.draft,this.selected)):labelOf(this.view)}</small></header>
+      <small>${this.selected?labelOf(at(this.draft,this.selected)):labelOf(this.view)}</small>
+      <button title=${this.t('Undo')} ?disabled=${!this.undo.length && !this.error} @click=${()=>this.restore(true)}><ha-icon .icon=${'mdi:undo'}></ha-icon></button>
+      <button title=${this.t('Redo')} ?disabled=${!this.redo.length || !!this.error} @click=${()=>this.restore(false)}><ha-icon .icon=${'mdi:redo'}></ha-icon></button></header>
       ${body}${this.error?html`<p role="alert">${this.error}<br>${this.t('Last valid configuration remains in the preview')}</p>`:nothing}
       ${!customElements.get('ha-selector')?html`<datalist id="ib-entities">${Object.entries(this.ha.states).map(([id,e])=>html`<option value=${id}>${e?.attributes.friendly_name}</option>`)}</datalist>`:nothing}`;
   }

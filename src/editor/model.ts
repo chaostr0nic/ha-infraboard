@@ -22,7 +22,7 @@ export function write(root: Data, path: Path, value?: Value) {
       if (typeof child==='string' && path[i-1]==='metrics') {
         const label=metricLabel(child);
         child=label ? {entity:child,label} : {entity:child};
-      } else if (typeof child==='string' && ['status','presence'].includes(String(key))) child={entity:child};
+      } else if (typeof child==='string' && ['status','presence','upload','download'].includes(String(key))) child={entity:child};
       else child = typeof path[i+1] === 'number' ? [] : {};
       if (Array.isArray(parent)) parent[Number(key)] = child;
       else parent[key] = child;
@@ -80,6 +80,19 @@ export function rename(root: Data, path: Path, next: string) {
   }
   const replace = (n: Data,key: string) => { if (previous && (key==='id' ? idOf(n) : n[key]) === previous) n[key] = next; };
   if (collection === 'views') replace(record(root.appearance),'default_view');
+  if (previous && (collection==='views' || building)) {
+    function updateReferences(n:Data) {
+      if (collection==='views') replace(n,'from_view');
+      else if (n.from_view===view.id) replace(n,'from_device');
+      items(n.children).map(record).forEach(updateReferences);
+    }
+    for (const other of items(root.views).map(record)) if (other.layout==='topology') {
+      [...items(other.devices),...items(other.mobiles)].map(record).forEach(updateReferences);
+    }
+  }
+  if (collection==='devices' && view.layout==='topology') for (const vpn of items(view.vpns).map(record)) {
+    replace(vpn,'source');replace(vpn,'target');
+  }
   if (collection === 'floors') for (const n of buildings(view)) replace(n,'floor');
   if (building && previous) {
     for (const n of buildings(view)) replace(n,'parent');

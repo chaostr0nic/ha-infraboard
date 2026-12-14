@@ -1,13 +1,16 @@
 import { bindings, displayName, fail, flag, list, metricLabel, object, optional, text, trackerId, unique, type Source, type Mapping } from './shared.js';
 export interface Metric extends Source { label?: string; unit?: string }
 export interface Device {
+  band?:Source; signal?:Source;
   tracker?:string; autoName?:boolean;
   id: string; name: string; type: string; icon?: string; floor?: string; parent?: string;
   ip?: string; domain?: string; ip_entity?: Source; status?: Mapping; metrics?: Metric[];
   mac?:string; macs?:string[]; mac_entity?:Source;
 }
 export interface Group { id: string; name: string; floor?: string; parent?: string }
-export interface Connection {
+export interface RateSource extends Source {unit?:string}
+export interface Traffic {download?:RateSource; upload?:RateSource}
+export interface Connection extends Traffic {
   source: string; target: string; type: 'lan' | 'wlan'; poe?: boolean; source_port?: string; target_port?: string;
 }
 export interface Client extends Device {
@@ -20,13 +23,16 @@ export const deviceWidths = {
   lan_width:{min:180,max:500,initial:300},
   wlan_width:{min:140,max:400,initial:200}
 };
+export const counters=['online','offline','lan','wlan','aps'] as const;
+export type Counter=typeof counters[number];
 export interface Building {
+  roof:Counter[]; show_band:boolean; show_signal:boolean;
   lan_width:number; wlan_width:number;
   show_offline_clients:boolean;
   subnet?:string; show_subnet:boolean;
   id: string; title: string; name: string; floors: Floor[];
   devices: Device[]; groups: Group[]; connections: Connection[]; clients: Client[];
-  unknown_ap: 'unassigned' | 'omit'; wan?: { source: string; label: string; status?: Mapping };
+  unknown_ap: 'unassigned' | 'omit'; wan?: Traffic & { source: string; label: string; status?: Mapping };
   entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean;
 }
 
@@ -45,6 +51,14 @@ export function parseConfig(input: unknown): Building {
   const v = object(views[0], 'views[0]');
   if (v.layout !== 'building') fail('layout', 'expected building');
   const { entities, source, mapping, tracker:bindTracker } = bindings();
+  function traffic(node:Record<string,unknown>):Traffic {
+    function rate(key:string) {
+      const input=node[key];
+      if (input===undefined) return;
+      return {...source(input,key),unit:typeof input==='string'?undefined:optional(object(input,key).unit,key+'.unit')};
+    }
+    return {download:rate('download'),upload:rate('upload')};
+  }
   function entries(key: string) {
     return list(v[key] ?? [], key).map((item, i) => object(item, `${key}[${i}]`));
   }
@@ -59,6 +73,8 @@ export function parseConfig(input: unknown): Building {
       mac_entity:ap && d.mac_entity!==undefined ? source(d.mac_entity,'device.mac_entity') :
         ap && tracker && !d.mac ? {entity:tracker,attribute:'mac'} : undefined,
       id, tracker, autoName:!!tracker && !d.name, name:displayName({...d,id},'device'), type:text(d.type ?? (tracker && 'client'),'device.type'),
+      band:d.band===undefined ? undefined : source(d.band,'band'),
+      signal:d.signal===undefined ? undefined : source(d.signal,'signal'),
       floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
       ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
       ip_entity: d.ip_entity === undefined ? undefined : source(d.ip_entity, 'ip_entity'),
@@ -121,7 +137,7 @@ export function parseConfig(input: unknown): Building {
     }
     if (c.poe !== undefined && typeof c.poe !== 'boolean') fail('connection.poe','expected a boolean');
     if (c.poe && c.type !== 'lan') fail('connection.poe','requires a LAN connection');
-    return { source: from, target: to, type: c.type, poe:c.poe, source_port:port(c.source_port), target_port:port(c.target_port) };
+    return { source: from, target: to, type: c.type, poe:c.poe, source_port:port(c.source_port), target_port:port(c.target_port),...traffic(c) };
   });
   const clients = entries('clients').map(c => {
     const tracker=optional(c.tracker,'client.tracker');
@@ -146,7 +162,7 @@ export function parseConfig(input: unknown): Building {
     const w = object(v.wan, 'wan'), from = text(w.source, 'wan.source');
     if (!deviceIds.has(from) || w.type !== 'copper') fail('wan', 'expected a device source and copper type');
     const inherit=flag(w.inherit_status,'wan.inherit_status');
-    wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL',
+    wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL',...traffic(w),
       status:inherit ? devices.find(d=>d.id===from)?.status : mapping(w.status,'wan.status') };
   }
   const unknown_ap = v.unknown_ap ?? 'unassigned';
@@ -162,7 +178,9 @@ export function parseConfig(input: unknown): Building {
     return v[key];
   }
   if (unknown_ap !== 'unassigned' && unknown_ap !== 'omit') fail('unknown_ap', 'expected unassigned or omit');
+  const roof=v.roof===undefined ? {} : object(v.roof,'roof');
   return { id: text(v.id, 'view.id'), name: displayName(v,'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
+    roof:counters.filter(key=>flag(roof[key],`roof.${key}`)), show_band:visible('show_band',false),show_signal:visible('show_signal',false),
     floors, devices, groups, connections, clients, unknown_ap, wan, entities, show_offline_clients:visible('show_offline_clients',false),
     lan_width:width('lan_width'), wlan_width:width('wlan_width'),
     subnet:optional(v.subnet,'subnet'), show_subnet:visible('show_subnet'),

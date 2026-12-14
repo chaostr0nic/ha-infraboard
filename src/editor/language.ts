@@ -1,4 +1,12 @@
 const german: Record<string,string> = {
+  'Device tools':'Gerätewerkzeuge', 'Batch edit':'Mehrfachbearbeitung', 'Copy to view':'In Ansicht kopieren',
+  'Link selection':'Auswahl verknüpfen','Copy selection':'Auswahl kopieren','Link building summary':'Gebäudeübersicht verknüpfen',
+  'Export selection':'Auswahl exportieren','Import YAML':'YAML importieren','Expected device YAML':'Gerät oder Geräteliste als YAML erwartet',
+  'Device templates':'Gerätevorlagen','Save template':'Als Vorlage speichern','Load into YAML':'In YAML laden',
+  'Undo':'Rückgängig','Redo':'Wiederholen','Source view':'Quellansicht','Source device':'Quellgerät',
+  'Live traffic':'Live-Datenverkehr','Rate unit override':'Einheit überschreiben (z. B. Mbit/s)',
+  'WLAN band':'WLAN-Frequenzband','Signal strength':'Signalstärke','Roof summary':'Netzwerkübersicht im Dach',
+  'Active APs':'Aktive Access Points','Use for status':'Als Status übernehmen','Add metric':'Messwert hinzufügen',
   'nintendo-switch':'Nintendo Switch', television:'Fernseher', client:'Endgerät',
   'Advanced settings':'Erweiterte Einstellungen', 'Device tracker':'Gerätetracker',
   'Use existing tracker':'Vorhandenen Tracker übernehmen',

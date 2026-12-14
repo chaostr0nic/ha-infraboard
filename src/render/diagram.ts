@@ -1,6 +1,7 @@
 import { css, html, nothing, svg } from 'lit';
 import { metricLineHeight, type Geometry, type Row } from '../layout/building.js';
 import type { Building } from '../config/building.js';
+import type { Rate } from '../state/telemetry.js';
 
 export const icons: Record<string,string> = {
   'nintendo-switch':'mdi:nintendo-switch', television:'mdi:television', client:'mdi:devices',
@@ -38,6 +39,8 @@ export const styles = css`
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
   .metric-line { font-size:12px; }
+  .bars { display:inline-flex; align-items:end; gap:1px; margin-right:4px; }
+  .bars i { width:2px; background:currentColor; }
   .metric-line button { font:inherit; color:inherit; padding:0; border:0; background:none; cursor:pointer; white-space:pre-line; text-align:start; }
   .metric-line button:hover, .metric-line button:focus-visible { text-decoration:underline; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
@@ -84,13 +87,21 @@ function renderRow(r: Row, g: Geometry, target?:string) {
       </div>${r.metricLines.map(line=>html`<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
         ${line.map((m,i)=>html`${i ? html`<span aria-hidden="true">·</span>` : nothing}
           <button type="button" @click=${(e:Event)=>e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info',
-            {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.text}</button>`)}
+            {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.bars===undefined ? nothing :
+              html`<span class="bars" aria-hidden="true">${[1,2,3,4].map(i=>html`<i style=${`height:${i*3}px;opacity:${i<=m.bars! ? 1 : .22}`}></i>`)}</span>`}${m.text}</button>`)}
       </div>`)}</div>`}
     </foreignObject>
     ${!g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-10} cy=${r.headerHeight/2+y}
       r="4" class=${d.online ? 'status-dot online' : 'status-dot offline'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
+function pulse(d:string,r:Rate|undefined,reverse:boolean,measured=true) {
+  if (measured && !r?.bps) return nothing;
+  const duration=r ? Math.max(.65,8-1.6*Math.log10(1+r.bps/100000)) : 5.45;
+  return svg`<path class=${reverse?'wan-pulse reverse':'wan-pulse'} d=${d}
+    style=${`animation-duration:${duration}s;animation-delay:${reverse?-duration/2:0}s`}/>`;
+}
+const roofLabels={online:'Online',offline:'Offline',lan:'LAN',wlan:'WLAN',aps:'APs'};
 export function diagram(g: Geometry, internetLabel = 'Internet', animations=true, config?:Building) {
   const targets=new Map<string,string>();
   if (config) {
@@ -101,9 +112,15 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
   const colors = { lan:'var(--infraboard-lan,#3788d8)', logical:'var(--infraboard-wlan,#8995a5)',
     wan:g.wan?.online===false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };
   return html`<ha-card><svg class=${animations?'animated':''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
-    <g data-edit="settings"><path d=${`M5 65 L${g.width/2} 5 L${g.width-5} 65 Z`} fill="transparent" stroke="#64748b"/>
+    <g data-edit="settings"><path d=${`M5 ${g.roofHeight} L${g.width/2} 5 L${g.width-5} ${g.roofHeight} Z`} fill="transparent" stroke="#64748b"/>
     <text x=${g.width/2} y=${g.subnet ? 40 : 46} font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
     ${g.subnet ? svg`<text class="secondary" x=${g.width/2} y="56" font-size="10" text-anchor="middle">${g.subnet}</text>` : nothing}
+    ${g.roof.map((key,i)=>{
+      const step=Math.min(80,(g.width-85)/g.roof.length);
+      return svg`<g transform=${`translate(${g.width/2+(i-(g.roof.length-1)/2)*step} 76)`}>
+        ${key==='online'||key==='offline' ? svg`<circle class=${`status-dot ${key}`} cx="-27" cy="-3" r="3.5"/>` : nothing}
+        <text text-anchor="middle" font-size="10">${roofLabels[key]} ${g.counts[key]}</text></g>`;
+    })}
     </g>
     ${g.floors.map((f,i) => svg`<g data-edit=${config?.floors[i] ? `floors/${i}` : nothing}>
       <rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
@@ -121,8 +138,12 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
     ${g.waves.map(p => svg`<g class=${p.active?'wlan-active':''} transform=${`translate(${p.x} ${p.y}) rotate(90)`} fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7">
       <path d="M-3 5 Q0 2 3 5"/><path d="M-7 0 Q0 -7 7 0"/><path d="M-11 -5 Q0 -15 11 -5"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
-    ${g.wan?.online ? svg`<path class="wan-pulse" d=${g.wan.d}/>
-      <path class="wan-pulse reverse" d=${g.wan.d}/>` : nothing}
+    ${g.paths.map(p=>{
+      const rates=p.link && g.traffic.get(p.link);
+      return rates ? svg`${pulse(p.d,rates.download,!!p.reversed)}${pulse(p.d,rates.upload,!p.reversed)}` : nothing;
+    })}
+    ${g.wan && g.wan.online!==false && (g.measured || g.wan.online) ?
+      svg`${pulse(g.wan.d,g.wanRates?.upload,false,g.measured)}${pulse(g.wan.d,g.wanRates?.download,true,g.measured)}` : nothing}
     ${g.wan?.online===false ? svg`<path data-edit="wan" transform=${`translate(${g.wan.middle} ${g.wan.y})`}
       d="M-5 -5 L5 5 M-5 5 L5 -5" stroke=${colors.wan} stroke-width="2.5" stroke-linecap="round"/>` : nothing}
     ${g.rows.map(r => renderRow(r,g,targets.get(r.device.id)))}
@@ -130,6 +151,8 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
       <rect x="-13" y="-13" width="26" height="26" rx="5" fill="transparent"/>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <text y="-16" font-size="10" text-anchor="middle">${internetLabel}</text>
+      ${g.wan.online===false ? nothing : [g.wanRates?.download,g.wanRates?.upload].map((r,i)=>r ?
+        svg`<text x=${g.wan!.middle-g.wan!.x} y=${i?-6:-19} font-size="10" text-anchor="middle">${i?'↑':'↓'} ${r.text}</text>` : nothing)}
       <text x=${g.wan.middle-g.wan.x} y="16" style="fill:var(--infraboard-wan,#d97706)" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : nothing}
   </svg></ha-card>`;
 }

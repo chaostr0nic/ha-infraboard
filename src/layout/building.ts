@@ -19,7 +19,7 @@ function wrapMetrics(readings:LiveDevice['readings'], available:number) {
   const separator=readings.length>1 ? labelWidth('·',false)+8 : 0;
   let used=0;
   for (const reading of readings) {
-    const width=labelWidth(reading.text,false);
+    const width=labelWidth(reading.text,false)+(reading.bars!==undefined ? 17 : 0);
     if (width>available) {
       const parts:string[]=[];
       let part='';
@@ -47,7 +47,7 @@ function wrapMetrics(readings:LiveDevice['readings'], available:number) {
 export function layout(model: Resolved) {
   const rows = new Map<string, Row>();
   const floors: Frame[] = [], groups: Frame[] = [];
-  const paths: { d: string; ink: Ink; flow?:'forward'|'reverse'; link?:Resolved['connections'][number] }[] = [];
+  const paths: { d: string; ink: Ink; flow?:'forward'|'reverse'; reversed?:boolean; link?:Resolved['connections'][number] }[] = [];
   const addPath = (d: string, ink: Ink = 'lan') => paths.push({ d, ink });
   const devices = model.devices;
   const byId = new Map(devices.map(d => [d.id, d]));
@@ -59,7 +59,7 @@ export function layout(model: Resolved) {
     return { ...c, link:c, reversed:false };
   });
   type RoutedLink = typeof connections[number];
-  const cable = (d:string, c:RoutedLink) => paths.push({d, ink:'lan',link:c.link,flow:c.poe ? (c.reversed?'reverse':'forward') : undefined});
+  const cable = (d:string, c:RoutedLink) => paths.push({d, ink:'lan',link:c.link,reversed:c.reversed,flow:c.poe ? (c.reversed?'reverse':'forward') : undefined});
   const children = (id: string) => devices.filter(d => d.parent === id);
   const sameRack = (a: LiveDevice, b: LiveDevice) => a.parent && a.parent === b.parent;
   const apBranch = (a: LiveDevice, b: LiveDevice) =>
@@ -135,7 +135,8 @@ export function layout(model: Resolved) {
     return frame;
   }
 
-  let top = 65;
+  const roofHeight=model.roof.length ? 91 : 65;
+  let top = roofHeight;
   const waves: { x: number; y: number; active:boolean }[] = [];
   for (const floor of model.floors) {
     let y = top+25, wirelessY = y;
@@ -175,6 +176,8 @@ export function layout(model: Resolved) {
       y = rackTop + group(rack.id, rack.name, left, rackTop, wiredRight).h + 5;
       end = Math.max(end, y+6);
     }
+    if (model.show_connections && (model.wan?.download || model.wan?.upload) &&
+      members.some(d=>d.id===model.wan?.source)) end+=52;
     floors.push({ id:floor.id, x: 5, y: top, w: width-10, h: end-top, label: floor.label });
     top = end;
   }
@@ -218,9 +221,12 @@ export function layout(model: Resolved) {
         if (r.y>=rack.y && r.y+r.h<=rack.y+rack.h && r.x>=rack.x && r.x<rack.x+rack.w) y=Math.max(y,center(r));
       }
     }
-    const bend=rack ? rack.x+rack.w+14 : source.x+source.w;
+    const floor=floors.find(f=>source.y>=f.y && source.y<f.y+f.h);
+    const detour=!rack && floor && (model.wan?.download || model.wan?.upload);
+    if (detour && floor) y=floor.y+floor.h-22;
+    const bend=rack ? rack.x+rack.w+14 : detour ? wiredRight+14 : source.x+source.w;
     const middle=(bend+x-13)/2;
-    const start=`M${source.x+source.w} ${startY}` + (rack ? ` H${bend} V${y}` : '');
+    const start=`M${source.x+source.w} ${startY}` + (rack || detour ? ` H${bend} V${y}` : '');
     const gap=model.wanOnline===false ? ` H${middle-10} M${middle+10} ${y}` : '';
     const d=`${start}${gap} H${x-13}`;
     addPath(d,'wan');
@@ -228,6 +234,8 @@ export function layout(model: Resolved) {
   }
   const wan = router && model.wan ? routeWan(router,model.wan.label) : undefined;
   return { width, height: top+8, labelX: left-4, title: model.title, floors, groups, rows: [...rows.values()],
+    roofHeight,roof:model.roof,counts:model.counts,traffic:model.traffic,wanRates:model.wanRates,
+    measured:!!(model.wan?.download || model.wan?.upload),
     showAddress: model.show_address, showStatus: model.show_status, subnet:model.show_subnet ? model.subnet : undefined,
     paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined };
 }

@@ -18,3 +18,11 @@ use theme variables, native `ha-icon` and opt-in `hass-more-info` events.
 The visual editor works on a draft, validates it with the same card parser,
 and emits `config-changed` for valid edits. Entity suggestions come from the
 frontend state dictionary. There is no backend, polling or vendor API access.
+
+Building views are parsed first so that topology references can resolve in
+either YAML order. Referenced entities participate in active-view updates.
+Building inventory counts precede visibility filtering. Transfer rates are
+normalized to bits per second before layout and motion rendering. Editor
+history is local to the edit session; templates are part of the card config.
+Device YAML is parsed in the browser with aliases disabled and validated
+as part of the destination card before publishing a configuration change.

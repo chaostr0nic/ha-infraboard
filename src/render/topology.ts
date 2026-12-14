@@ -49,20 +49,23 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
 
 export function topologyDiagram(scene: Scene, internetLabel = 'Internet') {
   const blocks: TemplateResult[] = [], cables: string[] = [];
+  const ports=new Map<string,number>();
+  const offset=scene.vpns.length*20;
   function column(nodes: GlobalNode[], x: number, top: number, house: boolean) {
     let y = top;
     for (const [i,n] of nodes.entries()) {
       const block = panel(n,x,y,204,house);
+      if (n.target) ports.set(n.target,y+(house?60:28));
       blocks.push(block.graphic);
       const center = x+102;
-      cables.push(i === 0 ? `M240 60 V84 H${center} V${y}` :
-        `M240 84 V${y+(house ? 48 : 16)} H${x < 240 ? x+204 : x}`);
+      cables.push(i === 0 ? `M240 60 V${84+offset} H${center} V${y}` :
+        `M240 ${84+offset} V${y+(house ? 48 : 16)} H${x < 240 ? x+204 : x}`);
       y = block.bottom + 14;
     }
     return y;
   }
-  const left = column(scene.homes,8,105,true);
-  const right = column(scene.servers,268,108,false);
+  const left = column(scene.homes,8,105+offset,true);
+  const right = column(scene.servers,268,108+offset,false);
   let bottom = Math.max(left,right);
   if (scene.mobiles.length) {
     const y = left + 10;
@@ -76,5 +79,16 @@ export function topologyDiagram(scene: Scene, internetLabel = 'Internet') {
     <g data-edit="appearance"><rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
     <foreignObject x="183" y="23" width="24" height="24">${html`<ha-icon .icon=${'mdi:web'}></ha-icon>`}</foreignObject>
     <text x="215" y="34" font-size="12" font-weight="bold">${internetLabel}</text><text x="215" y="48" class="secondary">WAN</text>
-    </g>${blocks}</svg></ha-card>` };
+    </g>${blocks}
+    ${scene.vpns.map((vpn,i)=>{
+      const color=vpn.online===undefined?'#8995a5':vpn.online?'var(--infraboard-online,#42e58b)':'var(--infraboard-offline,#ff6363)';
+      const lane=218+18*(i+1)/(scene.vpns.length+1);
+      return svg`<g data-edit=${`vpns/${i}`}>
+        <title>${vpn.name}: ${vpn.source} → ${vpn.target}</title>
+        <path d=${`M212 ${ports.get(vpn.from)} H${lane} V${ports.get(vpn.to)} H268`} fill="none" stroke=${color} stroke-dasharray="4 3" stroke-width="1.8"/>
+        <rect x="10" y=${63+i*20} width="220" height="18" rx="4" fill=${color} fill-opacity=".12"/>
+        <svg x="14" y=${63+i*20} width="210" height="18"><text y="13">${vpn.name} · ${vpn.source} → ${vpn.target}</text></svg>
+        ${vpn.online===undefined ? nothing : svg`<circle cx="224" cy=${72+i*20} r="3" fill=${color}/>`}
+      </g>`;
+    })}</svg></ha-card>` };
 }

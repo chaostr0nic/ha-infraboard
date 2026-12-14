@@ -4,11 +4,18 @@ import { accessPoints, resolve, value, type States } from '../state/resolve.js';
 import { resolveTopology, type GlobalNode } from '../state/topology.js';
 import { idOf, items, linkConflict, location, outsideSubnet, record, str, type Data } from './model.js';
 
-export function networkPanel(view:Data, states:States, t:(s:string)=>string) {
+export function networkPanel(view:Data, states:States, t:(s:string)=>string,root:Data={views:[view]}) {
   const rows:{id:string; address:string; place:string}[] = [], warnings:string[] = [];
   try {
-    const parsed=parseCard({views:[view]}).views[0];
-    for (const id of parsed.config.entities) if (!states[id]) warnings.push(`${t('Entity missing')}: ${id}`);
+    const card=parseCard(root);
+    const parsed=card.views.find(v=>v.config.id===idOf(view))!;
+    const seenEntities=new Set<string>();
+    for (const {config} of card.views) for (const id of config.entities) {
+      if (seenEntities.has(id)) continue;
+      seenEntities.add(id);
+      const state=states[id]?.state;
+      if (!state || ['unknown','unavailable'].includes(state)) warnings.push(`${config.name} · ${state || t('Entity missing')}: ${id}`);
+    }
     if (parsed.layout==='building') {
       const scene=resolve(parsed.config,states);
       const aps=accessPoints(parsed.config,states);

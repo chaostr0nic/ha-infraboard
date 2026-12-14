@@ -16,6 +16,7 @@ One generic card with independently configurable views; optional tabs or separat
 - 0.6.0: automatic wireless roaming by AP MAC or BSSID with optional manual overrides.
 - 0.6.2: click-to-edit navigation and selection in the visual preview.
 - 0.7.0: tracker-based setup and import, automatic status and configuration simplification.
+- 0.8.0: live counters, throughput, WLAN telemetry, editor tools and linked global views.
 
 Future release scope and numbering are decided by the maintainer. The card
 consumes existing Home Assistant frontend state without polling, vendor APIs

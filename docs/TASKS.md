@@ -99,3 +99,10 @@ glyph rendering still needs an in-dashboard check.
 - [x] Add tracker previews, existing client conversion, filtered multi-import and cleanup preview.
 - [x] Add metric shorthand and label suggestions, Nintendo Switch and television device types.
 - [ ] Verify native picker, roaming, batch import and cleanup in Home Assistant.
+
+## 0.8.0
+- [x] Add per-counter roof summary, independent WLAN band and signal, and directional WAN/LAN throughput.
+- [x] Support editor history, batch changes, copying, YAML import/export, saved templates and entity suggestions.
+- [x] Report missing and unavailable entities across views.
+- [x] Link building summaries, hosts, services and away mobiles to Global IT, show VPN status and Portainer list states.
+- [ ] Confirm real sensor units, WLAN attributes, editor workflows and global links in Home Assistant.
