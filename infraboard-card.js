@@ -463,8 +463,9 @@ function layout(model, isExpanded = () => model.expand_metrics) {
     function row(device, x, y, w, headerHeight, style) {
         const expanded = device.readings.length > 1 && isExpanded(device.id);
         const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
-        const textInset = style === 'child' ? 20 : style === 'rack' ? 26 : 30;
-        const available = Math.max(12, w - textInset - (model.show_status && !device.wireless ? 16 : 6));
+        const textInset = style === 'child' ? 23 : style === 'rack' ? 30 : 35;
+        const rightInset = model.show_status && !device.wireless ? 20 : 10;
+        const available = Math.max(12, w - textInset - rightInset);
         const addressWidth = address ? labelWidth(address, false) : 0;
         const stackedAddress = Boolean(address && available - addressWidth - 4 < 38);
         const nameSpace = !address || stackedAddress ? available : available - addressWidth - 4;
@@ -472,8 +473,8 @@ function layout(model, isExpanded = () => model.expand_metrics) {
             + (stackedAddress ? Math.ceil(addressWidth / available) : 0);
         headerHeight += (headerLines - 1) * 17;
         const detailLines = expanded ? device.readings.length : Math.min(device.readings.length, 1);
-        const h = headerHeight + (detailLines ? detailLines * metricLineHeight + 4 : 0);
-        rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight, stackedAddress, address });
+        const h = headerHeight + (detailLines ? detailLines * metricLineHeight + 7 : 0);
+        rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight, stackedAddress, address, textInset, rightInset });
         return y + h;
     }
     const collator = new Intl.Collator('en', { numeric: true });
@@ -484,8 +485,8 @@ function layout(model, isExpanded = () => model.expand_metrics) {
     function logical(parent, x, y, right) {
         let next = y;
         for (const child of sorted(children(parent.id))) {
-            const bottom = row(child, x + 20, next, right - x - 20, 17, 'child');
-            addPath(`M${x + 10} ${y} V${next + 9} H${x + 20}`, 'logical');
+            const bottom = row(child, x + 20, next, right - x - 20, 20, 'child');
+            addPath(`M${x + 10} ${y} V${(next + bottom) / 2} H${x + 20}`, 'logical');
             next = logical(child, x + 12, bottom, right);
         }
         return next;
@@ -498,7 +499,7 @@ function layout(model, isExpanded = () => model.expand_metrics) {
         const laneCount = connections.filter(c => members.some(d => d.id === c.source) && members.some(d => d.id === c.target)).length;
         const rowEnd = right - 13 - Math.max(10, (laneCount - 1) * 5);
         for (const d of members) {
-            const bottom = row(d, x + 13, y, rowEnd - x - 13, 19, 'rack');
+            const bottom = row(d, x + 13, y, rowEnd - x - 13, 25, 'rack');
             y = logical(d, x + 13, bottom + (children(d.id).length ? 2 : 0), rowEnd) + 2;
         }
         for (const nested of model.groups.filter(g => g.parent === id)) {
@@ -514,7 +515,7 @@ function layout(model, isExpanded = () => model.expand_metrics) {
         let y = top + 25, wirelessY = y;
         const members = devices.filter(d => d.floor === floor.id && !d.parent);
         const placeWireless = (d) => {
-            const bottom = row(d, left + 221 + extra, wirelessY, 181 + extra, 20, 'card');
+            const bottom = row(d, left + 221 + extra, wirelessY, 181 + extra, 28, 'card');
             wirelessY = logical(d, left + 221 + extra, bottom, left + 402 + 2 * extra) + (floor.wlan_gap ?? 8);
         };
         for (const ap of members.filter(d => d.type === 'access-point')) {
@@ -523,7 +524,7 @@ function layout(model, isExpanded = () => model.expand_metrics) {
             const clients = members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id));
             for (const d of clients)
                 placeWireless(d);
-            const bottom = row(ap, left, y, wiredWidth, 24, 'ap');
+            const bottom = row(ap, left, y, wiredWidth, 30, 'ap');
             waves.push({ x: left + wiredWidth + 16, y: (y + bottom) / 2, active: clients.length > 0 });
             y = logical(ap, left, bottom, left + wiredWidth);
             const wiredClients = [...localLinks].filter(c => c.source === ap.id);
@@ -532,8 +533,8 @@ function layout(model, isExpanded = () => model.expand_metrics) {
                 if (rows.has(d.id))
                     continue;
                 y += 5;
-                const clientBottom = row(d, left + 26, y, wiredWidth - 26, 24, 'card');
-                cable(`M${left + 11} ${bottom} V${y + 10} H${left + 26}`, c);
+                const clientBottom = row(d, left + 26, y, wiredWidth - 26, 30, 'card');
+                cable(`M${left + 11} ${bottom} V${(y + clientBottom) / 2} H${left + 26}`, c);
                 y = logical(d, left + 26, clientBottom, left + wiredWidth) + 2;
             }
             y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
@@ -541,7 +542,7 @@ function layout(model, isExpanded = () => model.expand_metrics) {
         for (const d of members.filter(d => !rows.has(d.id) && d.wireless))
             placeWireless(d);
         for (const d of members.filter(d => !rows.has(d.id))) {
-            const bottom = row(d, left, y, wiredWidth, 24, 'card');
+            const bottom = row(d, left, y, wiredWidth, 30, 'card');
             y = logical(d, left, bottom, left + wiredWidth) + 7;
         }
         const racks = model.groups.filter(g => g.floor === floor.id && !g.parent);
@@ -644,10 +645,10 @@ function renderRow(r, g) {
     const inline = r.style === 'rack' || r.style === 'child';
     const ap = r.style === 'ap';
     const size = inline ? 14 : 18;
-    const iconX = x + (r.style === 'child' ? 1 : 7);
-    const textX = x + (r.style === 'child' ? 20 : inline ? 26 : 30);
+    const iconX = x + (r.style === 'child' ? 3 : 10);
+    const textX = x + r.textInset;
     const readings = r.expanded ? d.readings : d.readings.slice(0, 1);
-    const inset = g.showStatus && !d.wireless ? 16 : 6;
+    const inset = r.rightInset;
     const expandable = d.readings.length > 1;
     return w `<g aria-label=${d.name} data-expand=${expandable ? d.id : A} role=${expandable ? 'button' : A}
     tabindex=${expandable ? '0' : A} aria-expanded=${expandable ? String(r.expanded) : A}>
@@ -664,7 +665,7 @@ function renderRow(r, g) {
       </div>${readings.map(m => b `<div class="metric-line" style=${`height:${metricLineHeight}px`}>
         <span data-detail=${m.entity} role="button" tabindex="0">${m.text}</span></div>`)}</div>`}
     </foreignObject>
-    ${d.wireless || !g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 8} cy=${r.headerHeight / 2 + y}
+    ${d.wireless || !g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 10} cy=${r.headerHeight / 2 + y}
       r="2.7" fill=${d.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }

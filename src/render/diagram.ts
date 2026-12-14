@@ -52,10 +52,10 @@ function renderRow(r: Row, g: Geometry) {
   const inline = r.style === 'rack' || r.style === 'child';
   const ap = r.style === 'ap';
   const size = inline ? 14 : 18;
-  const iconX = x+(r.style === 'child' ? 1 : 7);
-  const textX = x+(r.style === 'child' ? 20 : inline ? 26 : 30);
+  const iconX = x+(r.style === 'child' ? 3 : 10);
+  const textX = x+r.textInset;
   const readings=r.expanded ? d.readings : d.readings.slice(0,1);
-  const inset=g.showStatus && !d.wireless ? 16 : 6;
+  const inset=r.rightInset;
   const expandable=d.readings.length>1;
   return svg`<g aria-label=${d.name} data-expand=${expandable ? d.id : nothing} role=${expandable ? 'button' : nothing}
     tabindex=${expandable ? '0' : nothing} aria-expanded=${expandable ? String(r.expanded) : nothing}>
@@ -72,7 +72,7 @@ function renderRow(r: Row, g: Geometry) {
       </div>${readings.map(m=>html`<div class="metric-line" style=${`height:${metricLineHeight}px`}>
         <span data-detail=${m.entity} role="button" tabindex="0">${m.text}</span></div>`)}</div>`}
     </foreignObject>
-    ${d.wireless || !g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-8} cy=${r.headerHeight/2+y}
+    ${d.wireless || !g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-10} cy=${r.headerHeight/2+y}
       r="2.7" fill=${d.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }

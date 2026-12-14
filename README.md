@@ -139,7 +139,9 @@ Keyboard users can activate these controls with Enter or Space.
 
 Building views always use the wide, compact layout. Old `wide_layout` and
 `compact_layout` settings are ignored. In a Home Assistant **Sections** view,
-edit the card and open **Layout** to adjust columns and rows (default 12 × 12).
+place InfraBoard directly in a grid section, outside any stack or grid card.
+Edit the card and open Home Assistant's **Layout** tab to adjust columns and
+rows (default 12 × 12). Home Assistant hides this tab outside grid sections.
 The diagram scales proportionally inside the remaining space below the tabs
 and controls. For larger labels, increase both dimensions and widen the section
 if needed. Masonry views use the available column width and automatic height.

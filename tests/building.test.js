@@ -118,7 +118,7 @@ test('optional status lists, live metric updates and hidden connections preserve
   const visible = scene(config,states);
   assert.equal(row(visible).device.online,true);
   assert.deepEqual(row(visible).device.readings,[{entity:'fixture',text:'Clients: 0'},{entity:'load',text:'50 %'}]);
-  assert.equal(row(visible).h,row(visible).headerHeight+19);
+  assert.equal(row(visible).h,row(visible).headerHeight+22);
   assert.equal(row(layout(resolve(config,states),id=>id===ap.id)).h,row(visible).h+15);
   Object.assign(view,{ show_address:false, show_status:false, show_connections:false });
   const hidden = scene(parseConfig(input), states);
