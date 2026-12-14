@@ -39,8 +39,11 @@ export const styles = css`
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
   .metric-line { font-size:12px; }
-  .bars { display:inline-flex; align-items:end; gap:1px; margin-right:4px; }
-  .bars i { width:2px; background:currentColor; }
+  .roof-count { display:flex; align-items:center; justify-content:center; gap:4px; height:100%; font-size:10px; white-space:nowrap; }
+  .roof-count ha-icon { --mdc-icon-size:14px; line-height:14px; }
+  .roof-count i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 .6px #10182070; }
+  .roof-count .online { background:var(--infraboard-online,#42e58b); }
+  .roof-count .offline { background:var(--infraboard-offline,#ff6363); }
   .metric-line button { font:inherit; color:inherit; padding:0; border:0; background:none; cursor:pointer; white-space:pre-line; text-align:start; }
   .metric-line button:hover, .metric-line button:focus-visible { text-decoration:underline; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
@@ -87,8 +90,7 @@ function renderRow(r: Row, g: Geometry, target?:string) {
       </div>${r.metricLines.map(line=>html`<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
         ${line.map((m,i)=>html`${i ? html`<span aria-hidden="true">·</span>` : nothing}
           <button type="button" @click=${(e:Event)=>e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info',
-            {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.bars===undefined ? nothing :
-              html`<span class="bars" aria-hidden="true">${[1,2,3,4].map(i=>html`<i style=${`height:${i*3}px;opacity:${i<=m.bars! ? 1 : .22}`}></i>`)}</span>`}${m.text}</button>`)}
+            {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.text}</button>`)}
       </div>`)}</div>`}
     </foreignObject>
     ${!g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-10} cy=${r.headerHeight/2+y}
@@ -102,6 +104,7 @@ function pulse(d:string,r:Rate|undefined,reverse:boolean,measured=true) {
     style=${`animation-duration:${duration}s;animation-delay:${reverse?-duration/2:0}s`}/>`;
 }
 const roofLabels={online:'Online',offline:'Offline',lan:'LAN',wlan:'WLAN',aps:'APs'};
+const roofIcons={lan:'mdi:lan',wlan:'mdi:wifi',aps:'mdi:access-point'};
 export function diagram(g: Geometry, internetLabel = 'Internet', animations=true, config?:Building) {
   const targets=new Map<string,string>();
   if (config) {
@@ -117,9 +120,10 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
     ${g.subnet ? svg`<text class="secondary" x=${g.width/2} y="56" font-size="10" text-anchor="middle">${g.subnet}</text>` : nothing}
     ${g.roof.map((key,i)=>{
       const step=Math.min(80,(g.width-85)/g.roof.length);
-      return svg`<g transform=${`translate(${g.width/2+(i-(g.roof.length-1)/2)*step} 76)`}>
-        ${key==='online'||key==='offline' ? svg`<circle class=${`status-dot ${key}`} cx="-27" cy="-3" r="3.5"/>` : nothing}
-        <text text-anchor="middle" font-size="10">${roofLabels[key]} ${g.counts[key]}</text></g>`;
+      return svg`<foreignObject x=${g.width/2+(i-g.roof.length/2)*step} y="64" width=${step} height="20">
+        ${html`<div class="roof-count">${key==='online'||key==='offline' ? html`<i class=${key}></i>` :
+          html`<ha-icon .icon=${roofIcons[key]}></ha-icon>`}${roofLabels[key]} ${g.counts[key]}</div>`}
+      </foreignObject>`;
     })}
     </g>
     ${g.floors.map((f,i) => svg`<g data-edit=${config?.floors[i] ? `floors/${i}` : nothing}>

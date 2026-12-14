@@ -60,7 +60,7 @@ export class Controls {
       ${suggestion && !list.includes(suggestion) ? html`<button @click=${()=>append(suggestion)}>${this.t('Use current value')}: ${suggestion}</button>` : nothing}
     </fieldset>`;
   }
-  source(path:Path,label:string,kind:'source'|'mapping'|'metric'|'containers'='source', extras?:TemplateResult) {
+  source(path:Path,label:string,kind:'source'|'mapping'|'metric'|'containers'='source', extras?:TemplateResult,inline=false) {
     const raw = at(this.data,path), obj = typeof raw === 'string' ? {entity:raw} : record(raw);
     const id = str(obj.entity), attribute = str(obj.attribute);
     const binding = {entity:id,attribute:attribute || undefined};
@@ -75,16 +75,15 @@ export class Controls {
     const automatic=obj.online===undefined && obj.offline===undefined;
     const online = kind === 'mapping' ? mapped({...binding,automatic,invert:obj.invert===true,online:items(obj.online).map(str),offline:items(obj.offline).map(str)},this.ha.states) : undefined;
     const suggestion=kind==='metric' ? metricLabel(id) : undefined;
-    return html`<details><summary>${this.t(label)} <small>${id}</small>
-      ${online === undefined ? nothing : html`<span class=${online?'online':'offline'}>●</span>`}</summary>
+    const fields=html`
       ${this.entity(id,'Entity',v=>{
         if (!v && kind!=='metric') this.set(path,undefined);
         else if (v && (kind==='mapping'||kind==='metric') && Object.keys(obj).every(k=>k==='entity')) this.set(path,v);
         else update('entity',v);
       })}
-      ${this.pick('Attribute',attribute,attrs.map(a=>[a,a]),v=>update('attribute',v))}
+      ${id ? this.pick('Attribute',attribute,attrs.map(a=>[a,a]),v=>update('attribute',v)) : nothing}
       ${id ? html`<small>${this.t('Current value')}: ${reading ?? '—'}</small>` : nothing}
-      ${kind==='mapping' ? html`<p>${this.t('Status preview')}: ${online===undefined?this.t('No status dot'):online?'🟢 Online':'🔴 Offline'}</p>`:nothing}
+      ${kind==='mapping' && !inline ? html`<p>${this.t('Status preview')}: ${online===undefined?this.t('No status dot'):online?'🟢 Online':'🔴 Offline'}</p>`:nothing}
       ${kind==='mapping' && id ? html`${this.toggle([...path,'invert'],'Invert status',false)}
         <details><summary>${this.t('Manual values')} · ${this.t(automatic?'Automatic':'Manual')}</summary>
         ${!automatic ? html`<button @click=${()=>{
@@ -93,7 +92,9 @@ export class Controls {
         ${this.values([...path,'online'],'Online values',reading)}${this.values([...path,'offline'],'Offline values',reading)}</details>`:nothing}
       ${suggestion && !obj.label ? html`<button @click=${()=>update('label',this.t(suggestion))}>${this.t('Label')}: ${this.t(suggestion)}</button>`:nothing}
       ${extras ?? nothing}
-      ${raw !== undefined ? html`<button @click=${()=>this.set(path,undefined)}>${this.t('Remove')}</button>`:nothing}
-    </details>`;
+      ${raw !== undefined ? html`<button @click=${()=>this.set(path,undefined)}>${this.t('Remove')}</button>`:nothing}`;
+    if (inline) return fields;
+    return html`<details><summary>${this.t(label)} <small>${id}</small>
+      ${online === undefined ? nothing : html`<span class=${online?'online':'offline'}>●</span>`}</summary>${fields}</details>`;
   }
 }

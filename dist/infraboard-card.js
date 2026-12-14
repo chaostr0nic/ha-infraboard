@@ -215,7 +215,6 @@ function parseConfig(input) {
                 ap && tracker && !d.mac ? { entity: tracker, attribute: 'mac' } : undefined,
             id, tracker, autoName: !!tracker && !d.name, name: displayName({ ...d, id }, 'device'), type: text(d.type ?? (tracker && 'client'), 'device.type'),
             band: d.band === undefined ? undefined : source(d.band, 'band'),
-            signal: d.signal === undefined ? undefined : source(d.signal, 'signal'),
             floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
             ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
             ip_entity: d.ip_entity === undefined ? undefined : source(d.ip_entity, 'ip_entity'),
@@ -343,7 +342,7 @@ function parseConfig(input) {
         fail('unknown_ap', 'expected unassigned or omit');
     const roof = v.roof === undefined ? {} : object(v.roof, 'roof');
     return { id: text(v.id, 'view.id'), name: displayName(v, 'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
-        roof: counters.filter(key => flag(roof[key], `roof.${key}`)), show_band: visible('show_band', false), show_signal: visible('show_signal', false),
+        roof: counters.filter(key => flag(roof[key], `roof.${key}`)), show_band: visible('show_band', false),
         floors, devices, groups, connections, clients, unknown_ap, wan, entities, show_offline_clients: visible('show_offline_clients', false),
         lan_width: width('lan_width'), wlan_width: width('wlan_width'),
         subnet: optional(v.subnet, 'subnet'), show_subnet: visible('show_subnet'),
@@ -492,17 +491,6 @@ function bandText(raw) {
     if (mhz >= 5925 && mhz <= 7125)
         return '6 GHz';
 }
-function signalText(raw, unit) {
-    const match = raw?.match(/^(-?\d+(?:[.,]\d+)?)\s*(%|dBm)?$/i);
-    if (!match)
-        return;
-    const n = Math.round(Number(match[1].replace(',', '.')));
-    const percent = (match[2] || unit) === '%';
-    if (percent ? n < 0 || n > 100 : n >= 0 || n < -130)
-        return;
-    const bars = percent ? Math.ceil(n / 25) : n >= -55 ? 4 : n >= -67 ? 3 : n >= -75 ? 2 : 1;
-    return { bars, text: percent ? `${n}%` : `${n} dBm` };
-}
 
 function rawValue(source, states) {
     if (!source)
@@ -592,6 +580,16 @@ function accessPoints(config, states) {
     }
     return { match, duplicates: [...owners].filter(([, ids]) => ids.size > 1) };
 }
+function wirelessBand(d, states, association) {
+    const tracker = d.tracker ?? (association?.entity.startsWith('device_tracker.') ? association.entity : undefined);
+    const entity = d.band?.entity ?? tracker;
+    if (!entity)
+        return;
+    const text = d.band ? bandText(value(d.band, states)) :
+        ['band', 'frequency', 'radio'].map(attribute => bandText(value({ entity, attribute }, states))).find(Boolean);
+    if (text)
+        return { text, entity };
+}
 function resolve(config, states) {
     const readRate = (s) => rate(s, value(s, states), s && !s.attribute ? states[s.entity]?.attributes.unit_of_measurement : undefined);
     const rates = (t) => ({ download: readRate(t.download), upload: readRate(t.upload) });
@@ -602,16 +600,10 @@ function resolve(config, states) {
         const info = d.tracker ? trackerInfo(d.tracker, states) : undefined;
         const wireless = wirelessIds.has(d.id);
         const readings = [];
-        if (wireless && (config.show_band || config.show_signal)) {
-            const tracker = d.tracker ?? (association?.entity.startsWith('device_tracker.') ? association.entity : undefined);
-            const attr = (key) => tracker ? value({ entity: tracker, attribute: key }, states) : undefined;
-            const band = d.band ? bandText(value(d.band, states)) : ['band', 'frequency', 'radio'].map(k => bandText(attr(k))).find(Boolean);
-            const signal = d.signal ? signalText(value(d.signal, states), !d.signal.attribute && states[d.signal.entity]?.attributes.unit_of_measurement)
-                : ['signal', 'signal_strength', 'rssi'].map(k => signalText(attr(k))).find(Boolean);
-            if (config.show_band && band)
-                readings.push({ text: band, entity: d.band?.entity ?? tracker });
-            if (config.show_signal && signal)
-                readings.push({ ...signal, entity: d.signal?.entity ?? tracker });
+        if (wireless && config.show_band) {
+            const band = wirelessBand(d, states, association);
+            if (band)
+                readings.push(band);
         }
         return {
             ...d, wireless, hostname: info?.hostname, name: d.autoName ? info?.name ?? d.name : d.name,
@@ -702,7 +694,7 @@ function wrapMetrics(readings, available) {
     const separator = readings.length > 1 ? labelWidth('·', false) + 8 : 0;
     let used = 0;
     for (const reading of readings) {
-        const width = labelWidth(reading.text, false) + (reading.bars !== undefined ? 17 : 0);
+        const width = labelWidth(reading.text, false);
         if (width > available) {
             const parts = [];
             let part = '';
@@ -964,8 +956,11 @@ const styles = i$6 `
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
   .metric-line { font-size:12px; }
-  .bars { display:inline-flex; align-items:end; gap:1px; margin-right:4px; }
-  .bars i { width:2px; background:currentColor; }
+  .roof-count { display:flex; align-items:center; justify-content:center; gap:4px; height:100%; font-size:10px; white-space:nowrap; }
+  .roof-count ha-icon { --mdc-icon-size:14px; line-height:14px; }
+  .roof-count i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 .6px #10182070; }
+  .roof-count .online { background:var(--infraboard-online,#42e58b); }
+  .roof-count .offline { background:var(--infraboard-offline,#ff6363); }
   .metric-line button { font:inherit; color:inherit; padding:0; border:0; background:none; cursor:pointer; white-space:pre-line; text-align:start; }
   .metric-line button:hover, .metric-line button:focus-visible { text-decoration:underline; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
@@ -1011,8 +1006,7 @@ function renderRow(r, g, target) {
         <strong>${d.name}</strong>${r.address ? b `<span>${r.address}</span>` : A}
       </div>${r.metricLines.map(line => b `<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
         ${line.map((m, i) => b `${i ? b `<span aria-hidden="true">·</span>` : A}
-          <button type="button" @click=${(e) => e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: m.entity }, bubbles: true, composed: true }))}>${m.bars === undefined ? A :
-        b `<span class="bars" aria-hidden="true">${[1, 2, 3, 4].map(i => b `<i style=${`height:${i * 3}px;opacity:${i <= m.bars ? 1 : .22}`}></i>`)}</span>`}${m.text}</button>`)}
+          <button type="button" @click=${(e) => e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: m.entity }, bubbles: true, composed: true }))}>${m.text}</button>`)}
       </div>`)}</div>`}
     </foreignObject>
     ${!g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 10} cy=${r.headerHeight / 2 + y}
@@ -1027,6 +1021,7 @@ function pulse(d, r, reverse, measured = true) {
     style=${`animation-duration:${duration}s;animation-delay:${reverse ? -duration / 2 : 0}s`}/>`;
 }
 const roofLabels = { online: 'Online', offline: 'Offline', lan: 'LAN', wlan: 'WLAN', aps: 'APs' };
+const roofIcons = { lan: 'mdi:lan', wlan: 'mdi:wifi', aps: 'mdi:access-point' };
 function diagram(g, internetLabel = 'Internet', animations = true, config) {
     const targets = new Map();
     if (config) {
@@ -1042,9 +1037,10 @@ function diagram(g, internetLabel = 'Internet', animations = true, config) {
     ${g.subnet ? w `<text class="secondary" x=${g.width / 2} y="56" font-size="10" text-anchor="middle">${g.subnet}</text>` : A}
     ${g.roof.map((key, i) => {
         const step = Math.min(80, (g.width - 85) / g.roof.length);
-        return w `<g transform=${`translate(${g.width / 2 + (i - (g.roof.length - 1) / 2) * step} 76)`}>
-        ${key === 'online' || key === 'offline' ? w `<circle class=${`status-dot ${key}`} cx="-27" cy="-3" r="3.5"/>` : A}
-        <text text-anchor="middle" font-size="10">${roofLabels[key]} ${g.counts[key]}</text></g>`;
+        return w `<foreignObject x=${g.width / 2 + (i - g.roof.length / 2) * step} y="64" width=${step} height="20">
+        ${b `<div class="roof-count">${key === 'online' || key === 'offline' ? b `<i class=${key}></i>` :
+            b `<ha-icon .icon=${roofIcons[key]}></ha-icon>`}${roofLabels[key]} ${g.counts[key]}</div>`}
+      </foreignObject>`;
     })}
     </g>
     ${g.floors.map((f, i) => w `<g data-edit=${config?.floors[i] ? `floors/${i}` : A}>
@@ -1452,20 +1448,24 @@ function simplify(config) {
         }
     }
     defaults(record(draft.appearance), 'appearance', { tabs: true, animations: true });
+    items(draft.device_templates).map(record).forEach((template, i) => {
+        if (template.layout === 'building')
+            remove(record(template.device), `device_templates[${i}].device`, 'signal');
+    });
     items(draft.views).map(record).forEach((view, index) => {
         const root = `views[${index}]`;
         if (view.layout === 'topology') {
             remove(view, root, 'floors');
             return;
         }
-        for (const key of ['wide_layout', 'compact_layout', 'expand_metrics', 'shorten_ip'])
+        for (const key of ['wide_layout', 'compact_layout', 'expand_metrics', 'shorten_ip', 'show_signal'])
             remove(view, root, key);
         defaults(view, root, { show_status: true, show_address: true, show_connections: true, show_subnet: true,
             show_offline_clients: false, unknown_ap: 'unassigned', lan_width: deviceWidths.lan_width.initial, wlan_width: deviceWidths.wlan_width.initial });
         for (const section of ['devices', 'clients']) {
             items(view[section]).map(record).forEach((node, i) => {
                 const path = `${root}.${section}[${i}]`;
-                for (const key of ['detail_entity', 'expand_metrics'])
+                for (const key of ['detail_entity', 'expand_metrics', 'signal'])
                     remove(node, path, key);
                 if (section === 'devices' && Array.isArray(node.metrics) && !node.metrics.length)
                     remove(node, path, 'metrics');
@@ -8465,7 +8465,7 @@ function suggestions(node, c, apply, metrics) {
     const device = registry[str(node.tracker)]?.device_id;
     const key = normalize(idOf(node));
     if (!device && key.length < 3)
-        return A;
+        return { status: A, metrics: A };
     const existing = new Set(items(node.metrics).map(m => typeof m === 'string' ? m : record(m).entity));
     const rows = Object.entries(c.ha.states).flatMap(([entity, state]) => {
         if (!state || existing.has(entity) || entity === node.tracker)
@@ -8481,10 +8481,12 @@ function suggestions(node, c, apply, metrics) {
             return [];
         return [{ entity, state: state.state, status, related }];
     }).sort((a, b) => Number(!!b.related) - Number(!!a.related) || Number(b.status) - Number(a.status));
-    return rows.length ? b `<details><summary>${c.t('Entity suggestions')} (${rows.length})</summary>
-    ${rows.map(r => b `<p>${r.entity} · ${r.state}</p>
-      <div class="actions">${r.status ? b `<button @click=${() => apply('status', r.entity)}>${c.t('Use for status')}</button>` : A}
-      ${metrics ? b `<button @click=${() => apply('metrics', r.entity)}>${c.t('Add metric')}</button>` : A}</div>`)}</details>` : A;
+    function group(entries, kind) {
+        return entries.length ? b `<details><summary>${c.t('Entity suggestions')} (${entries.length})</summary>
+      ${entries.map(r => b `<button class="suggestion" @click=${() => apply(kind, r.entity)}>
+        ${r.entity} · ${r.state}<small>${c.t(kind === 'status' ? 'Use for status' : 'Add metric')}</small></button>`)}</details>` : A;
+    }
+    return { status: group(rows.filter(r => r.status), 'status'), metrics: metrics ? group(rows, 'metrics') : A };
 }
 class DeviceTools {
     section = 'devices';
@@ -8702,7 +8704,7 @@ class Controls {
       ${suggestion && !list.includes(suggestion) ? b `<button @click=${() => append(suggestion)}>${this.t('Use current value')}: ${suggestion}</button>` : A}
     </fieldset>`;
     }
-    source(path, label, kind = 'source', extras) {
+    source(path, label, kind = 'source', extras, inline = false) {
         const raw = at(this.data, path), obj = typeof raw === 'string' ? { entity: raw } : record(raw);
         const id = str(obj.entity), attribute = str(obj.attribute);
         const binding = { entity: id, attribute: attribute || undefined };
@@ -8721,8 +8723,7 @@ class Controls {
         const automatic = obj.online === undefined && obj.offline === undefined;
         const online = kind === 'mapping' ? mapped({ ...binding, automatic, invert: obj.invert === true, online: items(obj.online).map(str), offline: items(obj.offline).map(str) }, this.ha.states) : undefined;
         const suggestion = kind === 'metric' ? metricLabel(id) : undefined;
-        return b `<details><summary>${this.t(label)} <small>${id}</small>
-      ${online === undefined ? A : b `<span class=${online ? 'online' : 'offline'}>●</span>`}</summary>
+        const fields = b `
       ${this.entity(id, 'Entity', v => {
             if (!v && kind !== 'metric')
                 this.set(path, undefined);
@@ -8731,9 +8732,9 @@ class Controls {
             else
                 update('entity', v);
         })}
-      ${this.pick('Attribute', attribute, attrs.map(a => [a, a]), v => update('attribute', v))}
+      ${id ? this.pick('Attribute', attribute, attrs.map(a => [a, a]), v => update('attribute', v)) : A}
       ${id ? b `<small>${this.t('Current value')}: ${reading ?? '—'}</small>` : A}
-      ${kind === 'mapping' ? b `<p>${this.t('Status preview')}: ${online === undefined ? this.t('No status dot') : online ? '🟢 Online' : '🔴 Offline'}</p>` : A}
+      ${kind === 'mapping' && !inline ? b `<p>${this.t('Status preview')}: ${online === undefined ? this.t('No status dot') : online ? '🟢 Online' : '🔴 Offline'}</p>` : A}
       ${kind === 'mapping' && id ? b `${this.toggle([...path, 'invert'], 'Invert status', false)}
         <details><summary>${this.t('Manual values')} · ${this.t(automatic ? 'Automatic' : 'Manual')}</summary>
         ${!automatic ? b `<button @click=${() => {
@@ -8745,8 +8746,11 @@ class Controls {
         ${this.values([...path, 'online'], 'Online values', reading)}${this.values([...path, 'offline'], 'Offline values', reading)}</details>` : A}
       ${suggestion && !obj.label ? b `<button @click=${() => update('label', this.t(suggestion))}>${this.t('Label')}: ${this.t(suggestion)}</button>` : A}
       ${extras ?? A}
-      ${raw !== undefined ? b `<button @click=${() => this.set(path, undefined)}>${this.t('Remove')}</button>` : A}
-    </details>`;
+      ${raw !== undefined ? b `<button @click=${() => this.set(path, undefined)}>${this.t('Remove')}</button>` : A}`;
+        if (inline)
+            return fields;
+        return b `<details><summary>${this.t(label)} <small>${id}</small>
+      ${online === undefined ? A : b `<span class=${online ? 'online' : 'offline'}>●</span>`}</summary>${fields}</details>`;
     }
 }
 
@@ -8757,7 +8761,8 @@ const german = {
     'Device templates': 'Gerätevorlagen', 'Save template': 'Als Vorlage speichern', 'Load into YAML': 'In YAML laden',
     'Undo': 'Rückgängig', 'Redo': 'Wiederholen', 'Source view': 'Quellansicht', 'Source device': 'Quellgerät',
     'Live traffic': 'Live-Datenverkehr', 'Rate unit override': 'Einheit überschreiben (z. B. Mbit/s)',
-    'WLAN band': 'WLAN-Frequenzband', 'Signal strength': 'Signalstärke', 'Roof summary': 'Netzwerkübersicht im Dach',
+    'WLAN band': 'WLAN-Frequenzband', 'Roof summary': 'Netzwerkübersicht im Dach',
+    'Children': 'Untergeräte', 'Network settings': 'Netzwerk',
     'Active APs': 'Aktive Access Points', 'Use for status': 'Als Status übernehmen', 'Add metric': 'Messwert hinzufügen',
     'nintendo-switch': 'Nintendo Switch', television: 'Fernseher', client: 'Endgerät',
     'Advanced settings': 'Erweiterte Einstellungen', 'Device tracker': 'Gerätetracker',
@@ -8898,6 +8903,19 @@ const editorStyles = i$6 `
   :host{display:block;color:var(--primary-text-color);font:inherit;--edge:var(--divider-color,#8885);--bg:var(--card-background-color,#fff)}
   *{box-sizing:border-box}header,.toolbar,.actions,.tile,.check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .check,.panel,code{overflow-wrap:anywhere}
+  .device-heading{display:flex;align-items:center;gap:12px;padding:12px;background:var(--secondary-background-color,#8881);border-radius:12px}
+  .device-heading ha-icon{color:var(--primary-color);--mdc-icon-size:26px}
+  .device-heading div{flex:1;min-width:0;overflow-wrap:anywhere}
+  .device-heading small,.suggestion small{display:block;margin-top:3px}
+  .device-heading span{font-size:.85em;white-space:nowrap}
+  .suggestion{width:100%;margin-top:6px;overflow-wrap:anywhere;text-align:start}
+  details.device-section{padding:0 12px;margin:7px 0}
+  details.device-section[open]{padding-bottom:12px}
+  .device-section>summary{padding:12px 0}
+  .device-section>summary::after{content:'';display:block;clear:both}
+  .device-section>summary small{float:right;max-width:56%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .device-section[open]>summary{border-bottom:1px solid var(--edge);margin-bottom:10px}
+  .device-section>button{margin:3px;overflow-wrap:anywhere}
   .batch{max-height:240px}textarea{width:100%;margin:8px 0;box-sizing:border-box;color:inherit;background:var(--bg);border:1px solid var(--edge);font:13px monospace}
   header{margin:8px 0 16px}header strong{font-size:1.15em} h3{margin:14px 0 8px}small{color:var(--secondary-text-color);overflow-wrap:anywhere}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin:12px 0}
@@ -9029,10 +9047,10 @@ class InfraBoardEditor extends i$3 {
         this.viewIndex = index;
         this.nav(section, rest.length ? path : undefined);
         await this.updateComplete;
-        const details = this.renderRoot.querySelector('details.metrics');
+        const details = this.renderRoot.querySelector('details.wireless,details.metrics');
         if (metric && details)
             details.open = true;
-        const anchor = metric && details ? details : this.renderRoot.querySelector('header');
+        const anchor = metric && details ? details.querySelector('summary') : this.renderRoot.querySelector('header');
         anchor?.scrollIntoView({ block: 'nearest' });
     }
     set hass(ha) { this.ha = ha; this.requestUpdate(); }
@@ -9314,7 +9332,6 @@ class InfraBoardEditor extends i$3 {
       </fieldset>
       ${c.toggle([...path, 'show_offline_clients'], 'Show offline WLAN devices', false)}
       ${c.toggle([...path, 'show_band'], 'WLAN band', false)}
-      ${c.toggle([...path, 'show_signal'], 'Signal strength', false)}
       ${c.toggle([...path, 'show_address'], 'Show addresses')}
       ${c.toggle([...path, 'show_subnet'], 'Show subnet in roof')}
       ${c.toggle([...path, 'show_status'], 'Show status')}${c.toggle([...path, 'show_connections'], 'Show connections')}` : A}
@@ -9369,10 +9386,10 @@ class InfraBoardEditor extends i$3 {
                 delete link.poe;
         }), false)}${node.type === 'lan' ? this.traffic(path) : A}`;
     }
-    metrics(path) {
+    metrics(path, choices) {
         const c = this.controls, list = items(at(this.draft, path));
         const type = str(record(at(this.draft, path.slice(0, -1))).type);
-        return b `<details class="metrics"><summary>${this.t('Metrics')} (${list.length})</summary>${list.map((v, i) => {
+        return b `<details class="device-section metrics"><summary>${this.t('Metrics')}<small>${list.length}</small></summary>${list.map((v, i) => {
             const p = [...path, i];
             const label = typeof v === 'string' ? metricLabel(v) : str(record(v).label);
             return b `<div draggable="true" @dragstart=${(e) => { this.drag = p; e.dataTransfer?.setData('text/plain', String(i)); }}
@@ -9382,7 +9399,7 @@ class InfraBoardEditor extends i$3 {
           ${this.button('Move up', () => this.reorder(p, i - 1))}${this.button('Move down', () => this.reorder(p, i + 1))}`)}</div>`;
         })}<div class="actions">${this.button('Add', () => this.set(path, [...list, { entity: '' }]))}
       ${(metricTemplates[type] ?? []).map(m => this.button(m.label, () => this.set(path, [...list, { ...m, label: this.t(m.label), entity: '' }])))}
-      </div></details>`;
+      </div>${choices}</details>`;
     }
     trackerField(path) {
         const n = record(at(this.draft, path));
@@ -9415,53 +9432,123 @@ class InfraBoardEditor extends i$3 {
                 delete node.ip_entity;
             if (node.ap_map && !Object.keys(record(node.ap_map)).length)
                 delete node.ap_map;
-        })) : A}
-      ${tracker ? trackerPreview(tracker, this.ha.states, this.t) : A}`;
+        })) : A}`;
+    }
+    panel(title, hint, content, kind = '') {
+        return b `<details class=${`device-section ${kind}`} ?open=${kind === 'general'}>
+      <summary>${this.t(title)}<small>${hint}</small></summary>${content}</details>`;
+    }
+    deviceHeading(n, name, address, online, icon) {
+        const tracker = n.tracker ? trackerInfo(str(n.tracker), this.ha.states) : undefined;
+        const caption = [str(n.hostname) || tracker?.hostname || idOf(n), address].filter(Boolean).join(' · ');
+        return b `<div class="device-heading">
+      <ha-icon .icon=${str(n.icon) || icon}></ha-icon>
+      <div><strong>${name || this.t('New device')}</strong><small>${caption}</small></div>
+      ${online === undefined ? A : b `<span class=${online ? 'online' : 'offline'}>● ${online ? 'Online' : 'Offline'}</span>`}
+    </div>`;
+    }
+    deviceId(path) {
+        const id = idOf(at(this.draft, path));
+        return b `<label>${this.t('Hostname / ID *')}<input .value=${id} @change=${(e) => {
+            const el = e.target;
+            this.edit(d => rename(d, path, el.value.trim()));
+            el.value = idOf(at(this.draft, path));
+        }}></label>`;
+    }
+    advanced(path, n) {
+        if (!idOf(n) && !n.tracker)
+            return A;
+        return this.panel('Advanced settings', idOf(n), b `
+      ${idOf(n) ? this.deviceId(path) : A}
+      ${n.tracker ? trackerPreview(str(n.tracker), this.ha.states, this.t) : A}`);
     }
     device(path, client = false) {
         const raw = record(at(this.draft, path)), c = this.controls;
         const n = { ...raw, id: idOf(raw), type: raw.type ?? 'client' };
-        const tracker = str(n.tracker);
+        const id = idOf(n), states = this.ha.states;
         const types = Object.keys(icons).concat('custom');
         const isCustom = !types.includes(str(n.type)) || n.type === 'custom';
         const links = items(this.view.connections).map(record).filter(link => link.source === n.id || link.target === n.id);
+        const wlan = links.find(l => l.type === 'wlan' && l.target === id);
+        const wireless = client || !!wlan;
+        const children = items(this.view.devices).map(record).filter(d => id && d.parent === id);
+        const canHost = children.length > 0 || ['server', 'nas', 'desktop', 'vm', 'service', 'container', 'custom'].includes(str(n.type)) || isCustom;
+        const peer = (key) => items(this.view.devices).map(record).find(d => idOf(d) === key);
+        const peerName = (link) => {
+            const key = link.source === id ? link.target : link.source;
+            const device = peer(key);
+            return device ? this.deviceLabel(device) : str(key);
+        };
+        const choices = suggestions(n, c, (key, entity) => this.set([...path, key], key === 'metrics' ? [...items(n.metrics), entity] : entity), !wireless);
+        let address = str(n.ip) || (n.tracker ? trackerInfo(str(n.tracker), states).ip : undefined);
+        let status = this.status(n), name = this.deviceLabel(n);
+        let association = wlan ? peerName(wlan) : '', band = '', floor = '', duplicate = '';
+        try {
+            const view = parseConfig({ views: [this.view] });
+            const roaming = client ? view.clients.find(d => d.id === id) : undefined;
+            const device = roaming ?? view.devices.find(d => d.id === id);
+            if (device) {
+                const info = device.tracker ? trackerInfo(device.tracker, states) : undefined;
+                address = value(device.ip_entity, states) ?? device.ip ?? info?.ip;
+                name = device.autoName ? info?.name ?? device.name : device.name;
+                status = mapped(device.status, states);
+                if (wireless)
+                    band = wirelessBand(device, states, roaming?.ap)?.text ?? '';
+                if (roaming) {
+                    const present = mapped(roaming.presence, states);
+                    if (roaming.presence && (present !== true || !device.status))
+                        status = present;
+                    const ap = accessPoints(view, states).match(roaming);
+                    association = ap?.name ?? this.t('Not mapped');
+                    floor = view.floors.find(f => f.id === ap?.floor)?.label ?? '';
+                }
+                if (device.type === 'access-point')
+                    duplicate = accessPoints(view, states).duplicates
+                        .filter(([, ids]) => ids.has(id)).map(([mac]) => mac).join(', ');
+            }
+        }
+        catch { /* The editor already displays validation errors for incomplete drafts. */ }
         const linked = () => {
-            const id = idOf(n);
             this.nav('connections');
             this.add(this.listPath(), this.newItem('connections', id));
         };
-        const overrides = b `${this.address(path)}
+        const network = b `${this.address(path)}
       ${!client && n.type === 'access-point' ? b `<section class="panel">
         ${c.input([...path, 'mac'], 'AP MAC address')}
         ${c.source([...path, 'mac_entity'], 'AP MAC from entity')}
         ${c.values([...path, 'macs'], 'Additional MAC addresses / BSSIDs')}
-        ${this.apPreview(idOf(n), false)}
+        ${duplicate ? b `<p class="warning">${this.t('Duplicate AP MAC')}: ${duplicate}</p>` : A}
       </section>` : A}
-      ${c.input([...path, 'domain'], 'Domain')}${c.source([...path, 'status'], 'Status', 'mapping')}
-      ${client || items(this.view.connections).some(v => record(v).type === 'wlan' && record(v).target === n.id) ?
-            b `${c.source([...path, 'band'], 'WLAN band')}${c.source([...path, 'signal'], 'Signal strength')}` : A}
-      ${client ? this.roaming(path) : A}`;
-        return b `${this.trackerField(path)}
-      ${tracker ? b `${client ? this.apPreview(idOf(n), true) : A}
-        ${c.input([...path, 'name'], 'Display name (optional)')}` : this.identity(path)}
+      ${!wireless || n.domain ? c.input([...path, 'domain'], 'Domain') : A}
+      ${n.type === 'router' && id && !client ? this.button('Set as Internet gateway', () => this.set([...this.viewPath, 'wan'], { ...record(this.view.wan), type: 'copper', source: id })) : A}`;
+        const general = b `${this.trackerField(path)}
+      ${!id ? this.deviceId(path) : A}
+      ${c.input([...path, 'name'], 'Display name (optional)')}
       ${c.pick('Type', isCustom ? 'custom' : str(n.type), types.filter(v => !client || v !== 'access-point').map(v => [v, this.t(v)]), v => this.set([...path, 'type'], v), false)}
       ${isCustom ? c.input([...path, 'type'], 'Custom type') : A}
-      ${!client ? this.placement(path, false) : A}${c.icon([...path, 'icon'])}
-      ${suggestions(n, c, (key, entity) => this.set([...path, key], key === 'metrics' ? [...items(n.metrics), entity] : entity), !client)}
-      ${tracker ? b `<details><summary>${this.t('Advanced settings')} · IP: ${this.t(n.ip || n.ip_entity ? 'Manual' : 'Automatic')}
-        · Status: ${this.t(n.status ? 'Manual' : 'Automatic')}${client ? b ` · AP: ${this.t(n.ap ? 'Manual' : 'Automatic')}` : A}</summary>
-        <label>Hostname / ID<input .value=${idOf(n)} @change=${(e) => this.edit(d => rename(d, path, e.target.value.trim()))}></label>
-        ${overrides}</details>` : overrides}
-      ${this.metrics([...path, 'metrics'])}
-      ${n.type === 'router' && n.id && !client ? this.button('Set as Internet gateway', () => this.set([...this.viewPath, 'wan'], { ...record(this.view.wan), type: 'copper', source: n.id })) : A}
-      ${client ? A : b `<p>${this.t('Connections')}: ${links.map(l => l.source === n.id ? l.target : l.source).join(', ') || '—'}</p>
+      ${!client ? this.placement(path, false) : A}${c.icon([...path, 'icon'])}`;
+        return b `${this.deviceHeading(n, name, address, status, icons[str(n.type)] || 'mdi:devices')}
+      ${this.panel('General', this.t(str(n.type)), general, 'general')}
+      ${this.panel('Network settings', address || str(n.domain) || '—', network)}
+      ${wireless ? this.panel('Wireless', [association, band].filter(Boolean).join(' · '), b `
+        ${floor ? b `<p>${this.t('Floor')}: ${floor}</p>` : A}
+        ${c.source([...path, 'band'], 'WLAN band')}${client ? this.roaming(path) : A}`, 'wireless') : A}
+      ${this.panel('Status', status === undefined ? this.t('Unknown') : status ? 'Online' : 'Offline', b `
+        ${!n.status && n.tracker ? b `<small>${this.t('Automatic')} · ${n.tracker}</small>` : A}
+        ${c.source([...path, 'status'], 'Status', 'mapping', undefined, true)}${choices.status}`)}
+      ${!wireless || items(n.metrics).length ? this.metrics([...path, 'metrics'], choices.metrics) : A}
+      ${client ? A : this.panel('Connections', links.length === 1 ? peerName(links[0]) : links.length, b `
+        ${links.map(l => this.button(peerName(l), () => this.nav('connections', [...this.viewPath, 'connections', items(this.view.connections).indexOf(l)]), 'mdi:lan-connect'))}
         ${n.id ? c.pick('Connected to', '', options(items(this.view.devices).filter(v => idOf(v) !== n.id &&
             !links.some(l => l.source === idOf(v) || l.target === idOf(v)))), v => {
             if (v)
                 this.set([...this.viewPath, 'connections'], [...items(this.view.connections), { source: v, target: idOf(n), type: 'lan' }]);
         }) : A}
-        <div class="actions"><button ?disabled=${!n.id} @click=${linked}>${this.t('Add connection')}</button>
-        <button ?disabled=${!n.id} @click=${() => this.add(this.listPath(), this.newItem('devices', idOf(n)))}>${this.t('Add child')}</button></div>`}`;
+        <button ?disabled=${!id} @click=${linked}>${this.t('Add connection')}</button>`)}
+      ${!client && canHost ? this.panel('Children', children.length, b `
+        ${children.map(child => this.button(this.deviceLabel(child), () => this.nav('devices', [...this.viewPath, 'devices', items(this.view.devices).indexOf(child)]), str(child.icon) || icons[str(child.type)] || 'mdi:devices'))}
+        <button ?disabled=${!id} @click=${() => this.add(this.listPath(), this.newItem('devices', id))}>${this.t('Add child')}</button>`) : A}
+      ${this.advanced(path, n)}`;
     }
     address(path) {
         const node = record(at(this.draft, path)), c = this.controls;
@@ -9479,29 +9566,10 @@ class InfraBoardEditor extends i$3 {
       ${mode === 'entity' ? c.source([...path, 'ip_entity'], 'Live IP') : A}
       ${mode !== 'none' ? c.input([...path, 'ip'], mode === 'entity' ? 'Optional fallback when live IP is unavailable' : 'Static IP') : A}`;
     }
-    apPreview(id, client) {
-        if (!id)
-            return A;
-        let view;
-        try {
-            view = parseConfig({ views: [this.view] });
-        }
-        catch {
-            return A;
-        } // Incomplete drafts already show a validation error.
-        const aps = accessPoints(view, this.ha.states);
-        if (!client)
-            return aps.duplicates.filter(([, ids]) => ids.has(id)).map(([mac, ids]) => b `<p class="warning">${this.t('Duplicate AP MAC')}: ${mac} (${[...ids].join(', ')})</p>`);
-        const entry = view.clients.find(c => c.id === id);
-        const ap = entry && aps.match(entry);
-        const floor = ap && view.floors.find(f => f.id === ap.floor);
-        return b `<p>${this.t('Detected AP')}: <strong>${ap?.name ?? this.t('Not mapped')}</strong>
-      ${floor ? b ` · ${this.t('Floor')}: ${floor.label}` : A}</p>`;
-    }
     roaming(path) {
         const c = this.controls, n = record(at(this.draft, path)), map = record(n.ap_map);
         const aps = options(items(this.view.devices).filter(v => record(v).type === 'access-point'));
-        return b `${c.source([...path, 'ap'], 'AP association')}${n.tracker ? A : this.apPreview(idOf(n), true)}
+        return b `${c.source([...path, 'ap'], 'AP association')}
       ${c.source([...path, 'presence'], 'Presence', 'mapping')}
       <details ?open=${Object.keys(map).length > 0}><summary>${this.t('Manual AP overrides')}</summary>
       ${Object.entries(map).map(([key, v]) => b `${c.pick(key, str(v), aps, ap => this.set([...path, 'ap_map', key], ap))}
@@ -9519,7 +9587,24 @@ class InfraBoardEditor extends i$3 {
         const homes = items(this.draft.views).filter(v => record(v).layout === 'building');
         const home = record(homes.find(v => idOf(v) === n.from_view));
         const sourceDevices = [...items(home.clients), ...items(home.devices)];
-        return b `${c.pick('Source view', str(n.from_view), options(homes), v => this.edit(d => {
+        const linked = record(n.from_device ? sourceDevices.find(v => idOf(v) === n.from_device) : n.type === 'building' ? home : undefined);
+        const effective = { ...linked, ...n };
+        const mobile = kind === 'mobiles', house = n.type === 'building';
+        const icon = house ? 'mdi:home-outline' : mobile ? 'mdi:cellphone' : kind === 'children' ? 'mdi:cube-outline' : 'mdi:server';
+        const status = this.status(effective);
+        let address = str(effective.ip);
+        if (!address && !house && effective.tracker)
+            address = trackerInfo(str(effective.tracker), this.ha.states).ip ?? '';
+        const source = n.ip_entity ?? (n.ip ? undefined : linked.ip_entity);
+        if (source) {
+            try {
+                address = value(bindings().source(source, 'ip_entity'), this.ha.states) ?? address;
+            }
+            catch { /* Incomplete mapping; keep the fallback. */ }
+        }
+        const general = b `${kind === 'devices' ? c.pick('Type', str(n.type), [['building', this.t('Building')], ['server', this.t('server')]], v => this.edit(d => { const node = record(at(d, path)); node.type = v; if (v === 'building')
+            delete node.from_device; }), false) : A}
+      ${homes.length ? c.pick('Source view', str(n.from_view), options(homes), v => this.edit(d => {
             const item = record(at(d, path));
             delete item.from_device;
             if (v) {
@@ -9529,7 +9614,7 @@ class InfraBoardEditor extends i$3 {
             }
             else
                 delete item.from_view;
-        }))}
+        })) : A}
       ${n.from_view && n.type !== 'building' ? c.pick('Source device', str(n.from_device), options(sourceDevices), v => this.edit(d => {
             const item = record(at(d, path));
             if (v) {
@@ -9540,17 +9625,25 @@ class InfraBoardEditor extends i$3 {
             else
                 delete item.from_device;
         })) : A}
-      ${this.trackerField(path)}${this.identity(path)}${kind === 'devices' ? c.pick('Type', str(n.type), [['building', this.t('Building')], ['server', this.t('server')]], v => this.edit(d => { const node = record(at(d, path)); node.type = v; if (v === 'building')
-            delete node.from_device; }), false) : A}
-      ${suggestions(n, c, (key, entity) => this.set([...path, key], entity), false)}
-      ${['icon', 'hostname', 'ip', 'domain', 'subnet'].map((key, i) => c.input([...path, key], ['Icon', 'Hostname', 'Static IP', 'Domain', 'Subnet'][i]))}
-      ${c.source([...path, 'ip_entity'], 'Live IP')}${c.source([...path, 'status'], 'Status', 'mapping')}
-      ${c.values([...path, 'summary'], 'Summary')}${kind === 'mobiles' ? b `${c.source([...path, 'presence'], 'Presence', 'mapping')}
-        ${c.source([...path, 'network'], 'Network label')}` : A}
-      ${c.source([...path, 'containers'], 'Containers', 'containers', b `${c.input([...path, 'containers', 'name_key'], 'Name field')}
-        ${c.input([...path, 'containers', 'domain_key'], 'Domain field')}`)}
-      <h3>${this.t('Child services')}</h3>${kids.map((k, i) => this.itemRow([...path, 'children', i], labelOf(k), 'mdi:cube-outline', () => this.nav(this.section, [...path, 'children', i])))}
-      ${this.button('Add child', () => this.add([...path, 'children'], { id: '' }))}`;
+      ${this.trackerField(path)}${!idOf(n) ? this.deviceId(path) : A}
+      ${c.input([...path, 'name'], 'Display name (optional)')}${c.icon([...path, 'icon'])}`;
+        return b `${this.deviceHeading(effective, this.deviceLabel(effective), address, status, icon)}
+      ${this.panel('General', str(n.from_view), general, 'general')}
+      ${this.panel('Network settings', address || str(effective.domain), b `
+        ${c.input([...path, 'hostname'], 'Hostname')}${this.address(path)}${c.input([...path, 'domain'], 'Domain')}
+        ${house || n.subnet ? c.input([...path, 'subnet'], 'Subnet') : A}
+        ${mobile ? c.source([...path, 'network'], 'Network label') : A}`)}
+      ${this.panel('Status', status === undefined ? this.t('Unknown') : status ? 'Online' : 'Offline', b `
+        ${c.source([...path, 'status'], 'Status', 'mapping', undefined, true)}
+        ${mobile ? c.source([...path, 'presence'], 'Presence', 'mapping') : A}
+        ${suggestions(n, c, (key, entity) => this.set([...path, key], entity), false).status}`)}
+      ${!mobile || n.summary ? this.panel('Summary', items(n.summary).length, b `${c.values([...path, 'summary'], 'Summary')}`) : A}
+      ${!mobile || kids.length || n.containers ? this.panel('Child services', kids.length, b `
+        ${c.source([...path, 'containers'], 'Containers', 'containers', b `${c.input([...path, 'containers', 'name_key'], 'Name field')}
+          ${c.input([...path, 'containers', 'domain_key'], 'Domain field')}`)}
+        ${kids.map((k, i) => this.itemRow([...path, 'children', i], labelOf(k), 'mdi:cube-outline', () => this.nav(this.section, [...path, 'children', i])))}
+        ${this.button('Add child', () => this.add([...path, 'children'], { id: '' }))}`) : A}
+      ${this.advanced(path, n)}`;
     }
     wan() {
         const p = [...this.viewPath, 'wan'], n = record(this.view.wan), c = this.controls;

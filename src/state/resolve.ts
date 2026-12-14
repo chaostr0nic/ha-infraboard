@@ -1,9 +1,9 @@
 import { normalizeMac, type Building, type Client, type Device, type Traffic, type RateSource } from '../config/building.js';
-import { bandText, rate, signalText } from './telemetry.js';
+import { bandText, rate } from './telemetry.js';
 import type { Mapping, Source } from '../config/shared.js';
 
 export type States = Record<string, { state: string; attributes: Record<string, unknown> } | undefined>;
-export interface LiveDevice extends Device { hostname?:string; address?: string; wireless:boolean; online?: boolean; readings: {entity:string; text:string;bars?:number}[] }
+export interface LiveDevice extends Device { hostname?:string; address?: string; wireless:boolean; online?: boolean; readings: {entity:string; text:string}[] }
 
 export function rawValue(source: Source | undefined, states: States) {
   if (!source) return;
@@ -76,6 +76,15 @@ export function accessPoints(config:Building, states:States) {
   return {match,duplicates:[...owners].filter(([,ids])=>ids.size>1)};
 }
 
+export function wirelessBand(d:Device,states:States,association?:Source) {
+  const tracker=d.tracker ?? (association?.entity.startsWith('device_tracker.') ? association.entity : undefined);
+  const entity=d.band?.entity ?? tracker;
+  if (!entity) return;
+  const text=d.band ? bandText(value(d.band,states)) :
+    ['band','frequency','radio'].map(attribute=>bandText(value({entity,attribute},states))).find(Boolean);
+  if (text) return {text,entity};
+}
+
 export function resolve(config: Building, states: States) {
   const readRate=(s?:RateSource)=>rate(s,value(s,states),s && !s.attribute ? states[s.entity]?.attributes.unit_of_measurement : undefined);
   const rates=(t:Traffic)=>({download:readRate(t.download),upload:readRate(t.upload)});
@@ -86,14 +95,9 @@ export function resolve(config: Building, states: States) {
     const info=d.tracker ? trackerInfo(d.tracker,states) : undefined;
     const wireless=wirelessIds.has(d.id);
     const readings:LiveDevice['readings']=[];
-    if (wireless && (config.show_band || config.show_signal)) {
-      const tracker=d.tracker ?? (association?.entity.startsWith('device_tracker.') ? association.entity : undefined);
-      const attr=(key:string)=>tracker ? value({entity:tracker,attribute:key},states) : undefined;
-      const band=d.band ? bandText(value(d.band,states)) : ['band','frequency','radio'].map(k=>bandText(attr(k))).find(Boolean);
-      const signal=d.signal ? signalText(value(d.signal,states),!d.signal.attribute && states[d.signal.entity]?.attributes.unit_of_measurement)
-        : ['signal','signal_strength','rssi'].map(k=>signalText(attr(k))).find(Boolean);
-      if (config.show_band && band) readings.push({text:band,entity:d.band?.entity ?? tracker!});
-      if (config.show_signal && signal) readings.push({...signal,entity:d.signal?.entity ?? tracker!});
+    if (wireless && config.show_band) {
+      const band=wirelessBand(d,states,association);
+      if (band) readings.push(band);
     }
     return {
       ...d, wireless, hostname:info?.hostname, name:d.autoName ? info?.name ?? d.name : d.name,

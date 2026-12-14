@@ -106,3 +106,9 @@ glyph rendering still needs an in-dashboard check.
 - [x] Report missing and unavailable entities across views.
 - [x] Link building summaries, hosts, services and away mobiles to Global IT, show VPN status and Portainer list states.
 - [ ] Confirm real sensor units, WLAN attributes, editor workflows and global links in Home Assistant.
+
+## 0.8.1
+- [x] Add native LAN, Wi-Fi and access point icons to the roof counters.
+- [x] Remove signal strength, retain band detection and offer legacy field cleanup.
+- [x] Group device settings by task with compact live summaries, contextual suggestions and preview navigation.
+- [ ] Confirm native icons and collapsed editor sections in Home Assistant.

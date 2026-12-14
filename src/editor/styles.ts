@@ -3,6 +3,19 @@ export const editorStyles = css`
   :host{display:block;color:var(--primary-text-color);font:inherit;--edge:var(--divider-color,#8885);--bg:var(--card-background-color,#fff)}
   *{box-sizing:border-box}header,.toolbar,.actions,.tile,.check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .check,.panel,code{overflow-wrap:anywhere}
+  .device-heading{display:flex;align-items:center;gap:12px;padding:12px;background:var(--secondary-background-color,#8881);border-radius:12px}
+  .device-heading ha-icon{color:var(--primary-color);--mdc-icon-size:26px}
+  .device-heading div{flex:1;min-width:0;overflow-wrap:anywhere}
+  .device-heading small,.suggestion small{display:block;margin-top:3px}
+  .device-heading span{font-size:.85em;white-space:nowrap}
+  .suggestion{width:100%;margin-top:6px;overflow-wrap:anywhere;text-align:start}
+  details.device-section{padding:0 12px;margin:7px 0}
+  details.device-section[open]{padding-bottom:12px}
+  .device-section>summary{padding:12px 0}
+  .device-section>summary::after{content:'';display:block;clear:both}
+  .device-section>summary small{float:right;max-width:56%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .device-section[open]>summary{border-bottom:1px solid var(--edge);margin-bottom:10px}
+  .device-section>button{margin:3px;overflow-wrap:anywhere}
   .batch{max-height:240px}textarea{width:100%;margin:8px 0;box-sizing:border-box;color:inherit;background:var(--bg);border:1px solid var(--edge);font:13px monospace}
   header{margin:8px 0 16px}header strong{font-size:1.15em} h3{margin:14px 0 8px}small{color:var(--secondary-text-color);overflow-wrap:anywhere}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin:12px 0}

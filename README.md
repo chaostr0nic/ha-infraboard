@@ -29,17 +29,25 @@ configuration directory. Under dashboard resources, add `/local/infraboard-card.
 with type **JavaScript module**. Add a manual card using `examples/home.yaml`.
 It works as a static diagram without entity mappings.
 
-## Live overview and editor tools (0.8.0)
+## Device editor and live overview (0.8.1)
+
+Select a device in the visual editor or click it in the preview. The header
+shows its identity, address and known status. **General** opens by default.
+Expand **Network settings**, **Wireless**, **Status**, **Metrics** or the
+other relevant sections to edit individual settings. Entity suggestions
+appear with status and metrics. For existing entries, edit the ID under
+**Advanced settings**. Click a metric or WLAN band in the preview to open
+its section directly.
 
 New building overlays are opt-in. Click the roof in the visual preview or
 open **View settings → Roof summary** to select counters. Under **Appearance**
-enable the WLAN band and signal independently.
+enable the WLAN band. The roof shows native LAN, Wi-Fi and access point
+icons beside their counters, plus colored dots for online/offline totals.
 
 ```yaml
 # Inside a building view
 roof: {online: true, offline: true, lan: true, wlan: true, aps: true}
 show_band: true
-show_signal: true
 ```
 
 Online/offline count known device and client states, including hidden offline
@@ -49,12 +57,10 @@ A roaming client replacing a static device counts once. APs counts only
 access points explicitly online.
 
 Band detection reads `band`, `frequency` or `radio` (including `ng` for
-2.4 GHz and `na` for 5 GHz). Signal bars and a numeric reading use `signal`,
-`signal_strength` or `rssi`. Negative values are dBm; percentage values
-need a percent sign or a sensor with `%` as its unit. Override either with
-`band` or `signal` on a wireless device or client, using an HA entity ID or
-an `{entity, attribute}` source. Missing data stays blank. A radio protocol
-alone does not determine the band or signal strength.
+2.4 GHz and `na` for 5 GHz). Override `band` on a wireless device or client
+using an HA entity ID or an `{entity, attribute}` source. Missing data stays
+blank. Signal strength was removed in 0.8.1. **Simplify configuration**
+can remove ignored legacy `show_signal` and `signal` fields.
 
 ### Connection throughput
 

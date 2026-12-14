@@ -12,7 +12,7 @@ export function suggestions(node:Data,c:Controls,apply:(key:string,id:string)=>v
   const registry=c.ha.entities ?? {};
   const device=registry[str(node.tracker)]?.device_id;
   const key=normalize(idOf(node));
-  if (!device && key.length<3) return nothing;
+  if (!device && key.length<3) return {status:nothing,metrics:nothing};
   const existing=new Set(items(node.metrics).map(m=>typeof m==='string'?m:record(m).entity));
   const rows=Object.entries(c.ha.states).flatMap(([entity,state])=>{
     if (!state || existing.has(entity) || entity===node.tracker) return [];
@@ -24,10 +24,12 @@ export function suggestions(node:Data,c:Controls,apply:(key:string,id:string)=>v
     if (!status && !metrics) return [];
     return [{entity,state:state.state,status,related}];
   }).sort((a,b)=>Number(!!b.related)-Number(!!a.related)||Number(b.status)-Number(a.status));
-  return rows.length ? html`<details><summary>${c.t('Entity suggestions')} (${rows.length})</summary>
-    ${rows.map(r=>html`<p>${r.entity} · ${r.state}</p>
-      <div class="actions">${r.status?html`<button @click=${()=>apply('status',r.entity)}>${c.t('Use for status')}</button>`:nothing}
-      ${metrics?html`<button @click=${()=>apply('metrics',r.entity)}>${c.t('Add metric')}</button>`:nothing}</div>`)}</details>` : nothing;
+  function group(entries:typeof rows,kind:'status'|'metrics') {
+    return entries.length ? html`<details><summary>${c.t('Entity suggestions')} (${entries.length})</summary>
+      ${entries.map(r=>html`<button class="suggestion" @click=${()=>apply(kind,r.entity)}>
+        ${r.entity} · ${r.state}<small>${c.t(kind==='status'?'Use for status':'Add metric')}</small></button>`)}</details>` : nothing;
+  }
+  return {status:group(rows.filter(r=>r.status),'status'),metrics:metrics?group(rows,'metrics'):nothing};
 }
 
 export class DeviceTools {

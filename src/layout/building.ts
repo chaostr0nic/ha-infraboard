@@ -19,7 +19,7 @@ function wrapMetrics(readings:LiveDevice['readings'], available:number) {
   const separator=readings.length>1 ? labelWidth('·',false)+8 : 0;
   let used=0;
   for (const reading of readings) {
-    const width=labelWidth(reading.text,false)+(reading.bars!==undefined ? 17 : 0);
+    const width=labelWidth(reading.text,false);
     if (width>available) {
       const parts:string[]=[];
       let part='';

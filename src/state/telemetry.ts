@@ -28,12 +28,3 @@ export function bandText(raw?:string) {
   if (mhz>=4900 && mhz<5925) return '5 GHz';
   if (mhz>=5925 && mhz<=7125) return '6 GHz';
 }
-export function signalText(raw?:string,unit?:unknown) {
-  const match=raw?.match(/^(-?\d+(?:[.,]\d+)?)\s*(%|dBm)?$/i);
-  if (!match) return;
-  const n=Math.round(Number(match[1].replace(',','.')));
-  const percent=(match[2] || unit)==='%';
-  if (percent ? n<0 || n>100 : n>=0 || n< -130) return;
-  const bars=percent ? Math.ceil(n/25) : n>=-55?4:n>=-67?3:n>=-75?2:1;
-  return {bars,text:percent ? `${n}%` : `${n} dBm`};
-}
