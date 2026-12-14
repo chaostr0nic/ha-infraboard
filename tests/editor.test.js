@@ -86,7 +86,7 @@ test('configured rack metrics expand their row; optional color and label overrid
   const scene=layout(resolve(config.views[0].config,states));
   assert.equal(config.internetLabel,'ISP');
   assert.equal(config.colors.lan,'#112233');
-  assert.equal(scene.rows.find(r=>r.device.id==='server').h,31);
+  assert.equal(scene.rows.find(r=>r.device.id==='server').h,38);
   write(c,['appearance','colors','lan'],'invalid');
   assert.throws(()=>parseCard(c),/#RRGGBB/);
 });

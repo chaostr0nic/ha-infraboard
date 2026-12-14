@@ -392,7 +392,14 @@ function resolve(config, states) {
     return { ...config, floors, devices, connections };
 }
 
-const metricLineHeight = 12;
+const metricLineHeight = 15;
+const textContext = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+function labelWidth(text, bold) {
+    if (!textContext)
+        return text.length * (bold ? 7 : 6);
+    textContext.font = bold ? 'bold 11px Arial' : '10.5px Arial';
+    return Math.ceil(textContext.measureText(text).width);
+}
 function layout(model, isExpanded = () => model.expand_metrics) {
     const rows = new Map();
     const floors = [], groups = [];
@@ -445,8 +452,19 @@ function layout(model, isExpanded = () => model.expand_metrics) {
     const width = 480 + shift + 2 * extra;
     function row(device, x, y, w, headerHeight, style) {
         const expanded = device.readings.length > 1 && isExpanded(device.id);
-        const h = headerHeight + metricLineHeight * (expanded ? device.readings.length : Math.min(device.readings.length, 1));
-        rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight });
+        const address = model.show_address && (device.address ?? device.domain);
+        const textInset = style === 'child' ? 20 : style === 'rack' ? 26 : 30;
+        const available = Math.max(12, w - textInset - (model.show_status && device.online !== undefined ? 16 : 6));
+        const hostnameWidth = labelWidth(device.id, true);
+        const addressWidth = address ? labelWidth(address, false) : 0;
+        const stackedAddress = Boolean(address && hostnameWidth + 4 + addressWidth > available);
+        // Reserve room for wrapping even when a single label exceeds the entire row.
+        const headerLines = Math.max(1, Math.ceil(hostnameWidth / available))
+            + (stackedAddress ? Math.ceil(addressWidth / available) : 0);
+        headerHeight += (headerLines - 1) * metricLineHeight;
+        const detailLines = Math.max(Number(device.name !== device.id), expanded ? device.readings.length : Math.min(device.readings.length, 1));
+        const h = headerHeight + (detailLines ? detailLines * metricLineHeight + 4 : 0);
+        rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight, stackedAddress });
         return y + h;
     }
     const collator = new Intl.Collator('en', { numeric: true });
@@ -485,6 +503,8 @@ function layout(model, isExpanded = () => model.expand_metrics) {
     for (const floor of model.floors) {
         let y = top + 25, wirelessY = y;
         const members = devices.filter(d => d.floor === floor.id && !d.parent);
+        const hasWireless = members.some(d => wireless.some(c => c.target === d.id));
+        const wiredWidth = (hasWireless ? 168 : 291) + extra;
         const placeWireless = (d) => {
             const bottom = row(d, left + 221 + extra, wirelessY, 181 + extra, 20, 'card');
             wirelessY = logical(d, left + 221 + extra, bottom, left + 402 + 2 * extra) + (floor.wlan_gap ?? 8);
@@ -494,26 +514,26 @@ function layout(model, isExpanded = () => model.expand_metrics) {
             wirelessY = y;
             for (const d of members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id)))
                 placeWireless(d);
-            const bottom = row(ap, left, y, 168 + extra, 20, 'ap');
-            waves.push({ x: left + 189 + extra, y: y + 10 });
-            y = logical(ap, left, bottom, left + 168 + extra);
+            const bottom = row(ap, left, y, wiredWidth, 24, 'ap');
+            waves.push({ x: left + wiredWidth + 21, y: (y + bottom) / 2 });
+            y = logical(ap, left, bottom, left + wiredWidth);
             const wiredClients = [...localLinks].filter(c => c.source === ap.id);
             for (const c of wiredClients) {
                 const d = byId.get(c.target);
                 if (rows.has(d.id))
                     continue;
                 y += 5;
-                const clientBottom = row(d, left + 26, y, 142 + extra, 20, 'card');
+                const clientBottom = row(d, left + 26, y, wiredWidth - 26, 24, 'card');
                 cable(`M${left + 11} ${bottom} V${y + 10} H${left + 26}`, c);
-                y = logical(d, left + 26, clientBottom, left + 168 + extra) + 2;
+                y = logical(d, left + 26, clientBottom, left + wiredWidth) + 2;
             }
             y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
         }
         for (const d of members.filter(d => !rows.has(d.id) && wireless.some(c => c.target === d.id)))
             placeWireless(d);
         for (const d of members.filter(d => !rows.has(d.id))) {
-            const bottom = row(d, left, y, 168 + extra, 20, 'card');
-            y = logical(d, left, bottom, left + 168 + extra) + 7;
+            const bottom = row(d, left, y, wiredWidth, 24, 'card');
+            y = logical(d, left, bottom, left + wiredWidth) + 7;
         }
         const racks = model.groups.filter(g => g.floor === floor.id && !g.parent);
         let end = Math.max(y + 3, wirelessY + 8, top + (floor.min_height ?? 80));
@@ -580,15 +600,16 @@ const styles = i$6 `
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
   [data-detail], [data-expand] { cursor:pointer; }
-  .device-lines { font:10px/1 Arial,sans-serif; color:var(--primary-text-color); }
+  .device-lines { font:11px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
-  .device-header strong,.device-header span,.metric-line { overflow:hidden; }
-  .device-header strong,.device-header span { text-overflow:ellipsis; }
-  .device-header span { margin-inline-start:auto; max-width:58%; flex-shrink:0; }
+  .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
+  .metric-line { overflow:hidden; }
+  .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:10.5px; }
+  .device-header.stacked { flex-direction:column; align-items:stretch; justify-content:center; gap:1px; }
+  .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
-  .metric-line { height:12px; font-size:9.5px; }
+  .metric-line { font-size:10.5px; }
   .metric-line span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .metric-line .alias { max-width:45%; }
   .metric-tools { display:flex; justify-content:flex-end; padding:2px 6px; }
   .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
@@ -611,6 +632,7 @@ function renderRow(r, g) {
     const address = g.showAddress ? d.address ?? d.domain : undefined;
     const expandable = d.readings.length > 1;
     const readings = r.expanded ? d.readings : d.readings.slice(0, 1);
+    const alias = d.name !== d.id ? d.name : undefined;
     const inset = g.showStatus && d.online !== undefined ? 16 : 6;
     return w `<g data-expand=${expandable ? d.id : A} data-detail=${!expandable && d.detail_entity || A}
     role=${expandable || d.detail_entity ? 'button' : A} tabindex=${expandable || d.detail_entity ? '0' : A}
@@ -625,10 +647,11 @@ function renderRow(r, g) {
         .icon=${d.icon ?? icons[d.type] ?? 'mdi:devices'}></ha-icon>`}
     </foreignObject>
     <foreignObject x=${textX} y=${y} width=${Math.max(1, x + w$1 - textX - inset)} height=${h}>
-      ${b `<div class="device-lines"><div class="device-header" style=${`height:${r.headerHeight}px`}>
+      ${b `<div class="device-lines"><div class=${r.stackedAddress ? 'device-header stacked' : 'device-header'} style=${`height:${r.headerHeight}px`}>
         <strong title=${d.id}>${d.id}</strong>${address ? b `<span title=${address}>${address}</span>` : A}
-      </div>${readings.map((m, i) => b `<div class="metric-line" style=${`height:${metricLineHeight}px`}>
-        ${i === 0 && d.name !== d.id ? b `<span class="alias" title=${d.name}>${d.name}</span> · ` : A}
+      </div>${alias && !readings.length ? b `<div class="metric-line" style=${`height:${metricLineHeight}px`}><span title=${alias}>${alias}</span></div>` : A}
+      ${readings.map((m, i) => b `<div class="metric-line" style=${`height:${metricLineHeight}px`}>
+        ${i === 0 && alias ? b `<span title=${alias}>${alias}</span> · ` : A}
         <span data-detail=${m.entity} role="button" tabindex="0" title=${m.text}>${m.text}</span></div>`)}</div>`}
     </foreignObject>
     ${!g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 8} cy=${r.headerHeight / 2 + y}

@@ -1,4 +1,8 @@
 # InfraBoard
+<p align="center">
+  <img src="https://raw.githubusercontent.com/chaostr0nic/ha-infraboard/0.4.1/docs/images/infraboard.png" alt="InfraBoard logo" width="160">
+</p>
+
 A Home Assistant Lovelace custom card for physical home infrastructure and global IT topology. Repository name ha-infraboard; custom:infraboard-card; bundle infraboard-card.js. Licensed under the MIT License (see LICENSE).
 
 ## Install with HACS
@@ -112,10 +116,11 @@ building view to hide addresses (including domains), status dots, or connection
 graphics respectively. All default to `true`. Hiding connections keeps devices
 on their assigned floors and in their wired or wireless groups.
 
-In 0.4.0, a building device with no available metrics occupies one line,
-including in racks and nested services. Otherwise the second line shows its
-optional name (only when different from its ID), followed by the first
-available metric in configuration order. Click the row to expand or collapse
+Building rows show a distinct display name below the hostname even if there
+are no available metrics. The first available metric follows the name, or
+starts the line when there is no distinct name. Floors without wireless
+clients use wider wired rows. In narrow rows, the address can move below
+the hostname while remaining right-aligned. Click the row to expand or collapse
 the remaining metrics. **Show all metrics** controls the current building
 view. Each card instance keeps its own selection until the dashboard reloads.
 The default is collapsed; set `expand_metrics: true` on a building view for

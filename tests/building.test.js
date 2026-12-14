@@ -14,7 +14,7 @@ test('approved home fixture preserves floor, rack, cable and WAN geometry', () =
   assert.equal(scene.width,480);
   assert.deepEqual(scene.floors.map(f => f.label.split(' ')[0]), ['DG','OG','EG','KG']);
   const rack=scene.groups[0];
-  assert.deepEqual([rack.x,rack.w,rack.h], [62,291,184]);
+  assert.deepEqual([rack.x,rack.w,rack.h], [62,291,336]);
   const center=id=>{
     const r=scene.rows.find(r=>r.device.id===id);
     return Math.floor(r.y+r.h/2);
@@ -108,16 +108,16 @@ test('optional status lists, live metric updates and hidden connections preserve
   const scene = (config, states) => layout(resolve(config, states));
   const row = g => g.rows.find(r => r.device.id === ap.id);
   const missing = scene(config,{ fixture:state('unavailable',{clients:4}) });
-  assert.equal(row(missing).h,20);
+  assert.equal(row(missing).h,43);
   const states = { fixture:state('connected',{clients:0}), load:state('50') };
   const visible = scene(config,states);
   assert.equal(row(visible).device.online,true);
   assert.deepEqual(row(visible).device.readings,[{entity:'fixture',text:'Clients: 0'},{entity:'load',text:'50 %'}]);
-  assert.equal(row(visible).h,32);
-  assert.equal(row(layout(resolve(config,states),id=>id===ap.id)).h,44);
+  assert.equal(row(visible).h,43);
+  assert.equal(row(layout(resolve(config,states),id=>id===ap.id)).h,58);
   Object.assign(view,{ show_address:false, show_status:false, show_connections:false });
   const hidden = scene(parseConfig(input), states);
-  assert.deepEqual(hidden.rows,visible.rows);
+  assert.deepEqual(hidden.rows.map(r=>r.device),visible.rows.map(r=>r.device));
   assert.deepEqual([hidden.showAddress,hidden.showStatus,hidden.paths,hidden.waves,hidden.shaft,hidden.wan],
     [false,false,[],[],undefined,undefined]);
   ap.status.offline = ['connected'];

@@ -39,3 +39,7 @@ glyph rendering still needs an in-dashboard check.
 - [x] Compact building rows with right-aligned addresses and individual/per-view metric expansion.
 - [x] Direction-aware LAN (PoE) overlays, configurable color and motion, with reduced-motion support.
 - [ ] Verify device expansion, more-info actions and PoE animation in Home Assistant.
+
+## 0.4.1
+- [x] Restore visible display names independently of metrics and give building rows more label space and padding.
+- [x] Show the project logo in the repository README and HACS detail page.

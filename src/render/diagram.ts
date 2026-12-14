@@ -15,15 +15,16 @@ export const styles = css`
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
   [data-detail], [data-expand] { cursor:pointer; }
-  .device-lines { font:10px/1 Arial,sans-serif; color:var(--primary-text-color); }
+  .device-lines { font:11px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
-  .device-header strong,.device-header span,.metric-line { overflow:hidden; }
-  .device-header strong,.device-header span { text-overflow:ellipsis; }
-  .device-header span { margin-inline-start:auto; max-width:58%; flex-shrink:0; }
+  .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
+  .metric-line { overflow:hidden; }
+  .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:10.5px; }
+  .device-header.stacked { flex-direction:column; align-items:stretch; justify-content:center; gap:1px; }
+  .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
-  .metric-line { height:12px; font-size:9.5px; }
+  .metric-line { font-size:10.5px; }
   .metric-line span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .metric-line .alias { max-width:45%; }
   .metric-tools { display:flex; justify-content:flex-end; padding:2px 6px; }
   .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
@@ -46,6 +47,7 @@ function renderRow(r: Row, g: Geometry) {
   const address = g.showAddress ? d.address ?? d.domain : undefined;
   const expandable=d.readings.length>1;
   const readings=r.expanded ? d.readings : d.readings.slice(0,1);
+  const alias=d.name!==d.id ? d.name : undefined;
   const inset=g.showStatus && d.online!==undefined ? 16 : 6;
   return svg`<g data-expand=${expandable ? d.id : nothing} data-detail=${!expandable && d.detail_entity || nothing}
     role=${expandable || d.detail_entity ? 'button' : nothing} tabindex=${expandable || d.detail_entity ? '0' : nothing}
@@ -60,10 +62,11 @@ function renderRow(r: Row, g: Geometry) {
         .icon=${d.icon ?? icons[d.type] ?? 'mdi:devices'}></ha-icon>`}
     </foreignObject>
     <foreignObject x=${textX} y=${y} width=${Math.max(1,x+w-textX-inset)} height=${h}>
-      ${html`<div class="device-lines"><div class="device-header" style=${`height:${r.headerHeight}px`}>
+      ${html`<div class="device-lines"><div class=${r.stackedAddress?'device-header stacked':'device-header'} style=${`height:${r.headerHeight}px`}>
         <strong title=${d.id}>${d.id}</strong>${address ? html`<span title=${address}>${address}</span>` : nothing}
-      </div>${readings.map((m,i)=>html`<div class="metric-line" style=${`height:${metricLineHeight}px`}>
-        ${i===0 && d.name!==d.id ? html`<span class="alias" title=${d.name}>${d.name}</span> · `:nothing}
+      </div>${alias && !readings.length ? html`<div class="metric-line" style=${`height:${metricLineHeight}px`}><span title=${alias}>${alias}</span></div>`:nothing}
+      ${readings.map((m,i)=>html`<div class="metric-line" style=${`height:${metricLineHeight}px`}>
+        ${i===0 && alias ? html`<span title=${alias}>${alias}</span> · `:nothing}
         <span data-detail=${m.entity} role="button" tabindex="0" title=${m.text}>${m.text}</span></div>`)}</div>`}
     </foreignObject>
     ${!g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-8} cy=${r.headerHeight/2+y}
