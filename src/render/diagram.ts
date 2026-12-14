@@ -1,4 +1,4 @@
-import { css, html, nothing, svg, type TemplateResult } from 'lit';
+import { css, html, nothing, svg } from 'lit';
 import { metricLineHeight, type Geometry, type Row } from '../layout/building.js';
 
 export const icons: Record<string,string> = {
@@ -10,25 +10,22 @@ export const icons: Record<string,string> = {
 export const styles = css`
   :host { display:flex; flex-direction:column; height:100%; min-width:0; color:var(--primary-text-color); }
   .scene, ha-card { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
-  nav, .metric-tools { flex:none; }
+  nav { flex:none; }
   ha-card { overflow:hidden; }
   ha-card > svg { flex:1 1 auto; min-height:0; width:100%; height:auto; display:block; font-family:var(--paper-font-body1_-_font-family, Arial,sans-serif); }
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
-  [data-detail], [data-expand] { cursor:pointer; }
   .device-lines { font:13px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
-  .metric-line { overflow:hidden; }
   .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:12px; }
   .device-header.stacked { flex-direction:column; align-items:stretch; justify-content:center; gap:1px; }
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
   .metric-line { font-size:12px; }
-  .metric-line span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .metric-tools { display:flex; justify-content:flex-end; padding:2px 6px; }
-  .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
+  .metric-line button { font:inherit; color:inherit; padding:0; border:0; background:none; cursor:pointer; white-space:pre-line; text-align:start; }
+  .metric-line button:hover, .metric-line button:focus-visible { text-decoration:underline; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
   .wan-pulse { display:none; }
   @media (prefers-reduced-motion:no-preference) {
@@ -58,11 +55,8 @@ function renderRow(r: Row, g: Geometry) {
   const size = inline ? 14 : 18;
   const iconX = x+(r.style === 'child' ? 3 : 10);
   const textX = x+r.textInset;
-  const readings=r.expanded ? d.readings : d.readings.slice(0,1);
   const inset=r.rightInset;
-  const expandable=d.readings.length>1;
-  return svg`<g aria-label=${d.name} data-expand=${expandable ? d.id : nothing} role=${expandable ? 'button' : nothing}
-    tabindex=${expandable ? '0' : nothing} aria-expanded=${expandable ? String(r.expanded) : nothing}>
+  return svg`<g aria-label=${d.name}>
     <title>${d.id}</title>
     <rect class=${r.style==='child' ? '' : 'frame'} x=${x} y=${y} width=${w} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${r.style==='child' ? 0 : ap ? .09 : .12}/>
@@ -73,17 +67,20 @@ function renderRow(r: Row, g: Geometry) {
     <foreignObject x=${textX} y=${y} width=${Math.max(1,x+w-textX-inset)} height=${h}>
       ${html`<div class="device-lines" title=${d.id}><div class=${r.stackedAddress?'device-header stacked':'device-header'} style=${`height:${r.headerHeight}px`}>
         <strong>${d.name}</strong>${r.address ? html`<span>${r.address}</span>` : nothing}
-      </div>${readings.map(m=>html`<div class="metric-line" style=${`height:${metricLineHeight}px`}>
-        <span data-detail=${m.entity} role="button" tabindex="0">${m.text}</span></div>`)}</div>`}
+      </div>${r.metricLines.map(line=>html`<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
+        ${line.map((m,i)=>html`${i ? html`<span aria-hidden="true">·</span>` : nothing}
+          <button type="button" @click=${(e:Event)=>e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info',
+            {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.text}</button>`)}
+      </div>`)}</div>`}
     </foreignObject>
     ${d.wireless || !g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-10} cy=${r.headerHeight/2+y}
       r="2.7" fill=${d.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
-export function diagram(g: Geometry, internetLabel = 'Internet', animations=true, toolbar:TemplateResult|typeof nothing=nothing) {
+export function diagram(g: Geometry, internetLabel = 'Internet', animations=true) {
   const colors = { lan:'var(--infraboard-lan,#3788d8)', logical:'var(--infraboard-wlan,#8995a5)',
     wan:g.wan?.online===false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };
-  return html`<ha-card>${toolbar}<svg class=${animations?'animated':''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
+  return html`<ha-card><svg class=${animations?'animated':''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <path d=${`M5 65 L${g.width/2} 5 L${g.width-5} 65 Z`} fill="none" stroke="#64748b"/>
     <text x=${g.width/2} y=${g.subnet ? 40 : 46} font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
     ${g.subnet ? svg`<text class="secondary" x=${g.width/2} y="56" font-size="10" text-anchor="middle">${g.subnet}</text>` : nothing}

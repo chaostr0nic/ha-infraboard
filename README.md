@@ -123,8 +123,10 @@ building view to hide addresses (including domains), status dots, or connection
 graphics respectively. All default to `true`. Hiding connections keeps devices
 on their assigned floors and in their wired or wireless groups.
 
-Building rows and rack entries display the name and full address. The first
-available metric starts directly below the name. `show_subnet` displays the
+Building rows and rack entries display the name and full address. All available
+metrics appear below the name in configuration order, separated by `·` within
+each line. Additional readings wrap automatically to the next line. Legacy
+`expand_metrics` settings are ignored. `show_subnet` displays the
 configured subnet below the roof title; it defaults to true. Legacy `shorten_ip`
 settings are ignored.
 
@@ -134,11 +136,7 @@ no status mapping does not imply an offline device. Wired rows stay in the
 left column even when the wireless column is empty. When an AP has visible
 wireless clients, its radio waves pulse toward them in the LAN color at the
 PoE animation cadence. Disabled animations or reduced motion keep the symbol
-static. Click a device row to toggle its
-additional metrics. **Show all metrics** toggles the remaining metrics for the current building
-view. Each card instance keeps its own selection until the dashboard reloads.
-The default is collapsed; set `expand_metrics: true` on a building view for
-an expanded start. Neither button changes the saved configuration.
+static.
 
 Click a metric to open its entity's more-info dialog. Legacy `detail_entity`
 settings are ignored; device clicks no longer open a separate entity dialog.

@@ -267,8 +267,7 @@ function parseConfig(input) {
         floors, devices, groups, connections, clients, unknown_ap, wan, entities,
         lan_width: width('lan_width'), wlan_width: width('wlan_width'),
         subnet: optional(v.subnet, 'subnet'), show_subnet: visible('show_subnet'),
-        show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections'),
-        expand_metrics: visible('expand_metrics', false) };
+        show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections') };
 }
 
 function parseTopology(view) {
@@ -422,7 +421,39 @@ function labelWidth(text, bold) {
     textContext.font = bold ? 'bold 13px Arial' : '12px Arial';
     return Math.ceil(textContext.measureText(text).width);
 }
-function layout(model, isExpanded = () => model.expand_metrics) {
+// Pack complete readings first. Only split text if one reading exceeds a full line.
+function wrapMetrics(readings, available) {
+    const lines = [];
+    const separator = readings.length > 1 ? labelWidth('·', false) + 8 : 0;
+    let used = 0;
+    for (const reading of readings) {
+        const width = labelWidth(reading.text, false);
+        if (width > available) {
+            const parts = [];
+            let part = '';
+            for (const char of reading.text) {
+                if (part && labelWidth(part + char, false) > available) {
+                    parts.push(part);
+                    part = '';
+                }
+                part += char;
+            }
+            parts.push(part);
+            lines.push([{ ...reading, text: parts.join('\n') }]);
+            used = available;
+        }
+        else if (lines.length && used + separator + width <= available) {
+            lines[lines.length - 1].push(reading);
+            used += separator + width;
+        }
+        else {
+            lines.push([reading]);
+            used = width;
+        }
+    }
+    return lines;
+}
+function layout(model) {
     const rows = new Map();
     const floors = [], groups = [];
     const paths = [];
@@ -461,7 +492,6 @@ function layout(model, isExpanded = () => model.expand_metrics) {
     const wirelessRight = wirelessLeft + model.wlan_width;
     let width = wirelessRight + 16;
     function row(device, x, y, w, headerHeight, style) {
-        const expanded = device.readings.length > 1 && isExpanded(device.id);
         const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
         const textInset = style === 'child' ? 23 : style === 'rack' ? 30 : 35;
         const rightInset = model.show_status && !device.wireless ? 20 : 10;
@@ -472,9 +502,10 @@ function layout(model, isExpanded = () => model.expand_metrics) {
         const headerLines = Math.max(1, Math.ceil(labelWidth(device.name, true) / nameSpace))
             + (stackedAddress ? Math.ceil(addressWidth / available) : 0);
         headerHeight += (headerLines - 1) * 17;
-        const detailLines = expanded ? device.readings.length : Math.min(device.readings.length, 1);
-        const h = headerHeight + (detailLines ? detailLines * metricLineHeight + 7 : 0);
-        rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight, stackedAddress, address, textInset, rightInset });
+        const metricLines = wrapMetrics(device.readings, available);
+        const lineCount = metricLines.reduce((count, line) => count + line[0].text.split('\n').length, 0);
+        const h = headerHeight + (lineCount ? lineCount * metricLineHeight + 7 : 0);
+        rows.set(device.id, { device, x, y, w, h, style, metricLines, headerHeight, stackedAddress, address, textInset, rightInset });
         return y + h;
     }
     const collator = new Intl.Collator('en', { numeric: true });
@@ -625,25 +656,22 @@ const icons = {
 const styles = i$6 `
   :host { display:flex; flex-direction:column; height:100%; min-width:0; color:var(--primary-text-color); }
   .scene, ha-card { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
-  nav, .metric-tools { flex:none; }
+  nav { flex:none; }
   ha-card { overflow:hidden; }
   ha-card > svg { flex:1 1 auto; min-height:0; width:100%; height:auto; display:block; font-family:var(--paper-font-body1_-_font-family, Arial,sans-serif); }
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
-  [data-detail], [data-expand] { cursor:pointer; }
   .device-lines { font:13px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
-  .metric-line { overflow:hidden; }
   .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:12px; }
   .device-header.stacked { flex-direction:column; align-items:stretch; justify-content:center; gap:1px; }
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
   .metric-line { font-size:12px; }
-  .metric-line span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .metric-tools { display:flex; justify-content:flex-end; padding:2px 6px; }
-  .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
+  .metric-line button { font:inherit; color:inherit; padding:0; border:0; background:none; cursor:pointer; white-space:pre-line; text-align:start; }
+  .metric-line button:hover, .metric-line button:focus-visible { text-decoration:underline; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
   .wan-pulse { display:none; }
   @media (prefers-reduced-motion:no-preference) {
@@ -673,11 +701,8 @@ function renderRow(r, g) {
     const size = inline ? 14 : 18;
     const iconX = x + (r.style === 'child' ? 3 : 10);
     const textX = x + r.textInset;
-    const readings = r.expanded ? d.readings : d.readings.slice(0, 1);
     const inset = r.rightInset;
-    const expandable = d.readings.length > 1;
-    return w `<g aria-label=${d.name} data-expand=${expandable ? d.id : A} role=${expandable ? 'button' : A}
-    tabindex=${expandable ? '0' : A} aria-expanded=${expandable ? String(r.expanded) : A}>
+    return w `<g aria-label=${d.name}>
     <title>${d.id}</title>
     <rect class=${r.style === 'child' ? '' : 'frame'} x=${x} y=${y} width=${w$1} height=${h} rx="4"
       fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${r.style === 'child' ? 0 : ap ? .09 : .12}/>
@@ -688,17 +713,19 @@ function renderRow(r, g) {
     <foreignObject x=${textX} y=${y} width=${Math.max(1, x + w$1 - textX - inset)} height=${h}>
       ${b `<div class="device-lines" title=${d.id}><div class=${r.stackedAddress ? 'device-header stacked' : 'device-header'} style=${`height:${r.headerHeight}px`}>
         <strong>${d.name}</strong>${r.address ? b `<span>${r.address}</span>` : A}
-      </div>${readings.map(m => b `<div class="metric-line" style=${`height:${metricLineHeight}px`}>
-        <span data-detail=${m.entity} role="button" tabindex="0">${m.text}</span></div>`)}</div>`}
+      </div>${r.metricLines.map(line => b `<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
+        ${line.map((m, i) => b `${i ? b `<span aria-hidden="true">·</span>` : A}
+          <button type="button" @click=${(e) => e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: m.entity }, bubbles: true, composed: true }))}>${m.text}</button>`)}
+      </div>`)}</div>`}
     </foreignObject>
     ${d.wireless || !g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 10} cy=${r.headerHeight / 2 + y}
       r="2.7" fill=${d.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
-function diagram(g, internetLabel = 'Internet', animations = true, toolbar = A) {
+function diagram(g, internetLabel = 'Internet', animations = true) {
     const colors = { lan: 'var(--infraboard-lan,#3788d8)', logical: 'var(--infraboard-wlan,#8995a5)',
         wan: g.wan?.online === false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };
-    return b `<ha-card>${toolbar}<svg class=${animations ? 'animated' : ''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
+    return b `<ha-card><svg class=${animations ? 'animated' : ''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <path d=${`M5 65 L${g.width / 2} 5 L${g.width - 5} 65 Z`} fill="none" stroke="#64748b"/>
     <text x=${g.width / 2} y=${g.subnet ? 40 : 46} font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
     ${g.subnet ? w `<text class="secondary" x=${g.width / 2} y="56" font-size="10" text-anchor="middle">${g.subnet}</text>` : A}
@@ -1127,8 +1154,7 @@ class Controls {
 const german = {
     'Device widths': 'Gerätebreiten', 'LAN devices': 'LAN-Geräte', 'WLAN devices': 'WLAN-Geräte', 'Reset widths': 'Standardbreiten wiederherstellen',
     'Show subnet in roof': 'Subnetz im Dach anzeigen',
-    Animations: 'Animationen', 'Expand metrics by default': 'Alle Metriken standardmäßig anzeigen',
-    'Show all metrics': 'Alle Metriken anzeigen', 'Collapse all metrics': 'Alle Metriken einklappen',
+    Animations: 'Animationen',
     General: 'Allgemein', Views: 'Ansichten', Building: 'Gebäude', Topology: 'Topologie', Floors: 'Stockwerke',
     Groups: 'Gruppen / Racks', Devices: 'Geräte', Connections: 'Verbindungen', Clients: 'Dynamische Clients',
     Mobiles: 'Mobilgeräte', Services: 'Dienste', Appearance: 'Darstellung', Network: 'Netzwerkübersicht',
@@ -1517,8 +1543,7 @@ class InfraBoardEditor extends i$3 {
       </fieldset>
       ${c.toggle([...path, 'show_address'], 'Show addresses')}
       ${c.toggle([...path, 'show_subnet'], 'Show subnet in roof')}
-      ${c.toggle([...path, 'show_status'], 'Show status')}${c.toggle([...path, 'show_connections'], 'Show connections')}
-      ${c.toggle([...path, 'expand_metrics'], 'Expand metrics by default', false)}` : A}
+      ${c.toggle([...path, 'show_status'], 'Show status')}${c.toggle([...path, 'show_connections'], 'Show connections')}` : A}
       ${c.input(['appearance', 'internet_label'], 'Internet label')}
       <div class="grid">${Object.entries(defaultColors).map(([key, fallback]) => b `<label>${key.toUpperCase()}
         <input type="color" .value=${str(colors[key]) || fallback} @change=${(e) => this.set(['appearance', 'colors', key], e.target.value)}></label>`)}</div>
@@ -1787,17 +1812,8 @@ class InfraBoardCard extends i$3 {
     active;
     states = {};
     scene;
-    expansions = new Map();
-    language;
     setConfig(input) {
         const config = parseCard(input);
-        for (const id of this.expansions.keys()) {
-            const before = this.config?.views.find(v => v.config.id === id);
-            const after = config.views.find(v => v.config.id === id);
-            if (before?.layout !== 'building' || after?.layout !== 'building' || before.config.expand_metrics !== after.config.expand_metrics) {
-                this.expansions.delete(id);
-            }
-        }
         const selected = this.config?.defaultView === config.defaultView && config.tabs ? this.active?.config.id : undefined;
         this.active = config.views.find(v => v.config.id === selected) ?? config.views.find(v => v.config.id === config.defaultView);
         this.config = config;
@@ -1805,29 +1821,17 @@ class InfraBoardCard extends i$3 {
     }
     set hass(hass) {
         const previous = this.states;
-        const language = hass.locale?.language ?? hass.language;
-        const languageChanged = this.language !== language;
-        this.language = language;
         this.states = hass.states;
-        if (this.active && (languageChanged || [...this.active.config.entities].some(id => previous[id] !== this.states[id])))
+        if (this.active && [...this.active.config.entities].some(id => previous[id] !== this.states[id]))
             this.refresh();
     }
     refresh() {
         if (!this.active)
             return;
         if (this.active.layout === 'building') {
-            const view = this.active.config;
-            const expansion = this.expansions.get(view.id) ?? { all: view.expand_metrics, overrides: new Set() };
-            this.expansions.set(view.id, expansion);
-            const g = layout(resolve(view, this.states), id => expansion.all !== expansion.overrides.has(id));
-            const expandable = g.rows.filter(row => row.device.readings.length > 1);
-            const allOpen = expandable.every(row => row.expanded);
-            const t = translator(this.config?.language ?? this.language);
-            const toolbar = expandable.length ? b `<div class="metric-tools"><button aria-pressed=${String(allOpen)}
-        @click=${() => { expansion.all = !allOpen; expansion.overrides.clear(); this.refresh(); }}>
-        ${t(allOpen ? 'Collapse all metrics' : 'Show all metrics')}</button></div>` : A;
-            this.scene = { width: g.width, height: g.height, toolbarHeight: expandable.length ? 32 : 0,
-                content: diagram(g, this.config?.internetLabel, this.config?.animations, toolbar) };
+            const g = layout(resolve(this.active.config, this.states));
+            this.scene = { width: g.width, height: g.height,
+                content: diagram(g, this.config?.internetLabel, this.config?.animations) };
         }
         else
             this.scene = topologyDiagram(resolveTopology(this.active.config, this.states), this.config?.internetLabel);
@@ -1841,24 +1845,7 @@ class InfraBoardCard extends i$3 {
             return 1;
         const width = this.clientWidth || this.scene.width;
         const nav = this.config?.tabs && this.config.views.length > 1 ? 44 : 0;
-        return Math.ceil((this.scene.height * width / this.scene.width + nav + (this.scene.toolbarHeight ?? 0)) / 50);
-    }
-    details(e) {
-        if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ')
-            return;
-        const node = e.composedPath().find((el) => el instanceof Element && (el.hasAttribute('data-detail') || el.hasAttribute('data-expand')));
-        if (!node)
-            return;
-        e.preventDefault();
-        const id = node.getAttribute('data-expand');
-        if (id && this.active) {
-            const overrides = this.expansions.get(this.active.config.id)?.overrides;
-            if (overrides && !overrides.delete(id))
-                overrides.add(id);
-            this.refresh();
-            return;
-        }
-        this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: node.getAttribute('data-detail') }, bubbles: true, composed: true }));
+        return Math.ceil((this.scene.height * width / this.scene.width + nav) / 50);
     }
     render() {
         if (!this.config || !this.scene)
@@ -1866,8 +1853,7 @@ class InfraBoardCard extends i$3 {
         return b `${this.config.tabs && this.config.views.length > 1 ? b `<nav aria-label="Infrastructure views">
       ${this.config.views.map(v => b `<button aria-pressed=${v === this.active} @click=${() => { this.active = v; this.refresh(); }}>
         ${v.icon ? b `<ha-icon .icon=${v.icon}></ha-icon>` : A}${v.config.name}</button>`)}</nav>` : A}
-      <div class="scene" style=${o(Object.fromEntries(Object.entries(this.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}
-        @click=${this.details} @keydown=${this.details}>${this.scene.content}</div>`;
+      <div class="scene" style=${o(Object.fromEntries(Object.entries(this.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}>${this.scene.content}</div>`;
     }
 }
 if (!customElements.get('infraboard-card'))

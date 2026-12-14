@@ -241,8 +241,7 @@ export class InfraBoardEditor extends LitElement {
       </fieldset>
       ${c.toggle([...path,'show_address'],'Show addresses')}
       ${c.toggle([...path,'show_subnet'],'Show subnet in roof')}
-      ${c.toggle([...path,'show_status'],'Show status')}${c.toggle([...path,'show_connections'],'Show connections')}
-      ${c.toggle([...path,'expand_metrics'],'Expand metrics by default',false)}`:nothing}
+      ${c.toggle([...path,'show_status'],'Show status')}${c.toggle([...path,'show_connections'],'Show connections')}`:nothing}
       ${c.input(['appearance','internet_label'],'Internet label')}
       <div class="grid">${Object.entries(defaultColors).map(([key,fallback])=>html`<label>${key.toUpperCase()}
         <input type="color" .value=${str(colors[key])||fallback} @change=${(e:Event)=>this.set(['appearance','colors',key],(e.target as HTMLInputElement).value)}></label>`)}</div>

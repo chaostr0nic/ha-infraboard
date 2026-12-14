@@ -119,7 +119,10 @@ test('optional status lists, live metric updates and hidden connections preserve
   assert.equal(row(visible).device.online,true);
   assert.deepEqual(row(visible).device.readings,[{entity:'fixture',text:'Clients: 0'},{entity:'load',text:'50 %'}]);
   assert.equal(row(visible).h,row(visible).headerHeight+22);
-  assert.equal(row(layout(resolve(config,states),id=>id===ap.id)).h,row(visible).h+15);
+  assert.deepEqual(row(visible).metricLines,[row(visible).device.readings]);
+  const narrow=row(scene({...config,lan_width:180},{...states,load:state('12345678')}));
+  assert.deepEqual(narrow.metricLines.map(line=>line.map(m=>m.entity)),[['fixture'],['load']]);
+  assert.equal(narrow.h,narrow.headerHeight+37);
   Object.assign(view,{ show_address:false, show_status:false, show_connections:false });
   const hidden = scene(parseConfig(input), states);
   assert.deepEqual(hidden.rows.map(r=>r.device),visible.rows.map(r=>r.device));

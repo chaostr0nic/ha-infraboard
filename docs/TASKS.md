@@ -69,3 +69,7 @@ glyph rendering still needs an in-dashboard check.
 ## 0.5.5
 - [x] Animate simultaneous inbound and outbound pulses for online WAN links.
 - [x] Configure independent LAN and WLAN widths per view and size the house and racks accordingly.
+
+## 0.5.6
+- [x] Show all available metrics inline with separators, wrapping and individual more-info actions.
+- [x] Remove device expansion, the global metrics button and its editor setting.

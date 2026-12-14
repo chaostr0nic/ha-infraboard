@@ -25,7 +25,7 @@ export interface Building {
   id: string; title: string; name: string; floors: Floor[];
   devices: Device[]; groups: Group[]; connections: Connection[]; clients: Client[];
   unknown_ap: 'unassigned' | 'omit'; wan?: { source: string; label: string; status?: Mapping };
-  entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean; expand_metrics: boolean;
+  entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean;
 }
 
 export function parseConfig(input: unknown): Building {
@@ -140,6 +140,5 @@ export function parseConfig(input: unknown): Building {
     floors, devices, groups, connections, clients, unknown_ap, wan, entities,
     lan_width:width('lan_width'), wlan_width:width('wlan_width'),
     subnet:optional(v.subnet,'subnet'), show_subnet:visible('show_subnet'),
-    show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections'),
-    expand_metrics:visible('expand_metrics',false) };
+    show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections') };
 }
