@@ -1,11 +1,13 @@
-import { bindings, fail, list, object, optional, text, unique, type Source, type Mapping } from './shared.js';
+import { bindings, displayName, fail, list, object, optional, text, unique, type Source, type Mapping } from './shared.js';
 export interface Metric extends Source { label?: string; unit?: string }
 export interface Device {
   id: string; name: string; type: string; icon?: string; floor?: string; parent?: string;
   ip?: string; domain?: string; ip_entity?: Source; status?: Mapping; metrics?: Metric[]; detail_entity?: string;
 }
 export interface Group { id: string; name: string; floor?: string; parent?: string }
-export interface Connection { source: string; target: string; type: 'lan' | 'wlan' }
+export interface Connection {
+  source: string; target: string; type: 'lan' | 'wlan'; source_port?: string; target_port?: string;
+}
 export interface Client {
   id: string; name: string; type: string; icon?: string; ap: Source;
   ap_map: Record<string, string>; ip_entity?: Source; status?: Mapping; presence?: Mapping;
@@ -32,7 +34,7 @@ export function parseConfig(input: unknown): Building {
   }
   function device(d: Record<string, unknown>): Device {
     return {
-      id: text(d.id, 'device.id'), name: text(d.name, 'device.name'), type: text(d.type, 'device.type'),
+      id: text(d.id, 'device.id'), name: displayName(d,'device'), type: text(d.type, 'device.type'),
       floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
       ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
       detail_entity: optional(d.detail_entity, 'detail_entity'),
@@ -59,7 +61,7 @@ export function parseConfig(input: unknown): Building {
   if (!floors.length) fail('floors', 'expected at least one floor');
   const floorIds = unique(floors.map(f => f.id), 'floors');
   const groups = entries('groups').map(g => ({
-    id: text(g.id, 'group.id'), name: text(g.name, 'group.name'), floor: optional(g.floor, 'group.floor'),
+    id: text(g.id, 'group.id'), name: displayName(g,'group'), floor: optional(g.floor, 'group.floor'),
     parent: optional(g.parent, 'group.parent')
   }));
   const devices = entries('devices').map(device);
@@ -87,7 +89,10 @@ export function parseConfig(input: unknown): Building {
     const from = text(c.source, 'connection.source'), to = text(c.target, 'connection.target');
     if (from === to || !deviceIds.has(from) || !deviceIds.has(to)) fail('connection', `invalid endpoints ${from} → ${to}`);
     if (c.type !== 'lan' && c.type !== 'wlan') fail('connection.type', 'expected lan or wlan');
-    return { source: from, target: to, type: c.type };
+    function port(value: unknown) {
+      return typeof value === 'number' && Number.isInteger(value) ? String(value) : optional(value,'connection.port');
+    }
+    return { source: from, target: to, type: c.type, source_port:port(c.source_port), target_port:port(c.target_port) };
   });
   const clients = entries('clients').map(c => {
     const id = text(c.id, 'client.id');
@@ -118,7 +123,7 @@ export function parseConfig(input: unknown): Building {
     return v[key];
   }
   if (unknown_ap !== 'unassigned' && unknown_ap !== 'omit') fail('unknown_ap', 'expected unassigned or omit');
-  return { id: text(v.id, 'view.id'), name: text(v.name, 'view.name'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
+  return { id: text(v.id, 'view.id'), name: displayName(v,'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
     floors, devices, groups, connections, clients, unknown_ap, wan, entities,
     show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections') };
 }

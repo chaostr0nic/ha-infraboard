@@ -3,7 +3,10 @@ import { parseTopology, type Topology } from './topology.js';
 import { fail, list, object, optional, unique } from './shared.js';
 
 export type View = { layout:'building'; config:Building; icon?:string } | { layout:'topology'; config:Topology; icon?:string };
-export interface CardConfig { views: View[]; defaultView: string; tabs: boolean }
+export const defaultColors = {lan:'#3788d8', wlan:'#8995a5', wan:'#d97706', online:'#22a06b', offline:'#dc4545'};
+export interface CardConfig {
+  views: View[]; defaultView: string; tabs: boolean; colors: Partial<typeof defaultColors>; internetLabel: string;
+}
 export function parseCard(input: unknown): CardConfig {
   const c = object(input,'config');
   const views = list(c.views,'views').map((raw,i): View => {
@@ -18,5 +21,12 @@ export function parseCard(input: unknown): CardConfig {
   if (!ids.has(defaultView)) fail('default_view','unknown view ID');
   const tabs = appearance.tabs === undefined ? true : appearance.tabs;
   if (typeof tabs !== 'boolean') fail('appearance.tabs','expected a boolean');
-  return {views, defaultView, tabs};
+  const palette = object(appearance.colors ?? {},'appearance.colors');
+  const colors: Partial<typeof defaultColors> = {};
+  for (const key of Object.keys(defaultColors) as (keyof typeof defaultColors)[]) {
+    const color = optional(palette[key],`colors.${key}`);
+    if (color && !/^#[0-9a-f]{6}$/i.test(color)) fail(`colors.${key}`,'expected #RRGGBB');
+    if (color) colors[key] = color;
+  }
+  return {views, defaultView, tabs, colors, internetLabel:optional(appearance.internet_label,'internet_label') ?? 'Internet'};
 }

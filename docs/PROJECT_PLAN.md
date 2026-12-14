@@ -7,6 +7,9 @@ One generic card with independently configurable views; optional tabs or separat
 - 0.2.0: device metrics and visibility toggles; global topology, optional tabs
   and independent card instances; Portainer and Mobile App state mappings;
   visual configuration editor, entity selection and optional more-info actions.
+- 0.3.0: task-based bilingual editor, hostname IDs, optional display names,
+  safe reference edits, HA registry-assisted input, network diagnostics,
+  port assignments, hierarchy management and appearance options.
 
 Future release scope and numbering are decided by the maintainer. The card
 consumes existing Home Assistant frontend state without polling, vendor APIs

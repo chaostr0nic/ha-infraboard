@@ -34,10 +34,11 @@ The optional dimensions are SVG units: minimum floor height, clearance after
 the AP and its wired children, and space between wireless rows. The example uses
 these settings to preserve the approved floor proportions as clients move.
 
-- `devices`: each has a unique `id`, `name`, device `type`, and a `floor` or
+- `devices`: each has a unique `id` (usually its hostname), device `type`, and a `floor` or
   `parent`. An optional `icon` overrides the default MDI icon. `ip_entity`
   supplies a live IP, then `ip` is the fallback; `domain` is shown if neither
-  address exists. Missing labels are omitted.
+  address exists. `name` is an optional display label; without it the card
+  shows the ID. Changing the label does not change the ID.
 - `groups`: named, uniquely identified containers on a floor or inside another
   group. A device can also be the parent of logical children. Contained items
   inherit their parent's floor. Rack siblings sort by numeric IP, then ID;
@@ -100,7 +101,7 @@ on their assigned floors and in their wired or wireless groups.
 
 Add `metrics` to an access point or ordinary device card (including wireless
 clients). Each available reading gets a line below the name and optional
-address. Compact rack and logical child rows do not display metrics.
+address. From 0.3.0, rack and logical child rows also expand when they have readings.
 
 ```yaml
 # Inside a device, using your own Home Assistant entity ID:
@@ -162,13 +163,37 @@ mobiles:
     network: "<optional network label entity>"
 ```
 
-In **Edit dashboard → Add card → InfraBoard**, expand **views** to edit the
-configuration visually. Use **Add field** for optional settings, **Add item**
-for list entries, and **↑** to reorder. Entity fields suggest IDs already in
-Home Assistant; nothing is added automatically. Validation errors stay in the
-editor until corrected. YAML remains supported. Set `detail_entity` on a device,
-service or mobile to open HA's more-info dialog by clicking or pressing Enter
-on its row.
+## Visual editor (0.3.0)
+
+In **Edit dashboard → Add card → InfraBoard**, select a view and open **Devices**.
+Choose a device template and enter its hostname/ID, or select an existing Home
+Assistant device, review its entities and explicitly apply your mappings. The
+importer only uses registries already available in the frontend. Entity fields
+use the native HA selector when loaded and a searchable input otherwise.
+
+The device list follows the floor, rack and host hierarchy. To relocate a device,
+change **Location** or drag its row onto a floor, group or host. The location
+of children is inherited. Edit **Hostname / ID** to update references within
+that view, including cable endpoints, AP mappings and the WAN source. Existing
+name-only service children in topology YAML remain supported.
+
+Use **Connections** for physical links. `source_port` and `target_port` are
+optional port numbers or names; they do not affect cable placement. The editor
+checks for duplicate links and port assignments. **Network** lists addresses,
+port assignments, missing entities and IPv4 subnet warnings. Under **Status**,
+select a state or attribute and add its current value to an explicit online
+or offline list. Set a detail entity to open HA's more-info dialog from the card.
+
+**Appearance** configures visibility, link/status colors and the Internet label.
+Floor sizing and spacing live under **Floors**. In YAML, `appearance.colors`
+accepts `lan`, `wlan`, `wan`, `online`, `offline` as `#RRGGBB`; use
+`appearance.internet_label` for the Internet caption. All overrides are optional.
+**General** selects the default view, tabs and editor language (`appearance.language`:
+`de` or `en`, otherwise HA's language with English fallback).
+
+Changes update HA's preview once valid. Unrecognized configuration fields are
+preserved when editing known fields. Deleting a device with children offers
+relocation or subtree deletion; dependent links are cleaned up in the same edit.
 
 See `docs/design/preview.html` for the two design references and `docs/TASKS.md`
 for verification status.

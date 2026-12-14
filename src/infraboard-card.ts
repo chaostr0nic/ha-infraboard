@@ -6,6 +6,7 @@ import { diagram, styles } from './render/diagram.js';
 import { resolveTopology } from './state/topology.js';
 import { topologyDiagram } from './render/topology.js';
 import { stubConfig } from './editor.js';
+import { styleMap } from 'lit/directives/style-map.js';
 
 export class InfraBoardCard extends LitElement {
   static styles = styles;
@@ -32,8 +33,8 @@ export class InfraBoardCard extends LitElement {
     if (!this.active) return;
     if (this.active.layout === 'building') {
       const g = layout(resolve(this.active.config,this.states));
-      this.scene = {width:g.width,height:g.height,content:diagram(g)};
-    } else this.scene = topologyDiagram(resolveTopology(this.active.config,this.states));
+      this.scene = {width:g.width,height:g.height,content:diagram(g,this.config?.internetLabel)};
+    } else this.scene = topologyDiagram(resolveTopology(this.active.config,this.states),this.config?.internetLabel);
     this.requestUpdate();
   }
   getCardSize() {
@@ -54,7 +55,8 @@ export class InfraBoardCard extends LitElement {
     return html`${this.config.tabs && this.config.views.length > 1 ? html`<nav aria-label="Infrastructure views">
       ${this.config.views.map(v => html`<button aria-pressed=${v === this.active} @click=${() => {this.active=v; this.refresh();}}>
         ${v.icon ? html`<ha-icon .icon=${v.icon}></ha-icon>` : nothing}${v.config.name}</button>`)}</nav>` : nothing}
-      <div @click=${this.details} @keydown=${this.details}>${this.scene.content}</div>`;
+      <div style=${styleMap(Object.fromEntries(Object.entries(this.config.colors).map(([k,v])=>[`--infraboard-${k}`,v])))}
+        @click=${this.details} @keydown=${this.details}>${this.scene.content}</div>`;
   }
 }
 if (!customElements.get('infraboard-card')) customElements.define('infraboard-card', InfraBoardCard);

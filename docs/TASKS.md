@@ -25,3 +25,12 @@ At 480 units wide the diagram is 850 units tall; at 320 CSS pixels it scales
 proportionally. No status dots or roaming sample devices are fabricated.
 Home Assistant theme variables and `ha-icon` bindings are used; actual MDI
 glyph rendering still needs an in-dashboard check.
+
+## 0.3.0
+- [x] Replace the recursive form with task-based building and topology screens.
+- [x] Add ID fallback, reference updates, hierarchy moves and dependency-aware deletion.
+- [x] Add HA entity/device selection, state previews, metric templates and IP/port diagnostics.
+- [x] Support German and English, keyboard alternatives to drag and drop, and optional appearance overrides.
+- [x] Check rename, registry-assisted device creation, status capture, link editing and narrow layout using a browser fixture.
+- [ ] Verify native HA selectors, actual registry contents and touch interactions in a real dashboard.
+- [ ] Wishlist: edit directly from the card preview; configuration import/export; undo/redo.

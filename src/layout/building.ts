@@ -57,7 +57,7 @@ export function layout(model: Resolved) {
   const extra = [...model.groups, ...devices].reduce((max,node) => Math.max(max,extraWidth(node)),0);
   const width = 480 + shift + 2*extra;
   function row(device: LiveDevice, x: number, y: number, w: number, h: number, style: Row['style']) {
-    if (style === 'ap' || style === 'card') h += metricLineHeight * device.metricLines.length;
+    h += metricLineHeight * device.metricLines.length;
     rows.set(device.id, { device, x, y, w, h, style });
     return y+h;
   }
@@ -69,9 +69,9 @@ export function layout(model: Resolved) {
   function logical(parent: LiveDevice, x: number, y: number, right: number): number {
     let next = y;
     for (const child of sorted(children(parent.id))) {
-      row(child, x + 20, next, right - x - 20, 17, 'child');
+      const bottom = row(child, x + 20, next, right - x - 20, 17, 'child');
       addPath(`M${x+10} ${y} V${next+9} H${x+20}`, 'logical');
-      next = logical(child, x + 12, next + 17, right);
+      next = logical(child, x + 12, bottom, right);
     }
     return next;
   }
@@ -83,8 +83,8 @@ export function layout(model: Resolved) {
     const laneCount = connections.filter(c => members.some(d => d.id === c.source) && members.some(d => d.id === c.target)).length;
     const rowEnd = right - 13 - Math.max(10, (laneCount-1)*5);
     for (const d of members) {
-      row(d, x+13, y, rowEnd-x-13, 19, 'rack');
-      y = logical(d, x+13, y+19+(children(d.id).length ? 2 : 0), rowEnd) + 3;
+      const bottom = row(d, x+13, y, rowEnd-x-13, 19, 'rack');
+      y = logical(d, x+13, bottom+(children(d.id).length ? 2 : 0), rowEnd) + 3;
     }
     for (const nested of model.groups.filter(g => g.parent === id)) {
       y = group(nested.id, nested.name, x+8, y, right-8) + 4;

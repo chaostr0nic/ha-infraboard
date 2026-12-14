@@ -21,7 +21,7 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
     const inset = Math.min(10, Math.max(0,(w-100)/2));
     const block = panel(child,inset,cursor-y,w-2*inset);
     const branch = svg`<path d=${`M${inset/2} ${childrenTop-y} V${cursor-y+16} H${inset}`}
-      fill="none" stroke="#8995a5" stroke-width="1"/>`;
+      fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1"/>`;
     cursor = y + block.bottom + 5;
     return svg`${branch}${block.graphic}`;
   });
@@ -41,14 +41,14 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
         <text x="12" y=${ipTop-y+22} font-weight="bold">${n.externalIp}</text>` : nothing}
       ${n.summary.map((s,i) => svg`<svg x=${10+(i%2)*(w/2)} y=${summaryTop-y+Math.floor(i/2)*21}
         width=${w/2-12} height="20"><text y="13">• ${s}</text></svg>`)}
-      ${n.subnet ? svg`<rect x="10" y=${subnetTop-y} width=${w-20} height="18" rx="4" fill="#3788d8" fill-opacity=".09"/>
+      ${n.subnet ? svg`<rect x="10" y=${subnetTop-y} width=${w-20} height="18" rx="4" fill="var(--infraboard-lan,#3788d8)" fill-opacity=".09"/>
         <text x=${w/2} y=${subnetTop-y+13} text-anchor="middle">${n.subnet}</text>` : nothing}
-      ${n.online === undefined ? nothing : svg`<circle cx=${w-10} cy=${top-y+12} r="2.7" fill=${n.online ? '#22a06b' : '#dc4545'}/>`}
+      ${n.online === undefined ? nothing : svg`<circle cx=${w-10} cy=${top-y+12} r="2.7" fill=${n.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}/>`}
     </g>${contents}
   </svg>` };
 }
 
-export function topologyDiagram(scene: Scene) {
+export function topologyDiagram(scene: Scene, internetLabel = 'Internet') {
   const blocks: TemplateResult[] = [], cables: string[] = [];
   function column(nodes: GlobalNode[], x: number, top: number, house: boolean) {
     let y = top;
@@ -73,9 +73,9 @@ export function topologyDiagram(scene: Scene) {
     bottom = Math.max(bottom,mobilePanel.bottom+12);
   }
   return { width:480, height:bottom, content:html`<ha-card><svg viewBox=${`0 0 480 ${bottom}`} role="group" aria-label=${scene.title} font-size="10">
-    ${cables.map(d => svg`<path d=${d} fill="none" stroke="#3788d8" stroke-width="1.7" stroke-linejoin="round"/>`)}
+    ${cables.map(d => svg`<path d=${d} fill="none" stroke="var(--infraboard-lan,#3788d8)" stroke-width="1.7" stroke-linejoin="round"/>`)}
     <rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
     <foreignObject x="183" y="23" width="24" height="24">${html`<ha-icon .icon=${'mdi:web'}></ha-icon>`}</foreignObject>
-    <text x="215" y="34" font-size="12" font-weight="bold">Internet</text><text x="215" y="48" class="secondary">WAN</text>
+    <text x="215" y="34" font-size="12" font-weight="bold">${internetLabel}</text><text x="215" y="48" class="secondary">WAN</text>
     ${blocks}</svg></ha-card>` };
 }

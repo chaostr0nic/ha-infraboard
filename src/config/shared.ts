@@ -15,6 +15,11 @@ export function text(value: unknown, path: string): string {
   return value;
 }
 export function optional(value: unknown, path: string) { return value === undefined ? undefined : text(value, path); }
+export function displayName(node: Record<string,unknown>, path:string):string {
+  const name=node.name;
+  if (name == null || (typeof name === 'string' && !name.trim())) return text(node.id,`${path}.id`);
+  return text(name,`${path}.name`);
+}
 export function unique(ids: string[], path: string) {
   const seen = new Set<string>();
   for (const id of ids) {

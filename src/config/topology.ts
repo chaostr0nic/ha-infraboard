@@ -1,4 +1,4 @@
-import { bindings, fail, list, object, optional, text, unique, type Source, type Mapping } from './shared.js';
+import { bindings, displayName, fail, list, object, optional, text, unique, type Source, type Mapping } from './shared.js';
 
 export interface ContainerList extends Source { name_key: string; domain_key?: string }
 export interface TopologyNode {
@@ -12,8 +12,10 @@ export interface Topology { id: string; name: string; entities: Set<string>; hos
 
 export function parseTopology(view: Record<string,unknown>): Topology {
   const { entities, source, mapping } = bindings();
+  const ids:string[] = [];
   function node(input: unknown, path: string): TopologyNode {
     const n = object(input,path);
+    if (n.id !== undefined) ids.push(text(n.id,`${path}.id`));
     const field = (key: string) => optional(n[key],`${path}.${key}`);
     let containers: ContainerList | undefined;
     if (n.containers !== undefined) {
@@ -22,7 +24,7 @@ export function parseTopology(view: Record<string,unknown>): Topology {
         domain_key: optional(c.domain_key,'domain_key') };
       if (!containers.attribute) fail('containers.attribute','expected an HA attribute containing a list');
     }
-    return { name: text(n.name,`${path}.name`), icon: field('icon'), hostname: field('hostname'),
+    return { name: displayName(n,path), icon: field('icon'), hostname: field('hostname'),
       ip: field('ip'), domain: field('domain'), subnet: field('subnet'), detail_entity: field('detail_entity'),
       ip_entity: n.ip_entity === undefined ? undefined : source(n.ip_entity,'ip_entity'),
       status: mapping(n.status,'status'), containers,
@@ -40,6 +42,6 @@ export function parseTopology(view: Record<string,unknown>): Topology {
       presence: mapping(n.presence,'presence') ?? fail('mobile.presence','expected an explicit presence mapping'),
       network: n.network === undefined ? undefined : source(n.network,'network') };
   });
-  unique([...hosts,...mobiles].map(n => n.id),'topology devices');
-  return { id:text(view.id,'view.id'), name:text(view.name,'view.name'), hosts, mobiles, entities };
+  unique(ids,'topology devices');
+  return { id:text(view.id,'view.id'), name:displayName(view,'view'), hosts, mobiles, entities };
 }

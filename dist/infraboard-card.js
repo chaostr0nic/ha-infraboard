@@ -55,26 +55,26 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  * Copyright 2019 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const t$1=globalThis,e$2=t$1.ShadowRoot&&(void 0===t$1.ShadyCSS||t$1.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,s$2=Symbol(),o$3=new WeakMap;let n$2 = class n{constructor(t,e,o){if(this._$cssResult$=true,o!==s$2)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e;}get styleSheet(){let t=this.o;const s=this.t;if(e$2&&void 0===t){const e=void 0!==s&&1===s.length;e&&(t=o$3.get(s)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),e&&o$3.set(s,t));}return t}toString(){return this.cssText}};const r$2=t=>new n$2("string"==typeof t?t:t+"",void 0,s$2),i$3=(t,...e)=>{const o=1===t.length?t[0]:e.reduce((e,s,o)=>e+(t=>{if(true===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+t[o+1],t[0]);return new n$2(o,t,s$2)},S$1=(s,o)=>{if(e$2)s.adoptedStyleSheets=o.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const e of o){const o=document.createElement("style"),n=t$1.litNonce;void 0!==n&&o.setAttribute("nonce",n),o.textContent=e.cssText,s.appendChild(o);}},c$2=e$2?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const s of t.cssRules)e+=s.cssText;return r$2(e)})(t):t;
+const t$2=globalThis,e$3=t$2.ShadowRoot&&(void 0===t$2.ShadyCSS||t$2.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,s$2=Symbol(),o$4=new WeakMap;let n$3 = class n{constructor(t,e,o){if(this._$cssResult$=true,o!==s$2)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e;}get styleSheet(){let t=this.o;const s=this.t;if(e$3&&void 0===t){const e=void 0!==s&&1===s.length;e&&(t=o$4.get(s)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),e&&o$4.set(s,t));}return t}toString(){return this.cssText}};const r$2=t=>new n$3("string"==typeof t?t:t+"",void 0,s$2),i$6=(t,...e)=>{const o=1===t.length?t[0]:e.reduce((e,s,o)=>e+(t=>{if(true===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+t[o+1],t[0]);return new n$3(o,t,s$2)},S$1=(s,o)=>{if(e$3)s.adoptedStyleSheets=o.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const e of o){const o=document.createElement("style"),n=t$2.litNonce;void 0!==n&&o.setAttribute("nonce",n),o.textContent=e.cssText,s.appendChild(o);}},c$2=e$3?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const s of t.cssRules)e+=s.cssText;return r$2(e)})(t):t;
 
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
- */const{is:i$2,defineProperty:e$1,getOwnPropertyDescriptor:h$1,getOwnPropertyNames:r$1,getOwnPropertySymbols:o$2,getPrototypeOf:n$1}=Object,a$1=globalThis,c$1=a$1.trustedTypes,l$1=c$1?c$1.emptyScript:"",p$1=a$1.reactiveElementPolyfillSupport,d$1=(t,s)=>t,u$1={toAttribute(t,s){switch(s){case Boolean:t=t?l$1:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t);}return t},fromAttribute(t,s){let i=t;switch(s){case Boolean:i=null!==t;break;case Number:i=null===t?null:Number(t);break;case Object:case Array:try{i=JSON.parse(t);}catch(t){i=null;}}return i}},f$1=(t,s)=>!i$2(t,s),b$1={attribute:true,type:String,converter:u$1,reflect:false,useDefault:false,hasChanged:f$1};Symbol.metadata??=Symbol("metadata"),a$1.litPropertyMetadata??=new WeakMap;let y$1 = class y extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t);}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,s=b$1){if(s.state&&(s.attribute=false),this._$Ei(),this.prototype.hasOwnProperty(t)&&((s=Object.create(s)).wrapped=true),this.elementProperties.set(t,s),!s.noAccessor){const i=Symbol(),h=this.getPropertyDescriptor(t,i,s);void 0!==h&&e$1(this.prototype,t,h);}}static getPropertyDescriptor(t,s,i){const{get:e,set:r}=h$1(this.prototype,t)??{get(){return this[s]},set(t){this[s]=t;}};return {get:e,set(s){const h=e?.call(this);r?.call(this,s),this.requestUpdate(t,h,i);},configurable:true,enumerable:true}}static getPropertyOptions(t){return this.elementProperties.get(t)??b$1}static _$Ei(){if(this.hasOwnProperty(d$1("elementProperties")))return;const t=n$1(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties);}static finalize(){if(this.hasOwnProperty(d$1("finalized")))return;if(this.finalized=true,this._$Ei(),this.hasOwnProperty(d$1("properties"))){const t=this.properties,s=[...r$1(t),...o$2(t)];for(const i of s)this.createProperty(i,t[i]);}const t=this[Symbol.metadata];if(null!==t){const s=litPropertyMetadata.get(t);if(void 0!==s)for(const[t,i]of s)this.elementProperties.set(t,i);}this._$Eh=new Map;for(const[t,s]of this.elementProperties){const i=this._$Eu(t,s);void 0!==i&&this._$Eh.set(i,t);}this.elementStyles=this.finalizeStyles(this.styles);}static finalizeStyles(s){const i=[];if(Array.isArray(s)){const e=new Set(s.flat(1/0).reverse());for(const s of e)i.unshift(c$2(s));}else void 0!==s&&i.push(c$2(s));return i}static _$Eu(t,s){const i=s.attribute;return  false===i?void 0:"string"==typeof i?i:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=false,this.hasUpdated=false,this._$Em=null,this._$Ev();}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this));}addController(t){(this._$EO??=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&t.hostConnected?.();}removeController(t){this._$EO?.delete(t);}_$E_(){const t=new Map,s=this.constructor.elementProperties;for(const i of s.keys())this.hasOwnProperty(i)&&(t.set(i,this[i]),delete this[i]);t.size>0&&(this._$Ep=t);}createRenderRoot(){const t=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return S$1(t,this.constructor.elementStyles),t}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(true),this._$EO?.forEach(t=>t.hostConnected?.());}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.());}attributeChangedCallback(t,s,i){this._$AK(t,i);}_$ET(t,s){const i=this.constructor.elementProperties.get(t),e=this.constructor._$Eu(t,i);if(void 0!==e&&true===i.reflect){const h=(void 0!==i.converter?.toAttribute?i.converter:u$1).toAttribute(s,i.type);this._$Em=t,null==h?this.removeAttribute(e):this.setAttribute(e,h),this._$Em=null;}}_$AK(t,s){const i=this.constructor,e=i._$Eh.get(t);if(void 0!==e&&this._$Em!==e){const t=i.getPropertyOptions(e),h="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==t.converter?.fromAttribute?t.converter:u$1;this._$Em=e;const r=h.fromAttribute(s,t.type);this[e]=r??this._$Ej?.get(e)??r,this._$Em=null;}}requestUpdate(t,s,i,e=false,h){if(void 0!==t){const r=this.constructor;if(false===e&&(h=this[t]),i??=r.getPropertyOptions(t),!((i.hasChanged??f$1)(h,s)||i.useDefault&&i.reflect&&h===this._$Ej?.get(t)&&!this.hasAttribute(r._$Eu(t,i))))return;this.C(t,s,i);} false===this.isUpdatePending&&(this._$ES=this._$EP());}C(t,s,{useDefault:i,reflect:e,wrapped:h},r){i&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,r??s??this[t]),true!==h||void 0!==r)||(this._$AL.has(t)||(this.hasUpdated||i||(s=void 0),this._$AL.set(t,s)),true===e&&this._$Em!==t&&(this._$Eq??=new Set).add(t));}async _$EP(){this.isUpdatePending=true;try{await this._$ES;}catch(t){Promise.reject(t);}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(const[t,s]of this._$Ep)this[t]=s;this._$Ep=void 0;}const t=this.constructor.elementProperties;if(t.size>0)for(const[s,i]of t){const{wrapped:t}=i,e=this[s];true!==t||this._$AL.has(s)||void 0===e||this.C(s,void 0,i,e);}}let t=false;const s=this._$AL;try{t=this.shouldUpdate(s),t?(this.willUpdate(s),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(s)):this._$EM();}catch(s){throw t=false,this._$EM(),s}t&&this._$AE(s);}willUpdate(t){}_$AE(t){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=true,this.firstUpdated(t)),this.updated(t);}_$EM(){this._$AL=new Map,this.isUpdatePending=false;}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return  true}update(t){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM();}updated(t){}firstUpdated(t){}};y$1.elementStyles=[],y$1.shadowRootOptions={mode:"open"},y$1[d$1("elementProperties")]=new Map,y$1[d$1("finalized")]=new Map,p$1?.({ReactiveElement:y$1}),(a$1.reactiveElementVersions??=[]).push("2.1.2");
+ */const{is:i$5,defineProperty:e$2,getOwnPropertyDescriptor:h$1,getOwnPropertyNames:r$1,getOwnPropertySymbols:o$3,getPrototypeOf:n$2}=Object,a$1=globalThis,c$1=a$1.trustedTypes,l$1=c$1?c$1.emptyScript:"",p$2=a$1.reactiveElementPolyfillSupport,d$1=(t,s)=>t,u$1={toAttribute(t,s){switch(s){case Boolean:t=t?l$1:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t);}return t},fromAttribute(t,s){let i=t;switch(s){case Boolean:i=null!==t;break;case Number:i=null===t?null:Number(t);break;case Object:case Array:try{i=JSON.parse(t);}catch(t){i=null;}}return i}},f$1=(t,s)=>!i$5(t,s),b$1={attribute:true,type:String,converter:u$1,reflect:false,useDefault:false,hasChanged:f$1};Symbol.metadata??=Symbol("metadata"),a$1.litPropertyMetadata??=new WeakMap;let y$1 = class y extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t);}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,s=b$1){if(s.state&&(s.attribute=false),this._$Ei(),this.prototype.hasOwnProperty(t)&&((s=Object.create(s)).wrapped=true),this.elementProperties.set(t,s),!s.noAccessor){const i=Symbol(),h=this.getPropertyDescriptor(t,i,s);void 0!==h&&e$2(this.prototype,t,h);}}static getPropertyDescriptor(t,s,i){const{get:e,set:r}=h$1(this.prototype,t)??{get(){return this[s]},set(t){this[s]=t;}};return {get:e,set(s){const h=e?.call(this);r?.call(this,s),this.requestUpdate(t,h,i);},configurable:true,enumerable:true}}static getPropertyOptions(t){return this.elementProperties.get(t)??b$1}static _$Ei(){if(this.hasOwnProperty(d$1("elementProperties")))return;const t=n$2(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties);}static finalize(){if(this.hasOwnProperty(d$1("finalized")))return;if(this.finalized=true,this._$Ei(),this.hasOwnProperty(d$1("properties"))){const t=this.properties,s=[...r$1(t),...o$3(t)];for(const i of s)this.createProperty(i,t[i]);}const t=this[Symbol.metadata];if(null!==t){const s=litPropertyMetadata.get(t);if(void 0!==s)for(const[t,i]of s)this.elementProperties.set(t,i);}this._$Eh=new Map;for(const[t,s]of this.elementProperties){const i=this._$Eu(t,s);void 0!==i&&this._$Eh.set(i,t);}this.elementStyles=this.finalizeStyles(this.styles);}static finalizeStyles(s){const i=[];if(Array.isArray(s)){const e=new Set(s.flat(1/0).reverse());for(const s of e)i.unshift(c$2(s));}else void 0!==s&&i.push(c$2(s));return i}static _$Eu(t,s){const i=s.attribute;return  false===i?void 0:"string"==typeof i?i:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=false,this.hasUpdated=false,this._$Em=null,this._$Ev();}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this));}addController(t){(this._$EO??=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&t.hostConnected?.();}removeController(t){this._$EO?.delete(t);}_$E_(){const t=new Map,s=this.constructor.elementProperties;for(const i of s.keys())this.hasOwnProperty(i)&&(t.set(i,this[i]),delete this[i]);t.size>0&&(this._$Ep=t);}createRenderRoot(){const t=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return S$1(t,this.constructor.elementStyles),t}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(true),this._$EO?.forEach(t=>t.hostConnected?.());}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.());}attributeChangedCallback(t,s,i){this._$AK(t,i);}_$ET(t,s){const i=this.constructor.elementProperties.get(t),e=this.constructor._$Eu(t,i);if(void 0!==e&&true===i.reflect){const h=(void 0!==i.converter?.toAttribute?i.converter:u$1).toAttribute(s,i.type);this._$Em=t,null==h?this.removeAttribute(e):this.setAttribute(e,h),this._$Em=null;}}_$AK(t,s){const i=this.constructor,e=i._$Eh.get(t);if(void 0!==e&&this._$Em!==e){const t=i.getPropertyOptions(e),h="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==t.converter?.fromAttribute?t.converter:u$1;this._$Em=e;const r=h.fromAttribute(s,t.type);this[e]=r??this._$Ej?.get(e)??r,this._$Em=null;}}requestUpdate(t,s,i,e=false,h){if(void 0!==t){const r=this.constructor;if(false===e&&(h=this[t]),i??=r.getPropertyOptions(t),!((i.hasChanged??f$1)(h,s)||i.useDefault&&i.reflect&&h===this._$Ej?.get(t)&&!this.hasAttribute(r._$Eu(t,i))))return;this.C(t,s,i);} false===this.isUpdatePending&&(this._$ES=this._$EP());}C(t,s,{useDefault:i,reflect:e,wrapped:h},r){i&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,r??s??this[t]),true!==h||void 0!==r)||(this._$AL.has(t)||(this.hasUpdated||i||(s=void 0),this._$AL.set(t,s)),true===e&&this._$Em!==t&&(this._$Eq??=new Set).add(t));}async _$EP(){this.isUpdatePending=true;try{await this._$ES;}catch(t){Promise.reject(t);}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(const[t,s]of this._$Ep)this[t]=s;this._$Ep=void 0;}const t=this.constructor.elementProperties;if(t.size>0)for(const[s,i]of t){const{wrapped:t}=i,e=this[s];true!==t||this._$AL.has(s)||void 0===e||this.C(s,void 0,i,e);}}let t=false;const s=this._$AL;try{t=this.shouldUpdate(s),t?(this.willUpdate(s),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(s)):this._$EM();}catch(s){throw t=false,this._$EM(),s}t&&this._$AE(s);}willUpdate(t){}_$AE(t){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=true,this.firstUpdated(t)),this.updated(t);}_$EM(){this._$AL=new Map,this.isUpdatePending=false;}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return  true}update(t){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM();}updated(t){}firstUpdated(t){}};y$1.elementStyles=[],y$1.shadowRootOptions={mode:"open"},y$1[d$1("elementProperties")]=new Map,y$1[d$1("finalized")]=new Map,p$2?.({ReactiveElement:y$1}),(a$1.reactiveElementVersions??=[]).push("2.1.2");
 
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const t=globalThis,i$1=t=>t,s$1=t.trustedTypes,e=s$1?s$1.createPolicy("lit-html",{createHTML:t=>t}):void 0,h="$lit$",o$1=`lit$${Math.random().toFixed(9).slice(2)}$`,n="?"+o$1,r=`<${n}>`,l=document,c=()=>l.createComment(""),a=t=>null===t||"object"!=typeof t&&"function"!=typeof t,u=Array.isArray,d=t=>u(t)||"function"==typeof t?.[Symbol.iterator],f="[ \t\n\f\r]",v=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,_=/-->/g,m=/>/g,p=RegExp(`>|${f}(?:([^\\s"'>=/]+)(${f}*=${f}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),g=/'/g,$=/"/g,y=/^(?:script|style|textarea|title)$/i,x=t=>(i,...s)=>({_$litType$:t,strings:i,values:s}),b=x(1),w=x(2),E=Symbol.for("lit-noChange"),A=Symbol.for("lit-nothing"),C=new WeakMap,P=l.createTreeWalker(l,129);function V(t,i){if(!u(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==e?e.createHTML(i):i}const N=(t,i)=>{const s=t.length-1,e=[];let n,l=2===i?"<svg>":3===i?"<math>":"",c=v;for(let i=0;i<s;i++){const s=t[i];let a,u,d=-1,f=0;for(;f<s.length&&(c.lastIndex=f,u=c.exec(s),null!==u);)f=c.lastIndex,c===v?"!--"===u[1]?c=_:void 0!==u[1]?c=m:void 0!==u[2]?(y.test(u[2])&&(n=RegExp("</"+u[2],"g")),c=p):void 0!==u[3]&&(c=p):c===p?">"===u[0]?(c=n??v,d=-1):void 0===u[1]?d=-2:(d=c.lastIndex-u[2].length,a=u[1],c=void 0===u[3]?p:'"'===u[3]?$:g):c===$||c===g?c=p:c===_||c===m?c=v:(c=p,n=void 0);const x=c===p&&t[i+1].startsWith("/>")?" ":"";l+=c===v?s+r:d>=0?(e.push(a),s.slice(0,d)+h+s.slice(d)+o$1+x):s+o$1+(-2===d?i:x);}return [V(t,l+(t[s]||"<?>")+(2===i?"</svg>":3===i?"</math>":"")),e]};class S{constructor({strings:t,_$litType$:i},e){let r;this.parts=[];let l=0,a=0;const u=t.length-1,d=this.parts,[f,v]=N(t,i);if(this.el=S.createElement(f,e),P.currentNode=this.el.content,2===i||3===i){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes);}for(;null!==(r=P.nextNode())&&d.length<u;){if(1===r.nodeType){if(r.hasAttributes())for(const t of r.getAttributeNames())if(t.endsWith(h)){const i=v[a++],s=r.getAttribute(t).split(o$1),e=/([.?@])?(.*)/.exec(i);d.push({type:1,index:l,name:e[2],strings:s,ctor:"."===e[1]?I:"?"===e[1]?L:"@"===e[1]?z:H}),r.removeAttribute(t);}else t.startsWith(o$1)&&(d.push({type:6,index:l}),r.removeAttribute(t));if(y.test(r.tagName)){const t=r.textContent.split(o$1),i=t.length-1;if(i>0){r.textContent=s$1?s$1.emptyScript:"";for(let s=0;s<i;s++)r.append(t[s],c()),P.nextNode(),d.push({type:2,index:++l});r.append(t[i],c());}}}else if(8===r.nodeType)if(r.data===n)d.push({type:2,index:l});else {let t=-1;for(;-1!==(t=r.data.indexOf(o$1,t+1));)d.push({type:7,index:l}),t+=o$1.length-1;}l++;}}static createElement(t,i){const s=l.createElement("template");return s.innerHTML=t,s}}function M(t,i,s=t,e){if(i===E)return i;let h=void 0!==e?s._$Co?.[e]:s._$Cl;const o=a(i)?void 0:i._$litDirective$;return h?.constructor!==o&&(h?._$AO?.(false),void 0===o?h=void 0:(h=new o(t),h._$AT(t,s,e)),void 0!==e?(s._$Co??=[])[e]=h:s._$Cl=h),void 0!==h&&(i=M(t,h._$AS(t,i.values),h,e)),i}class R{constructor(t,i){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=i;}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:i},parts:s}=this._$AD,e=(t?.creationScope??l).importNode(i,true);P.currentNode=e;let h=P.nextNode(),o=0,n=0,r=s[0];for(;void 0!==r;){if(o===r.index){let i;2===r.type?i=new k(h,h.nextSibling,this,t):1===r.type?i=new r.ctor(h,r.name,r.strings,this,t):6===r.type&&(i=new Z(h,this,t)),this._$AV.push(i),r=s[++n];}o!==r?.index&&(h=P.nextNode(),o++);}return P.currentNode=l,e}p(t){let i=0;for(const s of this._$AV) void 0!==s&&(void 0!==s.strings?(s._$AI(t,s,i),i+=s.strings.length-2):s._$AI(t[i])),i++;}}class k{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,i,s,e){this.type=2,this._$AH=A,this._$AN=void 0,this._$AA=t,this._$AB=i,this._$AM=s,this.options=e,this._$Cv=e?.isConnected??true;}get parentNode(){let t=this._$AA.parentNode;const i=this._$AM;return void 0!==i&&11===t?.nodeType&&(t=i.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,i=this){t=M(this,t,i),a(t)?t===A||null==t||""===t?(this._$AH!==A&&this._$AR(),this._$AH=A):t!==this._$AH&&t!==E&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):d(t)?this.k(t):this._(t);}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t));}_(t){this._$AH!==A&&a(this._$AH)?this._$AA.nextSibling.data=t:this.T(l.createTextNode(t)),this._$AH=t;}$(t){const{values:i,_$litType$:s}=t,e="number"==typeof s?this._$AC(t):(void 0===s.el&&(s.el=S.createElement(V(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===e)this._$AH.p(i);else {const t=new R(e,this),s=t.u(this.options);t.p(i),this.T(s),this._$AH=t;}}_$AC(t){let i=C.get(t.strings);return void 0===i&&C.set(t.strings,i=new S(t)),i}k(t){u(this._$AH)||(this._$AH=[],this._$AR());const i=this._$AH;let s,e=0;for(const h of t)e===i.length?i.push(s=new k(this.O(c()),this.O(c()),this,this.options)):s=i[e],s._$AI(h),e++;e<i.length&&(this._$AR(s&&s._$AB.nextSibling,e),i.length=e);}_$AR(t=this._$AA.nextSibling,s){for(this._$AP?.(false,true,s);t!==this._$AB;){const s=i$1(t).nextSibling;i$1(t).remove(),t=s;}}setConnected(t){ void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t));}}class H{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,i,s,e,h){this.type=1,this._$AH=A,this._$AN=void 0,this.element=t,this.name=i,this._$AM=e,this.options=h,s.length>2||""!==s[0]||""!==s[1]?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=A;}_$AI(t,i=this,s,e){const h=this.strings;let o=false;if(void 0===h)t=M(this,t,i,0),o=!a(t)||t!==this._$AH&&t!==E,o&&(this._$AH=t);else {const e=t;let n,r;for(t=h[0],n=0;n<h.length-1;n++)r=M(this,e[s+n],i,n),r===E&&(r=this._$AH[n]),o||=!a(r)||r!==this._$AH[n],r===A?t=A:t!==A&&(t+=(r??"")+h[n+1]),this._$AH[n]=r;}o&&!e&&this.j(t);}j(t){t===A?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"");}}class I extends H{constructor(){super(...arguments),this.type=3;}j(t){this.element[this.name]=t===A?void 0:t;}}class L extends H{constructor(){super(...arguments),this.type=4;}j(t){this.element.toggleAttribute(this.name,!!t&&t!==A);}}class z extends H{constructor(t,i,s,e,h){super(t,i,s,e,h),this.type=5;}_$AI(t,i=this){if((t=M(this,t,i,0)??A)===E)return;const s=this._$AH,e=t===A&&s!==A||t.capture!==s.capture||t.once!==s.once||t.passive!==s.passive,h=t!==A&&(s===A||e);e&&this.element.removeEventListener(this.name,this,s),h&&this.element.addEventListener(this.name,this,t),this._$AH=t;}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t);}}class Z{constructor(t,i,s){this.element=t,this.type=6,this._$AN=void 0,this._$AM=i,this.options=s;}get _$AU(){return this._$AM._$AU}_$AI(t){M(this,t);}}const B=t.litHtmlPolyfillSupport;B?.(S,k),(t.litHtmlVersions??=[]).push("3.3.3");const D=(t,i,s)=>{const e=s?.renderBefore??i;let h=e._$litPart$;if(void 0===h){const t=s?.renderBefore??null;e._$litPart$=h=new k(i.insertBefore(c(),t),t,void 0,s??{});}return h._$AI(t),h};
+const t$1=globalThis,i$4=t=>t,s$1=t$1.trustedTypes,e$1=s$1?s$1.createPolicy("lit-html",{createHTML:t=>t}):void 0,h="$lit$",o$2=`lit$${Math.random().toFixed(9).slice(2)}$`,n$1="?"+o$2,r=`<${n$1}>`,l=document,c=()=>l.createComment(""),a=t=>null===t||"object"!=typeof t&&"function"!=typeof t,u=Array.isArray,d=t=>u(t)||"function"==typeof t?.[Symbol.iterator],f="[ \t\n\f\r]",v=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,_=/-->/g,m$1=/>/g,p$1=RegExp(`>|${f}(?:([^\\s"'>=/]+)(${f}*=${f}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),g=/'/g,$=/"/g,y=/^(?:script|style|textarea|title)$/i,x=t=>(i,...s)=>({_$litType$:t,strings:i,values:s}),b=x(1),w=x(2),E=Symbol.for("lit-noChange"),A=Symbol.for("lit-nothing"),C=new WeakMap,P=l.createTreeWalker(l,129);function V(t,i){if(!u(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==e$1?e$1.createHTML(i):i}const N=(t,i)=>{const s=t.length-1,e=[];let n,l=2===i?"<svg>":3===i?"<math>":"",c=v;for(let i=0;i<s;i++){const s=t[i];let a,u,d=-1,f=0;for(;f<s.length&&(c.lastIndex=f,u=c.exec(s),null!==u);)f=c.lastIndex,c===v?"!--"===u[1]?c=_:void 0!==u[1]?c=m$1:void 0!==u[2]?(y.test(u[2])&&(n=RegExp("</"+u[2],"g")),c=p$1):void 0!==u[3]&&(c=p$1):c===p$1?">"===u[0]?(c=n??v,d=-1):void 0===u[1]?d=-2:(d=c.lastIndex-u[2].length,a=u[1],c=void 0===u[3]?p$1:'"'===u[3]?$:g):c===$||c===g?c=p$1:c===_||c===m$1?c=v:(c=p$1,n=void 0);const x=c===p$1&&t[i+1].startsWith("/>")?" ":"";l+=c===v?s+r:d>=0?(e.push(a),s.slice(0,d)+h+s.slice(d)+o$2+x):s+o$2+(-2===d?i:x);}return [V(t,l+(t[s]||"<?>")+(2===i?"</svg>":3===i?"</math>":"")),e]};class S{constructor({strings:t,_$litType$:i},e){let r;this.parts=[];let l=0,a=0;const u=t.length-1,d=this.parts,[f,v]=N(t,i);if(this.el=S.createElement(f,e),P.currentNode=this.el.content,2===i||3===i){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes);}for(;null!==(r=P.nextNode())&&d.length<u;){if(1===r.nodeType){if(r.hasAttributes())for(const t of r.getAttributeNames())if(t.endsWith(h)){const i=v[a++],s=r.getAttribute(t).split(o$2),e=/([.?@])?(.*)/.exec(i);d.push({type:1,index:l,name:e[2],strings:s,ctor:"."===e[1]?I:"?"===e[1]?L:"@"===e[1]?z:H}),r.removeAttribute(t);}else t.startsWith(o$2)&&(d.push({type:6,index:l}),r.removeAttribute(t));if(y.test(r.tagName)){const t=r.textContent.split(o$2),i=t.length-1;if(i>0){r.textContent=s$1?s$1.emptyScript:"";for(let s=0;s<i;s++)r.append(t[s],c()),P.nextNode(),d.push({type:2,index:++l});r.append(t[i],c());}}}else if(8===r.nodeType)if(r.data===n$1)d.push({type:2,index:l});else {let t=-1;for(;-1!==(t=r.data.indexOf(o$2,t+1));)d.push({type:7,index:l}),t+=o$2.length-1;}l++;}}static createElement(t,i){const s=l.createElement("template");return s.innerHTML=t,s}}function M(t,i,s=t,e){if(i===E)return i;let h=void 0!==e?s._$Co?.[e]:s._$Cl;const o=a(i)?void 0:i._$litDirective$;return h?.constructor!==o&&(h?._$AO?.(false),void 0===o?h=void 0:(h=new o(t),h._$AT(t,s,e)),void 0!==e?(s._$Co??=[])[e]=h:s._$Cl=h),void 0!==h&&(i=M(t,h._$AS(t,i.values),h,e)),i}class R{constructor(t,i){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=i;}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:i},parts:s}=this._$AD,e=(t?.creationScope??l).importNode(i,true);P.currentNode=e;let h=P.nextNode(),o=0,n=0,r=s[0];for(;void 0!==r;){if(o===r.index){let i;2===r.type?i=new k(h,h.nextSibling,this,t):1===r.type?i=new r.ctor(h,r.name,r.strings,this,t):6===r.type&&(i=new Z(h,this,t)),this._$AV.push(i),r=s[++n];}o!==r?.index&&(h=P.nextNode(),o++);}return P.currentNode=l,e}p(t){let i=0;for(const s of this._$AV) void 0!==s&&(void 0!==s.strings?(s._$AI(t,s,i),i+=s.strings.length-2):s._$AI(t[i])),i++;}}class k{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,i,s,e){this.type=2,this._$AH=A,this._$AN=void 0,this._$AA=t,this._$AB=i,this._$AM=s,this.options=e,this._$Cv=e?.isConnected??true;}get parentNode(){let t=this._$AA.parentNode;const i=this._$AM;return void 0!==i&&11===t?.nodeType&&(t=i.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,i=this){t=M(this,t,i),a(t)?t===A||null==t||""===t?(this._$AH!==A&&this._$AR(),this._$AH=A):t!==this._$AH&&t!==E&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):d(t)?this.k(t):this._(t);}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t));}_(t){this._$AH!==A&&a(this._$AH)?this._$AA.nextSibling.data=t:this.T(l.createTextNode(t)),this._$AH=t;}$(t){const{values:i,_$litType$:s}=t,e="number"==typeof s?this._$AC(t):(void 0===s.el&&(s.el=S.createElement(V(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===e)this._$AH.p(i);else {const t=new R(e,this),s=t.u(this.options);t.p(i),this.T(s),this._$AH=t;}}_$AC(t){let i=C.get(t.strings);return void 0===i&&C.set(t.strings,i=new S(t)),i}k(t){u(this._$AH)||(this._$AH=[],this._$AR());const i=this._$AH;let s,e=0;for(const h of t)e===i.length?i.push(s=new k(this.O(c()),this.O(c()),this,this.options)):s=i[e],s._$AI(h),e++;e<i.length&&(this._$AR(s&&s._$AB.nextSibling,e),i.length=e);}_$AR(t=this._$AA.nextSibling,s){for(this._$AP?.(false,true,s);t!==this._$AB;){const s=i$4(t).nextSibling;i$4(t).remove(),t=s;}}setConnected(t){ void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t));}}class H{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,i,s,e,h){this.type=1,this._$AH=A,this._$AN=void 0,this.element=t,this.name=i,this._$AM=e,this.options=h,s.length>2||""!==s[0]||""!==s[1]?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=A;}_$AI(t,i=this,s,e){const h=this.strings;let o=false;if(void 0===h)t=M(this,t,i,0),o=!a(t)||t!==this._$AH&&t!==E,o&&(this._$AH=t);else {const e=t;let n,r;for(t=h[0],n=0;n<h.length-1;n++)r=M(this,e[s+n],i,n),r===E&&(r=this._$AH[n]),o||=!a(r)||r!==this._$AH[n],r===A?t=A:t!==A&&(t+=(r??"")+h[n+1]),this._$AH[n]=r;}o&&!e&&this.j(t);}j(t){t===A?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"");}}class I extends H{constructor(){super(...arguments),this.type=3;}j(t){this.element[this.name]=t===A?void 0:t;}}class L extends H{constructor(){super(...arguments),this.type=4;}j(t){this.element.toggleAttribute(this.name,!!t&&t!==A);}}class z extends H{constructor(t,i,s,e,h){super(t,i,s,e,h),this.type=5;}_$AI(t,i=this){if((t=M(this,t,i,0)??A)===E)return;const s=this._$AH,e=t===A&&s!==A||t.capture!==s.capture||t.once!==s.once||t.passive!==s.passive,h=t!==A&&(s===A||e);e&&this.element.removeEventListener(this.name,this,s),h&&this.element.addEventListener(this.name,this,t),this._$AH=t;}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t);}}class Z{constructor(t,i,s){this.element=t,this.type=6,this._$AN=void 0,this._$AM=i,this.options=s;}get _$AU(){return this._$AM._$AU}_$AI(t){M(this,t);}}const B=t$1.litHtmlPolyfillSupport;B?.(S,k),(t$1.litHtmlVersions??=[]).push("3.3.3");const D=(t,i,s)=>{const e=s?.renderBefore??i;let h=e._$litPart$;if(void 0===h){const t=s?.renderBefore??null;e._$litPart$=h=new k(i.insertBefore(c(),t),t,void 0,s??{});}return h._$AI(t),h};
 
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
- */const s=globalThis;class i extends y$1{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0;}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const r=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=D(r,this.renderRoot,this.renderOptions);}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(true);}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(false);}render(){return E}}i._$litElement$=true,i["finalized"]=true,s.litElementHydrateSupport?.({LitElement:i});const o=s.litElementPolyfillSupport;o?.({LitElement:i});(s.litElementVersions??=[]).push("4.2.2");
+ */const s=globalThis;let i$3 = class i extends y$1{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0;}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const r=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=D(r,this.renderRoot,this.renderOptions);}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(true);}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(false);}render(){return E}};i$3._$litElement$=true,i$3["finalized"]=true,s.litElementHydrateSupport?.({LitElement:i$3});const o$1=s.litElementPolyfillSupport;o$1?.({LitElement:i$3});(s.litElementVersions??=[]).push("4.2.2");
 
 function fail(path, message) { throw new Error(`InfraBoard: ${path}: ${message}`); }
 function object(value, path) {
@@ -93,6 +93,12 @@ function text(value, path) {
     return value;
 }
 function optional(value, path) { return value === undefined ? undefined : text(value, path); }
+function displayName(node, path) {
+    const name = node.name;
+    if (name == null || (typeof name === 'string' && !name.trim()))
+        return text(node.id, `${path}.id`);
+    return text(name, `${path}.name`);
+}
 function unique(ids, path) {
     const seen = new Set();
     for (const id of ids) {
@@ -137,7 +143,7 @@ function parseConfig(input) {
     }
     function device(d) {
         return {
-            id: text(d.id, 'device.id'), name: text(d.name, 'device.name'), type: text(d.type, 'device.type'),
+            id: text(d.id, 'device.id'), name: displayName(d, 'device'), type: text(d.type, 'device.type'),
             floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
             ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
             detail_entity: optional(d.detail_entity, 'detail_entity'),
@@ -168,7 +174,7 @@ function parseConfig(input) {
         fail('floors', 'expected at least one floor');
     const floorIds = unique(floors.map(f => f.id), 'floors');
     const groups = entries('groups').map(g => ({
-        id: text(g.id, 'group.id'), name: text(g.name, 'group.name'), floor: optional(g.floor, 'group.floor'),
+        id: text(g.id, 'group.id'), name: displayName(g, 'group'), floor: optional(g.floor, 'group.floor'),
         parent: optional(g.parent, 'group.parent')
     }));
     const devices = entries('devices').map(device);
@@ -202,7 +208,10 @@ function parseConfig(input) {
             fail('connection', `invalid endpoints ${from} → ${to}`);
         if (c.type !== 'lan' && c.type !== 'wlan')
             fail('connection.type', 'expected lan or wlan');
-        return { source: from, target: to, type: c.type };
+        function port(value) {
+            return typeof value === 'number' && Number.isInteger(value) ? String(value) : optional(value, 'connection.port');
+        }
+        return { source: from, target: to, type: c.type, source_port: port(c.source_port), target_port: port(c.target_port) };
     });
     const clients = entries('clients').map(c => {
         const id = text(c.id, 'client.id');
@@ -240,15 +249,18 @@ function parseConfig(input) {
     }
     if (unknown_ap !== 'unassigned' && unknown_ap !== 'omit')
         fail('unknown_ap', 'expected unassigned or omit');
-    return { id: text(v.id, 'view.id'), name: text(v.name, 'view.name'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
+    return { id: text(v.id, 'view.id'), name: displayName(v, 'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
         floors, devices, groups, connections, clients, unknown_ap, wan, entities,
         show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections') };
 }
 
 function parseTopology(view) {
     const { entities, source, mapping } = bindings();
+    const ids = [];
     function node(input, path) {
         const n = object(input, path);
+        if (n.id !== undefined)
+            ids.push(text(n.id, `${path}.id`));
         const field = (key) => optional(n[key], `${path}.${key}`);
         let containers;
         if (n.containers !== undefined) {
@@ -258,7 +270,7 @@ function parseTopology(view) {
             if (!containers.attribute)
                 fail('containers.attribute', 'expected an HA attribute containing a list');
         }
-        return { name: text(n.name, `${path}.name`), icon: field('icon'), hostname: field('hostname'),
+        return { name: displayName(n, path), icon: field('icon'), hostname: field('hostname'),
             ip: field('ip'), domain: field('domain'), subnet: field('subnet'), detail_entity: field('detail_entity'),
             ip_entity: n.ip_entity === undefined ? undefined : source(n.ip_entity, 'ip_entity'),
             status: mapping(n.status, 'status'), containers,
@@ -277,10 +289,11 @@ function parseTopology(view) {
             presence: mapping(n.presence, 'presence') ?? fail('mobile.presence', 'expected an explicit presence mapping'),
             network: n.network === undefined ? undefined : source(n.network, 'network') };
     });
-    unique([...hosts, ...mobiles].map(n => n.id), 'topology devices');
-    return { id: text(view.id, 'view.id'), name: text(view.name, 'view.name'), hosts, mobiles, entities };
+    unique(ids, 'topology devices');
+    return { id: text(view.id, 'view.id'), name: displayName(view, 'view'), hosts, mobiles, entities };
 }
 
+const defaultColors = { lan: '#3788d8', wlan: '#8995a5', wan: '#d97706', online: '#22a06b', offline: '#dc4545' };
 function parseCard(input) {
     const c = object(input, 'config');
     const views = list(c.views, 'views').map((raw, i) => {
@@ -299,7 +312,16 @@ function parseCard(input) {
     const tabs = appearance.tabs === undefined ? true : appearance.tabs;
     if (typeof tabs !== 'boolean')
         fail('appearance.tabs', 'expected a boolean');
-    return { views, defaultView, tabs };
+    const palette = object(appearance.colors ?? {}, 'appearance.colors');
+    const colors = {};
+    for (const key of Object.keys(defaultColors)) {
+        const color = optional(palette[key], `colors.${key}`);
+        if (color && !/^#[0-9a-f]{6}$/i.test(color))
+            fail(`colors.${key}`, 'expected #RRGGBB');
+        if (color)
+            colors[key] = color;
+    }
+    return { views, defaultView, tabs, colors, internetLabel: optional(appearance.internet_label, 'internet_label') ?? 'Internet' };
 }
 
 function rawValue(source, states) {
@@ -411,8 +433,7 @@ function layout(model) {
     const extra = [...model.groups, ...devices].reduce((max, node) => Math.max(max, extraWidth(node)), 0);
     const width = 480 + shift + 2 * extra;
     function row(device, x, y, w, h, style) {
-        if (style === 'ap' || style === 'card')
-            h += metricLineHeight * device.metricLines.length;
+        h += metricLineHeight * device.metricLines.length;
         rows.set(device.id, { device, x, y, w, h, style });
         return y + h;
     }
@@ -424,9 +445,9 @@ function layout(model) {
     function logical(parent, x, y, right) {
         let next = y;
         for (const child of sorted(children(parent.id))) {
-            row(child, x + 20, next, right - x - 20, 17, 'child');
+            const bottom = row(child, x + 20, next, right - x - 20, 17, 'child');
             addPath(`M${x + 10} ${y} V${next + 9} H${x + 20}`, 'logical');
-            next = logical(child, x + 12, next + 17, right);
+            next = logical(child, x + 12, bottom, right);
         }
         return next;
     }
@@ -438,8 +459,8 @@ function layout(model) {
         const laneCount = connections.filter(c => members.some(d => d.id === c.source) && members.some(d => d.id === c.target)).length;
         const rowEnd = right - 13 - Math.max(10, (laneCount - 1) * 5);
         for (const d of members) {
-            row(d, x + 13, y, rowEnd - x - 13, 19, 'rack');
-            y = logical(d, x + 13, y + 19 + (children(d.id).length ? 2 : 0), rowEnd) + 3;
+            const bottom = row(d, x + 13, y, rowEnd - x - 13, 19, 'rack');
+            y = logical(d, x + 13, bottom + (children(d.id).length ? 2 : 0), rowEnd) + 3;
         }
         for (const nested of model.groups.filter(g => g.parent === id)) {
             y = group(nested.id, nested.name, x + 8, y, right - 8) + 4;
@@ -539,14 +560,14 @@ const icons = {
     'access-point': 'mdi:access-point', router: 'mdi:router-wireless', switch: 'mdi:switch',
     server: 'mdi:server', service: 'mdi:cube-outline', ups: 'mdi:battery-charging',
     nas: 'mdi:nas', desktop: 'mdi:desktop-classic', camera: 'mdi:cctv', doorbell: 'mdi:doorbell-video',
-    speaker: 'mdi:speaker', laptop: 'mdi:laptop', phone: 'mdi:cellphone'
+    speaker: 'mdi:speaker', laptop: 'mdi:laptop', phone: 'mdi:cellphone', vm: 'mdi:desktop-classic', container: 'mdi:docker'
 };
-const styles = i$3 `
+const styles = i$6 `
   :host { display:block; color:var(--primary-text-color); }
   ha-card { overflow:hidden; }
   ha-card > svg { width:100%; height:auto; display:block; font-family:var(--paper-font-body1_-_font-family, Arial,sans-serif); }
   text { fill:currentColor; }
-  .secondary { fill:var(--secondary-text-color,#8995a5); }
+  .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
   [data-detail] { cursor:pointer; }
   nav { display:flex; flex-wrap:wrap; gap:4px; padding:4px; }
@@ -560,51 +581,53 @@ function renderRow(r, g) {
     const size = inline ? 14 : 18;
     const iconX = x + (r.style === 'child' ? 1 : 7);
     const textX = x + (r.style === 'child' ? 20 : inline ? 26 : 30);
-    const baseline = inline ? y + h / 2 + 3.5 : y + (ap ? 16 : 11);
+    const headerHeight = h - metricLineHeight * d.metricLines.length;
+    const baseline = inline ? y + headerHeight / 2 + 3.5 : y + (ap ? 16 : 11);
     const address = g.showAddress ? d.address ?? d.domain : undefined;
-    const metrics = inline ? [] : d.metricLines;
+    const metrics = d.metricLines;
     const secondaryY = ap ? 30 : 22;
     return w `<g data-detail=${d.detail_entity ?? A} role=${d.detail_entity ? 'button' : A}
     tabindex=${d.detail_entity ? '0' : A} aria-label=${d.detail_entity ? `Details: ${d.name}` : A}>
     <title>${[d.name, address, ...metrics].filter(Boolean).join(' · ')}</title>
     ${r.style === 'child' ? A : w `<rect class="frame" x=${x} y=${y} width=${w$1} height=${h} rx="4"
-      fill=${ap || d.type === 'switch' ? '#3788d8' : '#64748b'} fill-opacity=${ap ? .09 : .12}/>`}
-    <foreignObject x=${iconX} y=${y + (h - size) / 2} width=${size} height=${size}>
+      fill=${ap || d.type === 'switch' ? 'var(--infraboard-lan,#3788d8)' : '#64748b'} fill-opacity=${ap ? .09 : .12}/>`}
+    <foreignObject x=${iconX} y=${y + (headerHeight - size) / 2} width=${size} height=${size}>
       ${b `<ha-icon style=${`display:block;--mdc-icon-size:${size}px;line-height:${size}px`}
         .icon=${d.icon ?? icons[d.type] ?? 'mdi:devices'}></ha-icon>`}
     </foreignObject>
     <svg x=${textX} y=${y} width=${Math.max(1, x + w$1 - textX - (inline && address ? 95 : 12))} height=${h}>
       <text y=${baseline - y} font-size=${ap ? 11 : inline ? 10 : 10.5} font-weight=${ap ? 'bold' : 'normal'}>${d.name}</text>
     </svg>
-    ${address || metrics.length ? w `<svg x=${inline ? Math.max(x, x + w$1 - 95) : textX} y=${y}
+    ${address ? w `<svg x=${inline ? Math.max(x, x + w$1 - 95) : textX} y=${y}
       width=${inline ? Math.min(w$1, 95) : Math.max(1, x + w$1 - textX - 4)} height=${h}>
-      ${address ? w `<text class="secondary" x=${inline ? Math.min(w$1, 95) - 17 : 0} y=${inline ? baseline - y : secondaryY}
-        font-size=${inline ? 10 : 9.5} text-anchor=${inline ? 'end' : 'start'}>${address}</text>` : A}
-      ${metrics.map((line, i) => w `<text class="secondary" y=${secondaryY + (i + Number(Boolean(address))) * metricLineHeight}
+      <text class="secondary" x=${inline ? Math.min(w$1, 95) - 17 : 0} y=${inline ? baseline - y : secondaryY}
+        font-size=${inline ? 10 : 9.5} text-anchor=${inline ? 'end' : 'start'}>${address}</text></svg>` : A}
+    ${metrics.length ? w `<svg x=${textX} y=${y} width=${Math.max(1, x + w$1 - textX - 4)} height=${h}>
+      ${metrics.map((line, i) => w `<text class="secondary" y=${(inline ? baseline - y + metricLineHeight : secondaryY + Number(Boolean(address)) * metricLineHeight) + i * metricLineHeight}
         font-size="9.5">${line}</text>`)}</svg>` : A}
-    ${!g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 8} cy=${inline ? y + h / 2 : y + 7}
-      r="2.7" fill=${d.online ? '#22a06b' : '#dc4545'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
+    ${!g.showStatus || d.online === undefined ? A : w `<circle cx=${x + w$1 - 8} cy=${inline ? y + headerHeight / 2 : y + 7}
+      r="2.7" fill=${d.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
   </g>`;
 }
-function diagram(g) {
-    const colors = { lan: '#3788d8', logical: '#8995a5', wan: '#d97706' };
+function diagram(g, internetLabel = 'Internet') {
+    const colors = { lan: 'var(--infraboard-lan,#3788d8)', logical: 'var(--infraboard-wlan,#8995a5)', wan: 'var(--infraboard-wan,#d97706)' };
     return b `<ha-card><svg viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <path d=${`M5 65 L${g.width / 2} 5 L${g.width - 5} 65 Z`} fill="none" stroke="#64748b"/>
     <text x=${g.width / 2} y="46" font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
     ${g.floors.map(f => w `<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
       <text x=${g.labelX} y=${f.y + 18} font-size="12" font-weight="bold">${f.label}</text>`)}
-    ${g.shaft ? w `<rect x=${g.shaft.x} y=${g.shaft.y} width=${g.shaft.w} height=${g.shaft.h} fill="#3788d8" fill-opacity=".07"/>` : A}
+    ${g.shaft ? w `<rect x=${g.shaft.x} y=${g.shaft.y} width=${g.shaft.w} height=${g.shaft.h} fill="var(--infraboard-lan,#3788d8)" fill-opacity=".07"/>` : A}
     ${g.groups.map(f => w `<rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="4" fill="#64748b" fill-opacity=".12"/>
       <text x=${f.x + 13} y=${f.y + 15} font-size="10" font-weight="bold">${f.label}</text>`)}
     ${g.paths.map(p => w `<path d=${p.d} fill="none" stroke=${colors[p.ink]} stroke-width=${p.ink === 'logical' ? 1 : 1.7} stroke-linejoin="round"/>`)}
     ${g.waves.map(p => w `<g transform=${`translate(${p.x} ${p.y}) rotate(90)`}>
-      <path d="M-11 -5 Q0 -15 11 -5 M-7 0 Q0 -7 7 0 M-3 5 Q0 2 3 5" fill="none" stroke="#8995a5" stroke-width="1.7"/>
-      <circle cy="9" r="1.2" fill="#8995a5"/></g>`)}
+      <path d="M-11 -5 Q0 -15 11 -5 M-7 0 Q0 -7 7 0 M-3 5 Q0 2 3 5" fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7"/>
+      <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
     ${g.rows.map(r => renderRow(r, g))}
     ${g.wan ? w `<g transform=${`translate(${g.wan.x} ${g.wan.y})`}>
-      <g fill="none" stroke="#d97706" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
-      <text y="-16" font-size="10" text-anchor="middle">Internet</text>
-      <text x="-47" y="13" style="fill:#d97706" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : A}
+      <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
+      <text y="-16" font-size="10" text-anchor="middle">${internetLabel}</text>
+      <text x="-47" y="13" style="fill:var(--infraboard-wan,#d97706)" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : A}
   </svg></ha-card>`;
 }
 
@@ -661,7 +684,7 @@ function panel(n, x, y, w$1, house = false) {
         const inset = Math.min(10, Math.max(0, (w$1 - 100) / 2));
         const block = panel(child, inset, cursor - y, w$1 - 2 * inset);
         const branch = w `<path d=${`M${inset / 2} ${childrenTop - y} V${cursor - y + 16} H${inset}`}
-      fill="none" stroke="#8995a5" stroke-width="1"/>`;
+      fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1"/>`;
         cursor = y + block.bottom + 5;
         return w `${branch}${block.graphic}`;
     });
@@ -681,13 +704,13 @@ function panel(n, x, y, w$1, house = false) {
         <text x="12" y=${ipTop - y + 22} font-weight="bold">${n.externalIp}</text>` : A}
       ${n.summary.map((s, i) => w `<svg x=${10 + (i % 2) * (w$1 / 2)} y=${summaryTop - y + Math.floor(i / 2) * 21}
         width=${w$1 / 2 - 12} height="20"><text y="13">• ${s}</text></svg>`)}
-      ${n.subnet ? w `<rect x="10" y=${subnetTop - y} width=${w$1 - 20} height="18" rx="4" fill="#3788d8" fill-opacity=".09"/>
+      ${n.subnet ? w `<rect x="10" y=${subnetTop - y} width=${w$1 - 20} height="18" rx="4" fill="var(--infraboard-lan,#3788d8)" fill-opacity=".09"/>
         <text x=${w$1 / 2} y=${subnetTop - y + 13} text-anchor="middle">${n.subnet}</text>` : A}
-      ${n.online === undefined ? A : w `<circle cx=${w$1 - 10} cy=${top - y + 12} r="2.7" fill=${n.online ? '#22a06b' : '#dc4545'}/>`}
+      ${n.online === undefined ? A : w `<circle cx=${w$1 - 10} cy=${top - y + 12} r="2.7" fill=${n.online ? 'var(--infraboard-online,#22a06b)' : 'var(--infraboard-offline,#dc4545)'}/>`}
     </g>${contents}
   </svg>` };
 }
-function topologyDiagram(scene) {
+function topologyDiagram(scene, internetLabel = 'Internet') {
     const blocks = [], cables = [];
     function column(nodes, x, top, house) {
         let y = top;
@@ -712,172 +735,927 @@ function topologyDiagram(scene) {
         bottom = Math.max(bottom, mobilePanel.bottom + 12);
     }
     return { width: 480, height: bottom, content: b `<ha-card><svg viewBox=${`0 0 480 ${bottom}`} role="group" aria-label=${scene.title} font-size="10">
-    ${cables.map(d => w `<path d=${d} fill="none" stroke="#3788d8" stroke-width="1.7" stroke-linejoin="round"/>`)}
+    ${cables.map(d => w `<path d=${d} fill="none" stroke="var(--infraboard-lan,#3788d8)" stroke-width="1.7" stroke-linejoin="round"/>`)}
     <rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
     <foreignObject x="183" y="23" width="24" height="24">${b `<ha-icon .icon=${'mdi:web'}></ha-icon>`}</foreignObject>
-    <text x="215" y="34" font-size="12" font-weight="bold">Internet</text><text x="215" y="48" class="secondary">WAN</text>
+    <text x="215" y="34" font-size="12" font-weight="bold">${internetLabel}</text><text x="215" y="48" class="secondary">WAN</text>
     ${blocks}</svg></ha-card>` };
 }
 
-const named = { id: 'text', name: 'text' };
-const source = { entity: 'entity', attribute: 'text' };
-const view = { ...named, icon: 'text', layout: 'layout' };
-const device = { ...named, type: 'text', floor: 'text', parent: 'text', icon: 'text', ip: 'text', domain: 'text',
-    ip_entity: 'source', status: 'mapping', detail_entity: 'entity', metrics: 'metric[]' };
-const node = { name: 'text', hostname: 'text', ip: 'text', domain: 'text', subnet: 'text', icon: 'text',
-    summary: 'text[]', children: 'node[]', containers: 'containers', ip_entity: 'source', status: 'mapping', detail_entity: 'entity' };
-const fields = {
-    card: { views: 'view[]', appearance: 'appearance' }, appearance: { default_view: 'text', tabs: 'boolean' },
-    building: { ...view, title: 'text', floors: 'floor[]', devices: 'device[]', groups: 'group[]', connections: 'connection[]',
-        clients: 'client[]', unknown_ap: 'unknown_ap', wan: 'wan', show_address: 'boolean', show_connections: 'boolean', show_status: 'boolean' },
-    topology: { ...view, devices: 'host[]', mobiles: 'mobile[]' }, device, node,
-    host: { ...node, ...named, type: 'hostType' }, mobile: { ...node, ...named, presence: 'mapping', network: 'source' },
-    floor: { id: 'text', label: 'text', min_height: 'number', lan_gap: 'number', wlan_gap: 'number' },
-    group: { ...named, floor: 'text', parent: 'text' }, connection: { source: 'text', target: 'text', type: 'linkType' },
-    client: { ...device, ap: 'source', ap_map: 'dictionary', presence: 'mapping' },
-    source, mapping: { ...source, online: 'text[]', offline: 'text[]' }, metric: { ...source, label: 'text', unit: 'text' },
-    containers: { ...source, name_key: 'text', domain_key: 'text' }, wan: { source: 'text', type: 'wanType', label: 'text' }
-};
-const choices = { layout: ['building', 'topology'], hostType: ['building', 'server'],
-    linkType: ['lan', 'wlan'], unknown_ap: ['unassigned', 'omit'], wanType: ['copper'] };
-function initial(kind) {
-    if (kind.endsWith('[]'))
-        return [];
-    if (kind === 'view')
-        return { id: 'view', name: 'New view', layout: 'building', floors: ['Floor'] };
-    if (kind === 'floor')
-        return { id: 'floor', label: 'Floor' };
-    if (kind === 'mapping' || kind === 'source' || kind === 'containers' || kind === 'metric')
-        return { entity: '' };
-    if (kind === 'host')
-        return { id: 'host', name: 'Host', type: 'server' };
-    if (kind === 'device')
-        return { id: 'device', name: 'Device', type: 'server', floor: '' };
-    if (kind === 'node')
-        return { name: 'Service' };
-    if (kind === 'mobile')
-        return { id: 'mobile', name: 'Mobile', presence: { entity: '', offline: [] } };
-    if (kind === 'boolean')
-        return true;
-    if (kind === 'number')
-        return 0;
-    if (kind === 'dictionary' || fields[kind])
-        return {};
-    return choices[kind]?.[0] ?? '';
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+const t={ATTRIBUTE:1},e=t=>(...e)=>({_$litDirective$:t,values:e});let i$2 = class i{constructor(t){}get _$AU(){return this._$AM._$AU}_$AT(t,e,i){this._$Ct=t,this._$AM=e,this._$Ci=i;}_$AS(t,e){return this.update(t,e)}update(t,e){return this.render(...e)}};
+
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */const m={},p=(o,t=m)=>o._$AH=t;
+
+/**
+ * @license
+ * Copyright 2021 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */const i$1=e(class extends i$2{constructor(){super(...arguments),this.key=A;}render(r,t){return this.key=r,t}update(r,[t,e]){return t!==this.key&&(p(r),this.key=t),e}});
+
+const record = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+const items = (v) => Array.isArray(v) ? v : [];
+const str = (v) => typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+const idOf = (v) => typeof v === 'string' ? v : str(record(v).id);
+const labelOf = (v) => str(record(v).name ?? record(v).label) || idOf(v);
+function at(root, path) {
+    let value = root;
+    for (const key of path)
+        value = Array.isArray(value) ? value[Number(key)] : record(value)[key];
+    return value;
 }
-const stubConfig = () => ({ type: 'custom:infraboard-card', views: [{ id: 'home', name: 'Home', layout: 'building', floors: ['Ground floor'] }] });
-class InfraBoardEditor extends i {
-    static styles = i$3 `
-    :host {display:block;color:var(--primary-text-color);font:inherit}
-    fieldset,details {min-width:0;margin:6px 0;padding:6px;border:1px solid var(--divider-color,#8886);border-radius:4px}
-    summary,button,select {cursor:pointer} label {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-    input,select,button {font:inherit;color:inherit;background:var(--card-background-color,white);max-width:100%}
-    input {flex:1;min-width:5em} input[type=checkbox]{flex:none}
-    .row {display:flex;gap:6px;align-items:baseline;margin:6px 0}.field{flex:1;min-width:0}
-    [role=alert]{color:var(--error-color,#b00020)}
-  `;
-    draft = stubConfig();
-    message = '';
-    states = {};
-    set hass(ha) { this.states = ha.states; this.requestUpdate(); }
-    setConfig(config) {
-        this.draft = structuredClone(config);
-        this.message = '';
-        this.requestUpdate();
+function write(root, path, value) {
+    let parent = root;
+    for (const [i, key] of path.slice(0, -1).entries()) {
+        let child = Array.isArray(parent) ? parent[Number(key)] : parent[key];
+        if (!child || typeof child !== 'object') {
+            child = typeof path[i + 1] === 'number' ? [] : {};
+            if (Array.isArray(parent))
+                parent[Number(key)] = child;
+            else
+                parent[key] = child;
+        }
+        parent = child;
     }
-    change(path, value) {
-        const draft = structuredClone(this.draft);
-        let parent = draft;
-        for (const key of path.slice(0, -1))
-            parent = parent[key];
-        const last = path[path.length - 1];
-        if (value !== undefined)
-            parent[last] = value;
-        else if (Array.isArray(parent))
-            parent.splice(Number(last), 1);
+    const key = path[path.length - 1];
+    if (Array.isArray(parent)) {
+        if (value === undefined)
+            parent.splice(Number(key), 1);
         else
-            delete parent[last];
-        this.draft = draft;
-        try {
-            parseCard(draft);
-            this.message = '';
-            this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: structuredClone(draft) }, bubbles: true, composed: true }));
-        }
-        catch (e) {
-            this.message = e instanceof Error ? e.message : String(e);
-        }
-        this.requestUpdate();
+            parent[Number(key)] = value;
     }
-    field(kind, value, path, label) {
-        const set = (v) => this.change(path, v);
-        if (Array.isArray(value)) {
-            const itemKind = kind.replace(/\[\]$/, '');
-            return b `<details><summary>${label} (${value.length})</summary>
-        ${value.map((item, i) => this.row(itemKind, item, [...path, i], String(i + 1)))}
-        <button @click=${() => set([...value, initial(itemKind)])}>Add item</button></details>`;
+    else if (value === undefined)
+        delete parent[key];
+    else
+        Object.defineProperty(parent, key, { value, configurable: true, enumerable: true, writable: true });
+}
+function buildings(view) {
+    return [...items(view.groups), ...items(view.devices)].map(record);
+}
+function location(view, node) {
+    const parents = new Map(buildings(view).map(n => [n.id, n]));
+    const seen = new Set();
+    while (node.parent && !seen.has(node)) {
+        seen.add(node);
+        const parent = parents.get(node.parent);
+        if (!parent)
+            return '';
+        node = parent;
+    }
+    return str(node.floor);
+}
+function descendants(view, id) {
+    const found = new Set([id]);
+    const nodes = buildings(view);
+    for (const parent of found) {
+        for (const n of nodes)
+            if (parent && n.parent === parent)
+                found.add(idOf(n));
+    }
+    return found;
+}
+function place(view, node, key, target) {
+    const branch = descendants(view, idOf(node));
+    if (key === 'parent' && branch.has(target))
+        throw new Error('Parent cycle');
+    for (const n of buildings(view))
+        if (branch.has(idOf(n)))
+            delete n.floor;
+    delete node.parent;
+    node[key] = target;
+}
+function rename(root, path, next) {
+    const node = at(root, path), previous = idOf(node);
+    if (next === previous)
+        return;
+    if (!next.trim())
+        throw new Error('ID required');
+    const view = record(at(root, path.slice(0, 2)));
+    const collection = path[path.length - 2];
+    const peers = items(at(root, path.slice(0, -1)));
+    const building = view.layout === 'building' && ['groups', 'devices', 'clients'].includes(String(collection));
+    const occupied = building ? [...buildings(view), ...items(view.clients)] : peers;
+    const canBindStatic = collection === 'clients' && !previous;
+    if (occupied.some(v => v !== node && idOf(v) === next && !(canBindStatic && items(view.devices).includes(v)))) {
+        throw new Error(`Duplicate ID: ${next}`);
+    }
+    const replace = (n, key) => { if (previous && n[key] === previous)
+        n[key] = next; };
+    if (collection === 'views')
+        replace(record(root.appearance), 'default_view');
+    if (collection === 'floors')
+        for (const n of buildings(view))
+            replace(n, 'floor');
+    if (building && previous) {
+        for (const n of buildings(view))
+            replace(n, 'parent');
+        for (const c of items(view.connections).map(record)) {
+            replace(c, 'source');
+            replace(c, 'target');
         }
-        if (value !== null && typeof value === 'object') {
-            const schema = fields[kind === 'view' ? String(value.layout) : kind] ?? {};
-            const available = Object.keys(schema).filter(k => !(k in value));
-            const entries = Object.entries(value).filter(([k]) => kind !== 'card' || k !== 'type');
-            const body = b `${entries.map(([key, item]) => this.row(schema[key] ?? 'text', item, [...path, key], key))}
-        ${available.length ? b `<select aria-label="Add field" @change=${(e) => {
-                const el = e.target, key = el.value;
-                if (key)
-                    this.change([...path, key], initial(schema[key]));
-                el.value = '';
-            }}><option value="">Add field…</option>${available.map(k => b `<option>${k}</option>`)}</select>` : A}
-        ${kind === 'dictionary' ? b `<input placeholder="Observed AP identifier" aria-label="Observed AP identifier"
-          @change=${(e) => {
-                const el = e.target, key = el.value.trim();
-                if (key && !(key in value))
-                    this.change([...path, key], '');
-                el.value = '';
-            }}>` : A}`;
-            if (kind === 'card')
-                return body;
-            return b `<details><summary>${label}${value.name ? ` · ${value.name}` : ''}</summary>${body}</details>`;
+        replace(record(view.wan), 'source');
+        for (const c of items(view.clients).map(record)) {
+            replace(c, 'id');
+            const map = record(c.ap_map);
+            for (const key of Object.keys(map))
+                replace(map, key);
         }
-        if (choices[kind])
-            return b `<label>${label}<select .value=${value} @change=${(e) => set(e.target.value)}>
-      ${choices[kind].map(k => b `<option .selected=${value === k}>${k}</option>`)}</select></label>`;
-        if (kind === 'boolean')
-            return b `<label>${label}<input type="checkbox" .checked=${value} @change=${(e) => set(e.target.checked)}></label>`;
-        // Both floor and source accept shorthand strings in existing YAML.
-        const entity = kind === 'entity' || kind === 'source';
-        return b `<label>${label}<input type=${kind === 'number' ? 'number' : 'text'} list=${entity ? 'entities' : A}
-      .value=${String(value)} @change=${(e) => {
-            const el = e.target;
-            set(kind === 'number' ? el.valueAsNumber : el.value);
+        // A roaming entry can share its identity with a static device.
+        if (collection === 'clients')
+            for (const d of items(view.devices).map(record))
+                replace(d, 'id');
+    }
+    if (typeof node === 'string')
+        write(root, path, next);
+    else
+        record(node).id = next;
+}
+function removeNode(view, node, cascade) {
+    const id = idOf(node);
+    if (!id)
+        return;
+    const removed = cascade ? descendants(view, id) : new Set([id]);
+    if (!cascade)
+        for (const child of buildings(view).filter(n => n.parent === id)) {
+            place(view, child, node.parent ? 'parent' : 'floor', str(node.parent ?? node.floor));
+        }
+    for (const key of ['devices', 'groups', 'clients']) {
+        if (Array.isArray(view[key]))
+            view[key] = items(view[key]).filter(n => !removed.has(idOf(n)));
+    }
+    if (Array.isArray(view.connections))
+        view.connections = view.connections.filter(c => !removed.has(str(record(c).source)) && !removed.has(str(record(c).target)));
+    if (removed.has(str(record(view.wan).source)))
+        delete view.wan;
+    for (const c of items(view.clients).map(record)) {
+        const map = record(c.ap_map);
+        for (const [key, ap] of Object.entries(map))
+            if (removed.has(str(ap)))
+                delete map[key];
+    }
+}
+function linkConflict(view) {
+    const links = new Set(), ports = new Set();
+    for (const c of items(view.connections).map(record)) {
+        if (!c.source || !c.target)
+            continue;
+        const ends = [str(c.source), str(c.target)].sort();
+        const edge = JSON.stringify([c.type, ...ends]);
+        if (links.has(edge))
+            return `${ends.join(' ↔ ')} (×2)`;
+        links.add(edge);
+        for (const key of ['source', 'target']) {
+            const port = str(c[`${key}_port`]);
+            if (!port)
+                continue;
+            const endpoint = JSON.stringify([c[key], port]);
+            if (ports.has(endpoint))
+                return `${c[key]} · ${port} (×2)`;
+            ports.add(endpoint);
+        }
+    }
+    return '';
+}
+function outsideSubnet(address, subnet) {
+    const ipv4 = (s) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s) && s.split('.').every(p => Number(p) < 256)
+        ? s.split('.').reduce((n, p) => n * 256 + Number(p), 0) : undefined;
+    const [base, prefix] = subnet.split('/');
+    const ip = ipv4(address), network = ipv4(base);
+    if (ip === undefined || network === undefined || !/^\d+$/.test(prefix) || Number(prefix) > 32)
+        return false;
+    const block = 2 ** (32 - Number(prefix));
+    return Math.floor(ip / block) !== Math.floor(network / block);
+}
+
+class Controls {
+    data;
+    ha;
+    t;
+    set;
+    constructor(data, ha, t, set) {
+        this.data = data;
+        this.ha = ha;
+        this.t = t;
+        this.set = set;
+    }
+    input(path, label, type = 'text', onChange) {
+        return b `<label>${this.t(label)}<input type=${type} ?required=${path.at(-1) === 'id'} .value=${str(at(this.data, path))}
+      @change=${(event) => {
+            const el = event.target;
+            if (onChange) {
+                const accepted = onChange(el.value.trim());
+                if (accepted !== undefined)
+                    el.value = accepted;
+            }
+            else
+                this.set(path, el.value === '' ? undefined : type === 'number' ? el.valueAsNumber : el.value.trim());
         }}></label>`;
     }
-    row(kind, value, path, label) {
-        const index = path[path.length - 1];
-        const promote = () => {
-            const parent = path.slice(0, -1);
-            let items = this.draft;
-            for (const key of parent)
-                items = items[key];
-            if (!Array.isArray(items) || typeof index !== 'number' || index < 1)
-                return;
-            const ordered = [...items];
-            [ordered[index - 1], ordered[index]] = [ordered[index], ordered[index - 1]];
-            this.change(parent, ordered);
+    pick(label, selected, options, change, blank = true) {
+        const all = [...options];
+        if (selected && !all.some(([v]) => v === selected))
+            all.unshift([selected, selected]);
+        return b `<label>${this.t(label)}<select @change=${(e) => change(e.target.value)}>
+      ${blank ? b `<option value="" .selected=${!selected}>—</option>` : A}
+      ${all.map(([v, name]) => b `<option value=${v} .selected=${selected === v}>${name}</option>`)}
+    </select></label>`;
+    }
+    toggle(path, label, fallback = true) {
+        return b `<label class="check"><input type="checkbox" .checked=${Boolean(at(this.data, path) ?? fallback)}
+      @change=${(e) => this.set(path, e.target.checked)}>${this.t(label)}</label>`;
+    }
+    entity(id, label, change) {
+        const picker = customElements.get('ha-selector') ? b `<ha-selector .hass=${this.ha}
+      .selector=${{ entity: {} }} .value=${id || undefined} .label=${this.t(label)}
+      @value-changed=${(e) => { e.stopPropagation(); if ((e.detail.value ?? '') !== id)
+            change(e.detail.value ?? ''); }}></ha-selector>`
+            : b `<label>${this.t(label)}<input list="ib-entities" .value=${id}
+        @change=${(e) => change(e.target.value.trim())}></label>`;
+        return b `${picker}${id && !this.ha.states[id] ? b `<small class="warning">${this.t('Entity missing')}: ${id}</small>` : A}`;
+    }
+    icon(path) {
+        if (!customElements.get('ha-selector'))
+            return this.input(path, 'Icon');
+        return b `<ha-selector .hass=${this.ha} .selector=${{ icon: {} }} .value=${str(at(this.data, path)) || undefined}
+      .label=${this.t('Icon')} @value-changed=${(e) => {
+            e.stopPropagation();
+            if (str(e.detail.value) !== str(at(this.data, path)))
+                this.set(path, str(e.detail.value) || undefined);
+        }}></ha-selector>`;
+    }
+    values(path, label, suggestion) {
+        const list = items(at(this.data, path)).map(str);
+        const append = (v) => { if (v && !list.includes(v))
+            this.set(path, [...list, v]); };
+        return b `<fieldset><legend>${this.t(label)}</legend>
+      ${list.map((v, i) => b `<button title=${this.t('Remove')} @click=${() => this.set(path, list.filter((_, n) => n !== i))}>${v} ×</button>`)}
+      <label>${this.t('Add value')}<input @change=${(e) => { const el = e.target; append(el.value.trim()); el.value = ''; }}></label>
+      ${suggestion && !list.includes(suggestion) ? b `<button @click=${() => append(suggestion)}>${this.t('Use current value')}: ${suggestion}</button>` : A}
+    </fieldset>`;
+    }
+    source(path, label, kind = 'source', extras) {
+        const raw = at(this.data, path), obj = typeof raw === 'string' ? { entity: raw } : record(raw);
+        const id = str(obj.entity), attribute = str(obj.attribute);
+        const binding = { entity: id, attribute: attribute || undefined };
+        const reading = value(binding, this.ha.states);
+        const update = (key, v) => {
+            const next = { ...obj };
+            if (v)
+                next[key] = v;
+            else
+                delete next[key];
+            this.set(path, next);
         };
-        return b `<div class="row"><div class="field">${this.field(kind, value, path, label)}</div>
-      ${typeof index === 'number' && index > 0 ? b `<button aria-label=${`Move ${label} up`} @click=${promote}>↑</button>` : A}
-      <button aria-label=${`Remove ${label}`} @click=${() => this.change(path)}>×</button></div>`;
+        const attrs = Object.keys(this.ha.states[id]?.attributes ?? {});
+        const online = kind === 'mapping' ? mapped({ ...binding, online: items(obj.online).map(str), offline: items(obj.offline).map(str) }, this.ha.states) : undefined;
+        return b `<details><summary>${this.t(label)} <small>${id}</small>
+      ${online === undefined ? A : b `<span class=${online ? 'online' : 'offline'}>●</span>`}</summary>
+      ${this.entity(id, 'Entity', v => update('entity', v))}
+      ${this.pick('Attribute', attribute, attrs.map(a => [a, a]), v => update('attribute', v))}
+      ${id ? b `<small>${this.t('Current value')}: ${reading ?? '—'}</small>` : A}
+      ${kind === 'mapping' ? b `<p>${this.t('Status preview')}: ${online === undefined ? this.t('No status dot') : online ? '🟢 Online' : '🔴 Offline'}</p>` : A}
+      ${kind === 'mapping' ? b `${this.values([...path, 'online'], 'Online values', reading)}${this.values([...path, 'offline'], 'Offline values', reading)}` : A}
+      ${extras ?? A}
+      ${raw !== undefined ? b `<button @click=${() => this.set(path, undefined)}>${this.t('Remove')}</button>` : A}
+    </details>`;
+    }
+}
+
+const german = {
+    General: 'Allgemein', Views: 'Ansichten', Building: 'Gebäude', Topology: 'Topologie', Floors: 'Stockwerke',
+    Groups: 'Gruppen / Racks', Devices: 'Geräte', Connections: 'Verbindungen', Clients: 'Dynamische Clients',
+    Mobiles: 'Mobilgeräte', Services: 'Dienste', Appearance: 'Darstellung', Network: 'Netzwerkübersicht',
+    'Default view': 'Standardansicht', Tabs: 'Ansichtswechsel anzeigen', Language: 'Sprache', Automatic: 'Automatisch',
+    'Display name (optional)': 'Anzeigename (optional)', 'Hostname / ID *': 'Hostname / ID *', Type: 'Typ',
+    Icon: 'Symbol', Floor: 'Stockwerk', Parent: 'Übergeordnetes Gerät / Gruppe', Location: 'Standort',
+    'Roof label': 'Dachbeschriftung', 'Internet label': 'Internetbeschriftung', Subnet: 'Subnetz',
+    'Minimum height': 'Mindesthöhe', 'Wired spacing': 'LAN-Abstand', 'Wireless spacing': 'WLAN-Abstand',
+    'Show addresses': 'Adressen anzeigen', 'Show status': 'Status anzeigen', 'Show connections': 'Verbindungen anzeigen',
+    'Reset colors': 'Standardfarben', 'Static IP': 'Statische IP', 'Live IP': 'IP aus Entität',
+    'Detail entity': 'Entität für Mehr-Info', Attributes: 'Attribute', Attribute: 'Attribut', Entity: 'Entität',
+    'Entity state': 'Entitätszustand', 'Current value': 'Aktueller Wert', 'Entity missing': 'Entität fehlt',
+    'Not mapped': 'Nicht zugeordnet', 'Use current value': 'Aktuellen Wert übernehmen',
+    'Online values': 'Online-Werte', 'Offline values': 'Offline-Werte', Metrics: 'Messwerte', Unit: 'Einheit',
+    Label: 'Beschriftung', Presence: 'Anwesenheit', 'AP association': 'AP-Zuordnung', 'Observed AP': 'Beobachteter AP',
+    'Unknown AP': 'Unbekannter AP', Unassigned: 'Nicht zugeordnet', Omit: 'Ausblenden', Containers: 'Container',
+    'Name field': 'Namensfeld', 'Domain field': 'Domainfeld', Summary: 'Übersicht', 'Network label': 'Netzbeschriftung',
+    Add: 'Hinzufügen', Remove: 'Entfernen', Duplicate: 'Duplizieren', Back: 'Zurück', Search: 'Suchen',
+    'Move up': 'Nach oben', 'Move down': 'Nach unten', 'Add child': 'Untergerät hinzufügen',
+    'Add connection': 'Verbindung hinzufügen', From: 'Von', To: 'Nach', Port: 'Port', Ports: 'Portbelegung',
+    'View settings': 'Ansichtseinstellungen', 'Display settings': 'Anzeigeoptionen', 'Device template': 'Gerätevorlage',
+    'Use HA device': 'HA-Gerät übernehmen', 'Device registry unavailable': 'Kein Geräteverzeichnis im Frontend verfügbar',
+    'Review device': 'Gerät prüfen', 'Use entity': 'Entität übernehmen', 'Entity suggestions': 'Entitätsvorschläge',
+    'New device': 'Neues Gerät', 'Addresses': 'Adressen', 'Duplicate address': 'Doppelte Adresse',
+    'Outside subnet': 'Außerhalb des Subnetzes', 'Port or link conflict': 'Port- oder Verbindungskonflikt',
+    'Validation': 'Konfiguration prüfen', 'No entries': 'Keine Einträge', 'No warnings': 'Keine Hinweise',
+    'Last valid configuration remains in the preview': 'Die Vorschau zeigt die letzte gültige Konfiguration',
+    'Delete item?': 'Eintrag löschen?', 'Delete and keep children': 'Löschen und Kinder verschieben',
+    'Delete subtree': 'Mit Untergeräten löschen', Cancel: 'Abbrechen', Confirm: 'Bestätigen',
+    'Linked cables and mappings will be removed': 'Zugehörige Kabel und Zuordnungen werden entfernt',
+    'Move devices off this floor first': 'Zuerst Geräte und Gruppen auf ein anderes Stockwerk verschieben',
+    'Apply device': 'Gerät übernehmen', 'Select a device': 'Gerät auswählen', 'Add value': 'Wert hinzufügen',
+    'Linked entities': 'Zugehörige Entitäten', 'Add field': 'Feld hinzufügen', 'Add view': 'Ansicht hinzufügen',
+    server: 'Server', router: 'Router', switch: 'Switch', 'access-point': 'Access Point', nas: 'NAS', ups: 'USV',
+    camera: 'Kamera', phone: 'Smartphone', desktop: 'Desktop', service: 'Dienst', speaker: 'Lautsprecher',
+    doorbell: 'Türklingel', laptop: 'Laptop', vm: 'VM', container: 'Container', custom: 'Benutzerdefiniert',
+    'Home Assistant area': 'HA-Bereich', 'Source port': 'Quellport', 'Target port': 'Zielport',
+    'Connected device': 'Verbundenes Gerät', 'Keep children at the previous location': 'Kinder am bisherigen Standort behalten',
+    'Optional fallback when live IP is unavailable': 'Optionaler Ersatz bei fehlender Live-IP', 'Select': 'Auswählen',
+    'IP address': 'IP-Adresse', 'No connection': 'Keine Verbindung', 'Device details': 'Gerätedetails',
+    'Existing ID': 'ID bereits vorhanden', 'Custom type': 'Eigener Typ', 'Floor label': 'Stockwerksname',
+    'Relocate': 'Verschieben', 'Order': 'Reihenfolge', 'Child services': 'Untergeordnete Dienste',
+    'Area': 'Bereich', 'Model': 'Modell', 'Manufacturer': 'Hersteller', 'Unknown': 'Unbekannt',
+    'View': 'Ansicht', 'Device': 'Gerät', 'Unset': 'Nicht gesetzt', 'Port conflict': 'Portkonflikt',
+    'Edit': 'Bearbeiten', 'Group': 'Gruppe', 'Show': 'Anzeigen', 'Wireless': 'WLAN', 'Wired': 'LAN',
+    'Set as Internet gateway': 'Als Internet-Gateway verwenden', 'Reset spacing': 'Standardabstände',
+    'Connected to': 'Verbunden mit', 'Status preview': 'Statusvorschau', 'No status dot': 'Kein Statuspunkt',
+    Throughput: 'Durchsatz', 'Active ports': 'Aktive Ports', Battery: 'Akkustand', Runtime: 'Laufzeit', Memory: 'Arbeitsspeicher',
+    Storage: 'Speicherbelegung'
+};
+const translator = (language) => (key) => language?.toLowerCase().startsWith('de') ? german[key] ?? key : key;
+
+function networkPanel(view, states, t) {
+    const rows = [], warnings = [];
+    try {
+        const parsed = parseCard({ views: [view] }).views[0];
+        for (const id of parsed.config.entities)
+            if (!states[id])
+                warnings.push(`${t('Entity missing')}: ${id}`);
+        if (parsed.layout === 'building') {
+            const scene = resolve(parsed.config, states);
+            for (const client of parsed.config.clients) {
+                const key = value(client.ap, states);
+                if (key && !Object.hasOwn(client.ap_map, key))
+                    warnings.push(`${t('Unknown AP')}: ${client.id} · ${key}`);
+            }
+            for (const d of scene.devices)
+                rows.push({ id: d.id, address: d.address ?? '', place: d.parent ?? d.floor ?? '' });
+        }
+        else {
+            const scene = resolveTopology(parsed.config, states);
+            const visit = (node, parent) => {
+                rows.push({ id: node.name, address: node.externalIp ?? node.labels.join(' · '), place: parent });
+                node.children.forEach(child => visit(child, node.name));
+            };
+            [...scene.homes, ...scene.servers, ...scene.mobiles].forEach(n => visit(n, ''));
+        }
+    }
+    catch (e) {
+        warnings.push(String(e));
+        for (const d of items(view.devices).map(record))
+            rows.push({ id: idOf(d), address: str(d.ip), place: location(view, d) });
+    }
+    const seen = new Set();
+    for (const { id, address } of rows) {
+        if (!address)
+            continue;
+        if (seen.has(address))
+            warnings.push(`${t('Duplicate address')}: ${address}`);
+        seen.add(address);
+        if (outsideSubnet(address, str(view.subnet)))
+            warnings.push(`${t('Outside subnet')}: ${id} · ${address}`);
+    }
+    const conflict = linkConflict(view);
+    if (conflict)
+        warnings.push(`${t('Port or link conflict')}: ${conflict}`);
+    const ports = items(view.connections).map(record).filter(c => c.source_port || c.target_port);
+    return b `<h3>${t('Addresses')} <small>${view.subnet}</small></h3><div class="scroll"><table>
+    <tr><th>IP</th><th>${t('Device')}</th><th>${t('Location')}</th></tr>
+    ${rows.sort((a, b) => a.address.localeCompare(b.address, 'en', { numeric: true })).map(r => b `<tr><td>${r.address || '—'}</td><td>${r.id}</td><td>${r.place}</td></tr>`)}
+    </table></div><h3>${t('Ports')}</h3>${ports.length ? ports.map(c => b `<p>${c.source} [${c.source_port ?? '—'}] ↔ ${c.target} [${c.target_port ?? '—'}]</p>`) : t('No entries')}
+    <h3>${t('Validation')}</h3>${warnings.length ? warnings.map(w => b `<p class="warning">${w}</p>`) : t('No warnings')}`;
+}
+
+const editorStyles = i$6 `
+  :host{display:block;color:var(--primary-text-color);font:inherit;--edge:var(--divider-color,#8885);--bg:var(--card-background-color,#fff)}
+  *{box-sizing:border-box}header,.toolbar,.actions,.tile,.check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  header{margin:8px 0 16px}header strong{font-size:1.15em} h3{margin:14px 0 8px}small{color:var(--secondary-text-color);overflow-wrap:anywhere}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin:12px 0}
+  button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--edge);border-radius:8px;max-width:100%;padding:8px}
+  button,select,summary{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--primary-color)}
+  button:hover,.tile:focus-within{border-color:var(--primary-color)}button:disabled{opacity:.55}
+  .tile{padding:12px;text-align:start;min-height:44px}.tile ha-icon{color:var(--primary-color)}.tile small{margin-inline-start:auto}
+  label{display:grid;gap:3px;margin:8px 0;font-size:.92em}input,select{width:100%;min-width:0}input[type=checkbox]{width:auto}
+  ha-selector{display:block;margin:8px 0}.check{margin:12px 0}fieldset,details,.panel{min-width:0;margin:10px 0;border:1px solid var(--edge);border-radius:10px;padding:10px}
+  summary{font-weight:500;overflow-wrap:anywhere}summary small{font-weight:400}.row{display:flex;align-items:center;gap:4px;padding:3px 0}
+  .row .entry{flex:1;min-width:0;text-align:start;overflow-wrap:anywhere}.row button{min-height:36px}.row[draggable=true]{cursor:grab}
+  .warning,[role=alert]{color:var(--error-color,#b00020);overflow-wrap:anywhere}.online{color:#22a06b}.offline{color:#dc4545}
+  table{width:100%;border-collapse:collapse;font-size:.9em}td,th{text-align:start;padding:5px;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
+  .scroll{overflow:auto}.actions,.toolbar{margin:8px 0}.actions button:first-child{color:var(--primary-color)}
+`;
+
+// Templates suggest a label and unit; only the user selects an HA data source.
+const metricTemplates = {
+    router: [{ label: 'Throughput', unit: 'Mbit/s' }], switch: [{ label: 'Active ports' }],
+    'access-point': [{ label: 'Clients' }], ups: [{ label: 'Battery', unit: '%' }, { label: 'Runtime', unit: 'min' }],
+    server: [{ label: 'CPU', unit: '%' }, { label: 'Memory', unit: '%' }], vm: [{ label: 'CPU', unit: '%' }],
+    container: [{ label: 'Memory', unit: '%' }], nas: [{ label: 'Storage', unit: '%' }], phone: [{ label: 'Battery', unit: '%' }]
+};
+
+const stubConfig = () => ({ type: 'custom:infraboard-card', views: [{ id: 'home', name: 'Home', layout: 'building', floors: ['Ground floor'] }] });
+const sections = {
+    views: ['Views', 'mdi:view-dashboard'], settings: ['View settings', 'mdi:tune'], floors: ['Floors', 'mdi:layers'],
+    groups: ['Groups', 'mdi:server'], devices: ['Devices', 'mdi:devices'], connections: ['Connections', 'mdi:lan-connect'],
+    clients: ['Clients', 'mdi:wifi'], wan: ['WAN', 'mdi:web'], mobiles: ['Mobiles', 'mdi:cellphone'],
+    network: ['Network', 'mdi:ip-network'], appearance: ['Appearance', 'mdi:palette'], general: ['General', 'mdi:cog']
+};
+const options = (values) => values.map(v => [idOf(v), labelOf(v) === idOf(v) ? idOf(v) : `${labelOf(v)} (${idOf(v)})`]);
+class InfraBoardEditor extends i$3 {
+    static styles = editorStyles;
+    draft = stubConfig();
+    ha = { states: {} };
+    section = 'home';
+    viewIndex = 0;
+    selected;
+    search = '';
+    template = 'server';
+    addressMode;
+    error = '';
+    pendingDelete = false;
+    drag;
+    importing = false;
+    registryId = '';
+    importEntity = '';
+    importData = {};
+    lastValid = '';
+    set hass(ha) { this.ha = ha; this.requestUpdate(); }
+    setConfig(config) {
+        const snapshot = JSON.stringify(config);
+        if (snapshot === this.lastValid)
+            return;
+        this.draft = structuredClone(config);
+        this.lastValid = snapshot;
+        this.viewIndex = Math.min(this.viewIndex, Math.max(0, items(config.views).length - 1));
+        this.nav('home');
+        try {
+            parseCard(config);
+        }
+        catch (e) {
+            this.error = String(e);
+        }
+    }
+    get viewPath() { return ['views', this.viewIndex]; }
+    get view() { return record(at(this.draft, this.viewPath)); }
+    get t() { return translator(str(record(this.draft.appearance).language) || this.ha.locale?.language || this.ha.language); }
+    get controls() { return new Controls(this.draft, this.ha, this.t, (p, v) => this.set(p, v)); }
+    nav(section, path) {
+        this.section = section;
+        this.selected = path;
+        this.pendingDelete = false;
+        this.importing = false;
+        this.addressMode = undefined;
+        this.search = '';
+        this.requestUpdate();
+    }
+    edit(fn) {
+        const next = structuredClone(this.draft);
+        try {
+            fn(next);
+            this.draft = next;
+            parseCard(next);
+            for (const v of items(next.views)) {
+                const conflict = linkConflict(record(v));
+                if (conflict)
+                    throw new Error(`${this.t('Port or link conflict')}: ${conflict}`);
+            }
+            this.error = '';
+            this.lastValid = JSON.stringify(next);
+            this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: structuredClone(next) }, bubbles: true, composed: true }));
+        }
+        catch (e) {
+            this.error = e instanceof Error ? e.message : String(e);
+        }
+        this.requestUpdate();
+    }
+    set(path, value) { this.edit(d => write(d, path, value)); }
+    listPath() { return this.section === 'views' ? ['views'] : [...this.viewPath, this.section]; }
+    add(path, item) {
+        const index = items(at(this.draft, path)).length;
+        this.nav(this.section, [...path, index]);
+        this.set(this.selected, item);
+    }
+    newItem(kind, parent) {
+        const floor = idOf(items(this.view.floors)[0]);
+        switch (kind) {
+            case 'views': return { id: '', layout: 'building', floors: ['Ground floor'] };
+            case 'connections': return { source: parent ?? '', target: '', type: 'lan' };
+            case 'groups': return { id: '', floor };
+            case 'devices': return this.view.layout === 'topology' ? { id: '', type: 'server' } :
+                { id: '', type: parent ? 'service' : this.template, ...(parent ? { parent } : { floor }) };
+            case 'mobiles': return { id: '', presence: { entity: '', offline: [] } };
+            case 'clients': return { id: '', ap: { entity: '' }, ap_map: {} };
+            default: return { id: '' };
+        }
+    }
+    button(label, fn, icon) {
+        return b `<button type="button" @click=${fn}>${icon ? b `<ha-icon .icon=${icon}></ha-icon>` : A}${this.t(label)}</button>`;
+    }
+    selectView() {
+        return this.controls.pick('View', String(this.viewIndex), items(this.draft.views).map((v, i) => [String(i), labelOf(v) || '—']), s => { this.viewIndex = Number(s); this.nav('home'); }, false);
+    }
+    home() {
+        const keys = this.view.layout === 'topology' ? ['settings', 'devices', 'mobiles'] :
+            ['settings', 'floors', 'groups', 'devices', 'connections', 'clients', 'wan'];
+        return b `${this.selectView()}<div class="grid">${[...keys, 'network', 'appearance', 'views', 'general'].map(key => {
+            const [name, icon] = sections[key];
+            return b `<button class="tile" @click=${() => this.nav(key)}><ha-icon .icon=${icon}></ha-icon>
+        ${this.t(name)} <small>${Array.isArray(this.view[key]) ? items(this.view[key]).length : ''}</small></button>`;
+        })}</div>`;
+    }
+    reorder(path, index) {
+        const listPath = path.slice(0, -1), from = Number(path.at(-1)), list = [...items(at(this.draft, listPath))];
+        if (index < 0 || index >= list.length || index === from)
+            return;
+        const selectedView = items(this.draft.views)[this.viewIndex];
+        list.splice(index, 0, list.splice(from, 1)[0]);
+        if (listPath.length === 1 && listPath[0] === 'views')
+            this.viewIndex = list.indexOf(selectedView);
+        this.set(listPath, list);
+    }
+    drop(target, locationKey) {
+        const from = this.drag;
+        this.drag = undefined;
+        if (!from)
+            return;
+        if (locationKey) {
+            const dest = idOf(at(this.draft, target));
+            if (from.at(-2) === 'groups' && locationKey === 'parent' && target.at(-2) !== 'groups')
+                return;
+            this.edit(d => place(record(at(d, this.viewPath)), record(at(d, from)), locationKey, dest));
+        }
+        else if (JSON.stringify(from.slice(0, -1)) === JSON.stringify(target.slice(0, -1))) {
+            this.reorder(from, Number(target.at(-1)));
+        }
+    }
+    itemRow(path, label, icon, open, relocation = false, status) {
+        return b `<div class="row" draggable="true" @dragstart=${(e) => {
+            this.drag = path;
+            e.dataTransfer?.setData('text/plain', label);
+        }} @dragend=${() => { this.drag = undefined; }} @dragover=${(e) => e.preventDefault()}
+      @drop=${(e) => { e.preventDefault(); e.stopPropagation(); this.drop(path, relocation ? 'parent' : undefined); }}>
+      <button class="entry" @click=${open}><ha-icon .icon=${icon}></ha-icon> ${label || this.t('New device')}
+        ${status === undefined ? A : b `<span class=${status ? 'online' : 'offline'}>●</span>`}</button>
+      ${relocation ? A : b `<button title=${this.t('Move up')} @click=${() => this.reorder(path, Number(path.at(-1)) - 1)}>↑</button>
+        <button title=${this.t('Move down')} @click=${() => this.reorder(path, Number(path.at(-1)) + 1)}>↓</button>`}</div>`;
+    }
+    deviceTree() {
+        const view = this.view, nodes = buildings(view), floors = items(view.floors);
+        const visible = new Set();
+        for (const node of nodes) {
+            if (!`${labelOf(node)} ${idOf(node)}`.toLowerCase().includes(this.search.toLowerCase()))
+                continue;
+            let n = node;
+            while (n && !visible.has(n)) {
+                visible.add(n);
+                n = n.parent ? nodes.find(p => p.id === n.parent) : undefined;
+            }
+        }
+        const visited = new Set();
+        const tree = (n) => {
+            visited.add(n);
+            const group = items(view.groups).includes(n), section = group ? 'groups' : 'devices';
+            const path = [...this.viewPath, section, items(view[section]).indexOf(n)];
+            const binding = record(n.status);
+            const status = mapped({ entity: str(binding.entity), attribute: str(binding.attribute), online: items(binding.online).map(str), offline: items(binding.offline).map(str) }, this.ha.states);
+            return b `${this.itemRow(path, labelOf(n), str(n.icon) || icons[str(n.type)] || 'mdi:server', () => this.nav(section, path), true, status)}
+        <div style="padding-inline-start:12px">${nodes.filter(c => c.parent && c.parent === n.id && visible.has(c) && !visited.has(c)).map(tree)}</div>`;
+        };
+        return b `${floors.map((f, i) => b `<section class="panel" @dragover=${(e) => e.preventDefault()}
+      @drop=${(e) => { e.preventDefault(); this.drop([...this.viewPath, 'floors', i], 'floor'); }}>
+      <strong>${labelOf(f)}</strong>${nodes.filter(n => !n.parent && n.floor === idOf(f) && visible.has(n)).map(tree)}</section>`)}
+      ${nodes.filter(n => !visited.has(n) && visible.has(n)).map(n => visited.has(n) ? A : tree(n))}`;
+    }
+    listing() {
+        const path = this.listPath(), list = items(at(this.draft, path));
+        const physical = this.section === 'devices' && this.view.layout === 'building';
+        const name = (v) => {
+            const c = record(v);
+            return this.section === 'connections' ? `${c.source || '…'} → ${c.target || '…'} · ${c.type}` : labelOf(v);
+        };
+        const row = (v, i) => this.itemRow([...path, i], name(v), sections[this.section][1], () => this.nav(this.section, [...path, i]));
+        const matches = (v) => name(v).toLowerCase().includes(this.search.toLowerCase());
+        const sources = new Set(list.map(c => str(record(c).source)));
+        return b `<div class="toolbar">
+      ${physical ? this.controls.pick('Device template', this.template, Object.keys(icons).concat('custom').map(k => [k, this.t(k)]), v => { this.template = v; this.requestUpdate(); }, false) : A}
+      ${this.button('Add', () => this.add(path, this.newItem(this.section)), 'mdi:plus')}
+      ${physical ? this.button('Use HA device', () => {
+            this.importing = true;
+            this.registryId = '';
+            this.importEntity = '';
+            this.importData = this.newItem('devices');
+            this.requestUpdate();
+        }) : A}
+      </div><label>${this.t('Search')}<input type="search" .value=${this.search} @input=${(e) => { this.search = e.target.value; this.requestUpdate(); }}></label>
+      ${physical ? this.deviceTree() : this.section === 'connections' ? [...sources].map(s => b `<section><h3>${s}</h3>
+        ${list.map((v, i) => str(record(v).source) === s && matches(v) ? row(v, i) : A)}</section>`) :
+            list.map((v, i) => matches(v) ? row(v, i) : A)}
+      ${!list.length ? b `<small>${this.t('No entries')}</small>` : A}`;
+    }
+    registry() {
+        const registry = Object.values(this.ha.devices ?? {});
+        const device = registry.find(d => d.id === this.registryId);
+        const linked = Object.entries(this.ha.entities ?? {}).filter(([, e]) => e.device_id === device?.id && device);
+        const name = device?.name_by_user || device?.name || str(this.ha.states[this.importEntity]?.attributes.friendly_name);
+        const form = new Controls(this.importData, this.ha, this.t, (p, v) => { write(this.importData, p, v); this.requestUpdate(); });
+        const chooseEntity = (id) => { this.importEntity = id; this.requestUpdate(); };
+        const setBinding = (field) => {
+            if (field === 'metrics')
+                this.importData.metrics = [...items(this.importData.metrics), { entity: this.importEntity }];
+            else
+                this.importData[field] = field === 'detail_entity' ? this.importEntity : { entity: this.importEntity };
+            this.requestUpdate();
+        };
+        return b `<h3>${this.t('Review device')}</h3>
+      ${registry.length ? this.controls.pick('Select a device', this.registryId, registry.map(d => [d.id, d.name_by_user || d.name || d.id]), v => { this.registryId = v; this.importEntity = ''; this.importData = this.newItem('devices'); this.requestUpdate(); }) : this.t('Device registry unavailable')}
+      ${device ? b `<p>${[device.manufacturer, device.model, this.ha.areas?.[device.area_id ?? '']?.name].filter(Boolean).join(' · ')}</p>` : A}
+      ${linked.length ? form.pick('Linked entities', this.importEntity, linked.map(([id]) => [id, id]), chooseEntity)
+            : form.entity(this.importEntity, 'Use entity', chooseEntity)}
+      ${this.importEntity ? b `<div class="actions">${[['status', 'Status'], ['ip_entity', 'Live IP'], ['metrics', 'Metrics'], ['detail_entity', 'Detail entity']]
+            .map(([k, l]) => this.button(l, () => setBinding(k)))}</div>` : A}
+      ${form.input(['id'], 'Hostname / ID *')}${form.input(['name'], 'Display name (optional)')}
+      ${name ? b `<button @click=${() => { this.importData.name = name; this.requestUpdate(); }}>${name}</button>` : A}
+      ${form.pick('Floor', str(this.importData.floor), options(items(this.view.floors)), v => { this.importData.floor = v; this.requestUpdate(); })}
+      ${this.importData.status ? form.source(['status'], 'Status', 'mapping') : A}
+      ${this.importData.ip_entity ? form.source(['ip_entity'], 'Live IP') : A}
+      ${items(this.importData.metrics).map((_, i) => form.source(['metrics', i], 'Metrics', 'metric', b `
+        ${form.input(['metrics', i, 'label'], 'Label')}${form.input(['metrics', i, 'unit'], 'Unit')}`))}
+      ${this.importData.detail_entity ? b `<p>${this.t('Detail entity')}: ${this.importData.detail_entity}</p>` : A}
+      <div class="actions"><button ?disabled=${(!device && !this.importEntity) || !this.importData.id} @click=${() => {
+            this.add(this.listPath(), structuredClone(this.importData));
+        }}>${this.t('Apply device')}</button>${this.button('Cancel', () => this.nav('devices'))}</div>`;
+    }
+    general() {
+        const p = ['appearance'], app = record(this.draft.appearance), c = this.controls;
+        return b `${c.pick('Default view', str(app.default_view), options(items(this.draft.views)), v => this.set([...p, 'default_view'], v || undefined))}
+      ${c.toggle([...p, 'tabs'], 'Tabs')}
+      ${c.pick('Language', str(app.language), [['', 'Auto'], ['en', 'English'], ['de', 'Deutsch']], v => this.set([...p, 'language'], v || undefined), false)}`;
+    }
+    appearance() {
+        const c = this.controls, path = this.viewPath, colors = record(record(this.draft.appearance).colors);
+        return b `${this.view.layout === 'building' ? b `${c.toggle([...path, 'show_address'], 'Show addresses')}
+      ${c.toggle([...path, 'show_status'], 'Show status')}${c.toggle([...path, 'show_connections'], 'Show connections')}` : A}
+      ${c.input(['appearance', 'internet_label'], 'Internet label')}
+      <div class="grid">${Object.entries(defaultColors).map(([key, fallback]) => b `<label>${key.toUpperCase()}
+        <input type="color" .value=${str(colors[key]) || fallback} @change=${(e) => this.set(['appearance', 'colors', key], e.target.value)}></label>`)}</div>
+      ${this.button('Reset colors', () => this.set(['appearance', 'colors'], undefined))}`;
+    }
+    identity(path, label = 'Display name (optional)') {
+        const c = this.controls;
+        return b `${c.input([...path, 'id'], 'Hostname / ID *', 'text', v => {
+            this.edit(d => rename(d, path, v));
+            return idOf(at(this.draft, path));
+        })}
+      ${c.input([...path, 'name'], label)}`;
+    }
+    settings(path) {
+        const view = record(at(this.draft, path)), c = this.controls;
+        return b `${this.identity(path)}
+      ${c.pick('Type', str(view.layout), [['building', this.t('Building')], ['topology', this.t('Topology')]], v => this.set([...path, 'layout'], v), false)}
+      ${c.icon([...path, 'icon'])}
+      ${view.layout === 'building' ? b `${c.input([...path, 'title'], 'Roof label')}${c.input([...path, 'subnet'], 'Subnet')}` : A}`;
+    }
+    placement(path, group) {
+        const node = record(at(this.draft, path)), view = this.view, exclusions = descendants(view, idOf(node));
+        const parents = (group ? items(view.groups) : buildings(view)).filter(v => !exclusions.has(idOf(v)));
+        const choices = [...options(items(view.floors)).map(([id, label]) => [`floor:${id}`, `${this.t('Floor')} · ${label}`]),
+            ...options(parents).map(([id, label]) => [`parent:${id}`, `${this.t('Parent')} · ${label}`])];
+        return this.controls.pick('Location', node.parent ? `parent:${node.parent}` : `floor:${node.floor ?? ''}`, choices, v => {
+            const key = v.startsWith('parent:') ? 'parent' : 'floor';
+            this.edit(d => place(record(at(d, this.viewPath)), record(at(d, path)), key, v.slice(key.length + 1)));
+        }, false);
+    }
+    connection(path) {
+        const c = this.controls, node = record(at(this.draft, path)), devices = options(items(this.view.devices));
+        return b `${c.pick('From', str(node.source), devices.filter(([v]) => v !== node.target), v => this.set([...path, 'source'], v))}
+      ${c.input([...path, 'source_port'], 'Source port')}
+      ${c.pick('To', str(node.target), devices.filter(([v]) => v !== node.source), v => this.set([...path, 'target'], v))}
+      ${c.input([...path, 'target_port'], 'Target port')}
+      ${c.pick('Type', str(node.type), [['lan', 'LAN'], ['wlan', 'WLAN']], v => this.set([...path, 'type'], v), false)}`;
+    }
+    metrics(path) {
+        const c = this.controls, list = items(at(this.draft, path));
+        const type = str(record(at(this.draft, path.slice(0, -1))).type);
+        return b `<details><summary>${this.t('Metrics')} (${list.length})</summary>${list.map((v, i) => {
+            const p = [...path, i];
+            return b `<div draggable="true" @dragstart=${(e) => { this.drag = p; e.dataTransfer?.setData('text/plain', String(i)); }}
+        @dragover=${(e) => e.preventDefault()} @drop=${(e) => { e.preventDefault(); this.drop(p); }}
+        @dragend=${() => { this.drag = undefined; }}>
+        ${c.source(p, str(record(v).label) || 'Entity', 'metric', b `${c.input([...p, 'label'], 'Label')}${c.input([...p, 'unit'], 'Unit')}
+          ${this.button('Move up', () => this.reorder(p, i - 1))}${this.button('Move down', () => this.reorder(p, i + 1))}`)}</div>`;
+        })}<div class="actions">${this.button('Add', () => this.set(path, [...list, { entity: '' }]))}
+      ${(metricTemplates[type] ?? []).map(m => this.button(m.label, () => this.set(path, [...list, { ...m, label: this.t(m.label), entity: '' }])))}
+      </div></details>`;
+    }
+    device(path, client = false) {
+        const n = record(at(this.draft, path)), c = this.controls;
+        const types = Object.keys(icons).concat('custom');
+        const isCustom = !types.includes(str(n.type)) || n.type === 'custom';
+        const links = items(this.view.connections).map(record).filter(link => link.source === n.id || link.target === n.id);
+        const linked = () => {
+            const id = idOf(n);
+            this.nav('connections');
+            this.add(this.listPath(), this.newItem('connections', id));
+        };
+        return b `${this.identity(path)}
+      ${c.pick('Type', isCustom ? 'custom' : str(n.type), types.map(v => [v, this.t(v)]), v => this.set([...path, 'type'], v), false)}
+      ${isCustom ? c.input([...path, 'type'], 'Custom type') : A}
+      ${!client ? this.placement(path, false) : A}${c.icon([...path, 'icon'])}
+      ${this.address(path)}
+      ${c.input([...path, 'domain'], 'Domain')}${c.source([...path, 'status'], 'Status', 'mapping')}
+      ${this.metrics([...path, 'metrics'])}${c.entity(str(n.detail_entity), 'Detail entity', v => this.set([...path, 'detail_entity'], v || undefined))}
+      ${n.type === 'router' && n.id && !client ? this.button('Set as Internet gateway', () => this.set([...this.viewPath, 'wan'], { ...record(this.view.wan), type: 'copper', source: n.id })) : A}
+      ${client ? this.roaming(path) : b `<p>${this.t('Connections')}: ${links.map(l => l.source === n.id ? l.target : l.source).join(', ') || '—'}</p>
+        ${n.id ? c.pick('Connected to', '', options(items(this.view.devices).filter(v => idOf(v) !== n.id &&
+            !links.some(l => l.source === idOf(v) || l.target === idOf(v)))), v => {
+            if (v)
+                this.set([...this.viewPath, 'connections'], [...items(this.view.connections), { source: v, target: idOf(n), type: 'lan' }]);
+        }) : A}
+        <div class="actions"><button ?disabled=${!n.id} @click=${linked}>${this.t('Add connection')}</button>
+        <button ?disabled=${!n.id} @click=${() => this.add(this.listPath(), this.newItem('devices', idOf(n)))}>${this.t('Add child')}</button></div>`}`;
+    }
+    address(path) {
+        const node = record(at(this.draft, path)), c = this.controls;
+        const mode = this.addressMode ?? (node.ip_entity ? 'entity' : node.ip ? 'static' : 'none');
+        return b `${c.pick('IP address', mode, [['none', this.t('Unset')], ['static', this.t('Static IP')], ['entity', this.t('Live IP')]], v => {
+            this.addressMode = v;
+            this.edit(d => {
+                const n = record(at(d, path));
+                if (v !== 'entity')
+                    delete n.ip_entity;
+                if (v === 'none')
+                    delete n.ip;
+            });
+        }, false)}
+      ${mode === 'entity' ? c.source([...path, 'ip_entity'], 'Live IP') : A}
+      ${mode !== 'none' ? c.input([...path, 'ip'], mode === 'entity' ? 'Optional fallback when live IP is unavailable' : 'Static IP') : A}`;
+    }
+    roaming(path) {
+        const c = this.controls, n = record(at(this.draft, path)), map = record(n.ap_map);
+        const aps = options(items(this.view.devices).filter(v => record(v).type === 'access-point'));
+        return b `${c.source([...path, 'ap'], 'AP association')}${c.source([...path, 'presence'], 'Presence', 'mapping')}
+      <section class="panel">${Object.entries(map).map(([key, v]) => b `${c.pick(key, str(v), aps, ap => this.set([...path, 'ap_map', key], ap))}
+        ${this.button('Remove', () => this.set([...path, 'ap_map', key], undefined))}`)}
+        <label>${this.t('Observed AP')}<input @change=${(e) => {
+            const el = e.target, key = el.value.trim();
+            if (key && !Object.hasOwn(map, key))
+                this.set([...path, 'ap_map', key], aps[0]?.[0] ?? '');
+            el.value = '';
+        }}></label></section>
+      ${c.pick('Unknown AP', str(this.view.unknown_ap) || 'unassigned', [['unassigned', this.t('Unassigned')], ['omit', this.t('Omit')]], v => this.set([...this.viewPath, 'unknown_ap'], v), false)}`;
+    }
+    topology(path, kind) {
+        const n = record(at(this.draft, path)), c = this.controls, kids = items(n.children);
+        return b `${this.identity(path)}${kind === 'devices' ? c.pick('Type', str(n.type), [['building', this.t('Building')], ['server', this.t('server')]], v => this.set([...path, 'type'], v), false) : A}
+      ${['icon', 'hostname', 'ip', 'domain', 'subnet'].map((key, i) => c.input([...path, key], ['Icon', 'Hostname', 'Static IP', 'Domain', 'Subnet'][i]))}
+      ${c.source([...path, 'ip_entity'], 'Live IP')}${c.source([...path, 'status'], 'Status', 'mapping')}
+      ${c.entity(str(n.detail_entity), 'Detail entity', v => this.set([...path, 'detail_entity'], v || undefined))}
+      ${c.values([...path, 'summary'], 'Summary')}${kind === 'mobiles' ? b `${c.source([...path, 'presence'], 'Presence', 'mapping')}
+        ${c.source([...path, 'network'], 'Network label')}` : A}
+      ${c.source([...path, 'containers'], 'Containers', 'containers', b `${c.input([...path, 'containers', 'name_key'], 'Name field')}
+        ${c.input([...path, 'containers', 'domain_key'], 'Domain field')}`)}
+      <h3>${this.t('Child services')}</h3>${kids.map((k, i) => this.itemRow([...path, 'children', i], labelOf(k), 'mdi:cube-outline', () => this.nav(this.section, [...path, 'children', i])))}
+      ${this.button('Add child', () => this.add([...path, 'children'], { id: '' }))}`;
+    }
+    wan() {
+        const p = [...this.viewPath, 'wan'], n = record(this.view.wan), c = this.controls;
+        return b `${c.pick('From', str(n.source), options(items(this.view.devices)), v => this.set(p, v ? { ...n, type: 'copper', source: v } : undefined))}
+      ${n.source ? c.input([...p, 'label'], 'Label') : A}`;
+    }
+    duplicate(path) {
+        const original = at(this.draft, path);
+        const copy = typeof original === 'string' ? { id: original } : structuredClone(record(original));
+        const peers = items(at(this.draft, path.slice(0, -1)));
+        const occupied = new Set([...peers, ...buildings(this.view), ...items(this.view.clients)].map(idOf));
+        let id = `${idOf(copy) || 'device'}-copy`;
+        while (occupied.has(id))
+            id += '-copy';
+        copy.id = id;
+        this.add(path.slice(0, -1), copy);
+    }
+    deleteItem(path, cascade) {
+        const kind = String(path.at(-2)), node = at(this.draft, path);
+        if (kind === 'floors' && buildings(this.view).some(d => location(this.view, d) === idOf(node))) {
+            this.error = this.t('Move devices off this floor first');
+            this.pendingDelete = false;
+            this.requestUpdate();
+            return;
+        }
+        const parent = kind === 'children' ? path.slice(0, -2) : undefined;
+        this.nav(this.section, parent);
+        this.edit(d => {
+            const view = record(at(d, this.viewPath));
+            if (view.layout === 'building' && ['devices', 'groups'].includes(kind) && idOf(node))
+                removeNode(view, record(at(d, path)), cascade);
+            else {
+                if (kind === 'views' && record(d.appearance).default_view === idOf(node))
+                    delete record(d.appearance).default_view;
+                write(d, path, undefined);
+            }
+        });
+        this.viewIndex = Math.max(0, Math.min(this.viewIndex, items(this.draft.views).length - 1));
+    }
+    detail(path) {
+        const kind = String(path.at(-2)), n = at(this.draft, path); this.controls;
+        let fields;
+        switch (kind) {
+            case 'views':
+                fields = this.settings(path);
+                break;
+            case 'floors': {
+                const floor = typeof n === 'string' ? { id: n } : record(n);
+                const field = (key, label, type = 'text') => b `<label>${this.t(label)}<input type=${type} .value=${str(floor[key])}
+          @change=${(e) => {
+                    const v = e.target.value, obj = { ...floor };
+                    if (v)
+                        obj[key] = type === 'number' ? Number(v) : v;
+                    else
+                        delete obj[key];
+                    this.set(path, obj);
+                }}></label>`;
+                fields = b `<label>ID *<input .value=${idOf(n)} @change=${(e) => this.edit(d => rename(d, path, e.target.value.trim()))}></label>
+          ${field('label', 'Floor label')}${field('min_height', 'Minimum height', 'number')}
+          ${field('lan_gap', 'Wired spacing', 'number')}${field('wlan_gap', 'Wireless spacing', 'number')}
+          ${this.button('Reset spacing', () => { const copy = { ...floor }; delete copy.lan_gap; delete copy.wlan_gap; delete copy.min_height; this.set(path, copy); })}`;
+                break;
+            }
+            case 'groups':
+                fields = b `${this.identity(path)}${this.placement(path, true)}`;
+                break;
+            case 'connections':
+                fields = this.connection(path);
+                break;
+            case 'clients':
+                fields = this.device(path, true);
+                break;
+            default: fields = this.view.layout === 'topology' ? this.topology(path, kind) : this.device(path);
+        }
+        const hasChildren = idOf(n) && buildings(this.view).some(child => child.parent === idOf(n));
+        return b `${fields}<div class="actions">${kind === 'connections' ? A : this.button('Duplicate', () => this.duplicate(path))}
+      <button ?disabled=${kind === 'views' && items(this.draft.views).length < 2} @click=${() => { this.pendingDelete = true; this.requestUpdate(); }}>${this.t('Remove')}</button></div>
+      ${this.pendingDelete ? b `<section class="panel"><strong>${this.t('Delete item?')}</strong><p>${this.t('Linked cables and mappings will be removed')}</p>
+        ${this.button(hasChildren ? 'Delete and keep children' : 'Confirm', () => this.deleteItem(path, false))}
+        ${hasChildren ? this.button('Delete subtree', () => this.deleteItem(path, true)) : A}
+        ${this.button('Cancel', () => { this.pendingDelete = false; this.requestUpdate(); })}</section>` : A}`;
+    }
+    back() {
+        if (this.selected?.at(-2) === 'children')
+            this.nav(this.section, this.selected.slice(0, -2));
+        else
+            this.nav(this.selected || this.importing ? this.section : 'home');
     }
     render() {
-        return b `${this.field('card', this.draft, [], 'Card')}
-      ${this.message ? b `<p role="alert">${this.message}</p>` : A}
-      <datalist id="entities">${Object.keys(this.states).sort().map(id => b `<option value=${id}>${this.states[id]?.attributes.friendly_name ?? ''}</option>`)}</datalist>`;
+        let body;
+        if (this.selected)
+            body = i$1(JSON.stringify(this.selected), this.detail(this.selected));
+        else if (this.importing)
+            body = this.registry();
+        else
+            switch (this.section) {
+                case 'home':
+                    body = this.home();
+                    break;
+                case 'general':
+                    body = this.general();
+                    break;
+                case 'appearance':
+                    body = this.appearance();
+                    break;
+                case 'network':
+                    body = networkPanel(this.view, this.ha.states, this.t);
+                    break;
+                case 'settings':
+                    body = this.settings(this.viewPath);
+                    break;
+                case 'wan':
+                    body = this.wan();
+                    break;
+                default: body = this.listing();
+            }
+        return b `<header>${this.section !== 'home' ? this.button('Back', () => this.back(), 'mdi:arrow-left') : A}
+      <strong>${this.section === 'home' ? 'InfraBoard' : this.t(sections[this.section][0])}</strong>
+      <small>${this.selected ? labelOf(at(this.draft, this.selected)) : labelOf(this.view)}</small></header>
+      ${body}${this.error ? b `<p role="alert">${this.error}<br>${this.t('Last valid configuration remains in the preview')}</p>` : A}
+      ${!customElements.get('ha-selector') ? b `<datalist id="ib-entities">${Object.entries(this.ha.states).map(([id, e]) => b `<option value=${id}>${e?.attributes.friendly_name}</option>`)}</datalist>` : A}`;
     }
 }
 if (!customElements.get('infraboard-editor'))
     customElements.define('infraboard-editor', InfraBoardEditor);
 
-class InfraBoardCard extends i {
+/**
+ * @license
+ * Copyright 2018 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */const n="important",i=" !"+n,o=e(class extends i$2{constructor(t$1){if(super(t$1),t$1.type!==t.ATTRIBUTE||"style"!==t$1.name||t$1.strings?.length>2)throw Error("The `styleMap` directive must be used in the `style` attribute and must be the only part in the attribute.")}render(t){return Object.keys(t).reduce((e,r)=>{const s=t[r];return null==s?e:e+`${r=r.includes("-")?r:r.replace(/(?:^(webkit|moz|ms|o)|)(?=[A-Z])/g,"-$&").toLowerCase()}:${s};`},"")}update(e,[r]){const{style:s}=e.element;if(void 0===this.ft)return this.ft=new Set(Object.keys(r)),this.render(r);for(const t of this.ft)null==r[t]&&(this.ft.delete(t),t.includes("-")?s.removeProperty(t):s[t]=null);for(const t in r){const e=r[t];if(null!=e){this.ft.add(t);const r="string"==typeof e&&e.endsWith(i);t.includes("-")||r?s.setProperty(t,r?e.slice(0,-11):e,r?n:""):s[t]=e;}}return E}});
+
+class InfraBoardCard extends i$3 {
     static styles = styles;
     static getConfigElement() { return document.createElement('infraboard-editor'); }
     static getStubConfig() { return stubConfig(); }
@@ -903,10 +1681,10 @@ class InfraBoardCard extends i {
             return;
         if (this.active.layout === 'building') {
             const g = layout(resolve(this.active.config, this.states));
-            this.scene = { width: g.width, height: g.height, content: diagram(g) };
+            this.scene = { width: g.width, height: g.height, content: diagram(g, this.config?.internetLabel) };
         }
         else
-            this.scene = topologyDiagram(resolveTopology(this.active.config, this.states));
+            this.scene = topologyDiagram(resolveTopology(this.active.config, this.states), this.config?.internetLabel);
         this.requestUpdate();
     }
     getCardSize() {
@@ -931,7 +1709,8 @@ class InfraBoardCard extends i {
         return b `${this.config.tabs && this.config.views.length > 1 ? b `<nav aria-label="Infrastructure views">
       ${this.config.views.map(v => b `<button aria-pressed=${v === this.active} @click=${() => { this.active = v; this.refresh(); }}>
         ${v.icon ? b `<ha-icon .icon=${v.icon}></ha-icon>` : A}${v.config.name}</button>`)}</nav>` : A}
-      <div @click=${this.details} @keydown=${this.details}>${this.scene.content}</div>`;
+      <div style=${o(Object.fromEntries(Object.entries(this.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}
+        @click=${this.details} @keydown=${this.details}>${this.scene.content}</div>`;
     }
 }
 if (!customElements.get('infraboard-card'))
