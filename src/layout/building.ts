@@ -13,7 +13,7 @@ function labelWidth(text:string, bold:boolean) {
   return Math.ceil(textContext.measureText(text).width);
 }
 
-export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>model.expand_metrics) {
+export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>model.expand_metrics, availableWidth=0) {
   const rows = new Map<string, Row>();
   const floors: Frame[] = [], groups: Frame[] = [];
   const paths: { d: string; ink: Ink; flow?:'forward'|'reverse' }[] = [];
@@ -64,7 +64,10 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
     return Math.max(0,inset-28) + Math.max(0,peers-3)*5;
   }
   const extra = 60 + [...model.groups, ...devices].reduce((max,node) => Math.max(max,extraWidth(node)),0);
-  const width = 480 + shift + 2*extra;
+  // Share added dashboard width between larger labels and wider device columns.
+  const baseWidth = 480 + shift + 2*extra;
+  const growth = Math.round(Math.max(0,availableWidth-baseWidth)*0.7);
+  const width = baseWidth + growth;
   function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style']) {
     const expanded = device.readings.length > 1 && isExpanded(device.id);
     const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
@@ -116,13 +119,15 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
 
   let top = 65;
   const waves: { x: number; y: number; active:boolean }[] = [];
-  const wiredWidth = 188 + extra;
+  const wiredWidth = 232 + extra + Math.round(growth*0.55);
+  const wirelessLeft = left + wiredWidth + 33;
+  const wirelessRight = width - 16;
   for (const floor of model.floors) {
     let y = top+25, wirelessY = y;
     const members = devices.filter(d => d.floor === floor.id && !d.parent);
     const placeWireless = (d: LiveDevice) => {
-      const bottom = row(d, left+221+extra, wirelessY, 181+extra, 28, 'card');
-      wirelessY = logical(d, left+221+extra, bottom, left+402+2*extra) + (floor.wlan_gap ?? 8);
+      const bottom = row(d, wirelessLeft, wirelessY, wirelessRight-wirelessLeft, 28, 'card');
+      wirelessY = logical(d, wirelessLeft, bottom, wirelessRight) + (floor.wlan_gap ?? 8);
     };
     for (const ap of members.filter(d => d.type === 'access-point')) {
       y = Math.max(y, wirelessY);
@@ -152,7 +157,7 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
     let end = Math.max(y+3, wirelessY+8, top+(floor.min_height ?? 80));
     for (const rack of racks) {
       const rackTop = Math.max(y, wirelessY) + 10;
-      y = group(rack.id, rack.name, left, rackTop, left+wiredWidth+24) + 5;
+      y = group(rack.id, rack.name, left, rackTop, left+wiredWidth+52) + 5;
       end = Math.max(end, y+6);
     }
     floors.push({ x: 5, y: top, w: width-10, h: end-top, label: floor.label });
@@ -188,8 +193,25 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
     }
   }
   const router = model.wan && rows.get(model.wan.source);
-  const wan = router && model.wan ? { x: width-30, y: center(router)-4, label: model.wan.label } : undefined;
-  if (router && wan) addPath(`M${router.x+router.w} ${wan.y} H${wan.x-13}`, 'wan');
+  function routeWan(source:Row, label:string) {
+    // Outer frames are added first, so nested sources also clear the whole rack.
+    const rack = groups.find(f=>source.y>=f.y && source.y+source.h<=f.y+f.h && source.x>=f.x && source.x<f.x+f.w);
+    const x=width-30, startY=center(source)-4;
+    let y=startY;
+    if (rack) {
+      for (const r of rows.values()) {
+        if (r.y>=rack.y && r.y+r.h<=rack.y+rack.h && r.x>=rack.x && r.x<rack.x+rack.w) y=Math.max(y,center(r));
+      }
+    }
+    const bend=rack ? rack.x+rack.w+14 : source.x+source.w;
+    const middle=(bend+x-13)/2;
+    const start=`M${source.x+source.w} ${startY}` + (rack ? ` H${bend} V${y}` : '');
+    const gap=model.wanOnline===false ? ` H${middle-10} M${middle+10} ${y}` : '';
+    const d=`${start}${gap} H${x-13}`;
+    addPath(d,'wan');
+    return {x,y,label,middle,d,online:model.wanOnline};
+  }
+  const wan = router && model.wan ? routeWan(router,model.wan.label) : undefined;
   return { width, height: top+8, labelX: left-4, title: model.title, floors, groups, rows: [...rows.values()],
     showAddress: model.show_address, showStatus: model.show_status, subnet:model.show_subnet ? model.subnet : undefined,
     paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined };

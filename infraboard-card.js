@@ -240,7 +240,7 @@ function parseConfig(input) {
         const w = object(v.wan, 'wan'), from = text(w.source, 'wan.source');
         if (!deviceIds.has(from) || w.type !== 'copper')
             fail('wan', 'expected a device source and copper type');
-        wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL' };
+        wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL', status: mapping(w.status, 'wan.status') };
     }
     const unknown_ap = v.unknown_ap ?? 'unassigned';
     function visible(key, fallback = true) {
@@ -398,7 +398,7 @@ function resolve(config, states) {
         for (const d of devices)
             if (d.parent === id)
                 hidden.add(d.id);
-    return { ...config, floors, devices: devices.filter(d => !hidden.has(d.id)),
+    return { ...config, floors, wanOnline: mapped(config.wan?.status, states), devices: devices.filter(d => !hidden.has(d.id)),
         connections: connections.filter(c => !hidden.has(c.source) && !hidden.has(c.target)) };
 }
 
@@ -410,7 +410,7 @@ function labelWidth(text, bold) {
     textContext.font = bold ? 'bold 13px Arial' : '12px Arial';
     return Math.ceil(textContext.measureText(text).width);
 }
-function layout(model, isExpanded = () => model.expand_metrics) {
+function layout(model, isExpanded = () => model.expand_metrics, availableWidth = 0) {
     const rows = new Map();
     const floors = [], groups = [];
     const paths = [];
@@ -459,7 +459,10 @@ function layout(model, isExpanded = () => model.expand_metrics) {
         return Math.max(0, inset - 28) + Math.max(0, peers - 3) * 5;
     }
     const extra = 60 + [...model.groups, ...devices].reduce((max, node) => Math.max(max, extraWidth(node)), 0);
-    const width = 480 + shift + 2 * extra;
+    // Share added dashboard width between larger labels and wider device columns.
+    const baseWidth = 480 + shift + 2 * extra;
+    const growth = Math.round(Math.max(0, availableWidth - baseWidth) * 0.7);
+    const width = baseWidth + growth;
     function row(device, x, y, w, headerHeight, style) {
         const expanded = device.readings.length > 1 && isExpanded(device.id);
         const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
@@ -510,13 +513,15 @@ function layout(model, isExpanded = () => model.expand_metrics) {
     }
     let top = 65;
     const waves = [];
-    const wiredWidth = 188 + extra;
+    const wiredWidth = 232 + extra + Math.round(growth * 0.55);
+    const wirelessLeft = left + wiredWidth + 33;
+    const wirelessRight = width - 16;
     for (const floor of model.floors) {
         let y = top + 25, wirelessY = y;
         const members = devices.filter(d => d.floor === floor.id && !d.parent);
         const placeWireless = (d) => {
-            const bottom = row(d, left + 221 + extra, wirelessY, 181 + extra, 28, 'card');
-            wirelessY = logical(d, left + 221 + extra, bottom, left + 402 + 2 * extra) + (floor.wlan_gap ?? 8);
+            const bottom = row(d, wirelessLeft, wirelessY, wirelessRight - wirelessLeft, 28, 'card');
+            wirelessY = logical(d, wirelessLeft, bottom, wirelessRight) + (floor.wlan_gap ?? 8);
         };
         for (const ap of members.filter(d => d.type === 'access-point')) {
             y = Math.max(y, wirelessY);
@@ -549,7 +554,7 @@ function layout(model, isExpanded = () => model.expand_metrics) {
         let end = Math.max(y + 3, wirelessY + 8, top + (floor.min_height ?? 80));
         for (const rack of racks) {
             const rackTop = Math.max(y, wirelessY) + 10;
-            y = group(rack.id, rack.name, left, rackTop, left + wiredWidth + 24) + 5;
+            y = group(rack.id, rack.name, left, rackTop, left + wiredWidth + 52) + 5;
             end = Math.max(end, y + 6);
         }
         floors.push({ x: 5, y: top, w: width - 10, h: end - top, label: floor.label });
@@ -586,9 +591,26 @@ function layout(model, isExpanded = () => model.expand_metrics) {
         }
     }
     const router = model.wan && rows.get(model.wan.source);
-    const wan = router && model.wan ? { x: width - 30, y: center(router) - 4, label: model.wan.label } : undefined;
-    if (router && wan)
-        addPath(`M${router.x + router.w} ${wan.y} H${wan.x - 13}`, 'wan');
+    function routeWan(source, label) {
+        // Outer frames are added first, so nested sources also clear the whole rack.
+        const rack = groups.find(f => source.y >= f.y && source.y + source.h <= f.y + f.h && source.x >= f.x && source.x < f.x + f.w);
+        const x = width - 30, startY = center(source) - 4;
+        let y = startY;
+        if (rack) {
+            for (const r of rows.values()) {
+                if (r.y >= rack.y && r.y + r.h <= rack.y + rack.h && r.x >= rack.x && r.x < rack.x + rack.w)
+                    y = Math.max(y, center(r));
+            }
+        }
+        const bend = rack ? rack.x + rack.w + 14 : source.x + source.w;
+        const middle = (bend + x - 13) / 2;
+        const start = `M${source.x + source.w} ${startY}` + (rack ? ` H${bend} V${y}` : '');
+        const gap = model.wanOnline === false ? ` H${middle - 10} M${middle + 10} ${y}` : '';
+        const d = `${start}${gap} H${x - 13}`;
+        addPath(d, 'wan');
+        return { x, y, label, middle, d, online: model.wanOnline };
+    }
+    const wan = router && model.wan ? routeWan(router, model.wan.label) : undefined;
     return { width, height: top + 8, labelX: left - 4, title: model.title, floors, groups, rows: [...rows.values()],
         showAddress: model.show_address, showStatus: model.show_status, subnet: model.show_subnet ? model.subnet : undefined,
         paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined };
@@ -623,15 +645,18 @@ const styles = i$6 `
   .metric-tools { display:flex; justify-content:flex-end; padding:2px 6px; }
   .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
+  .wan-pulse { display:none; }
   @media (prefers-reduced-motion:no-preference) {
     .animated { --flow-period:1.4s; }
     .animated .poe { animation:ib-power var(--flow-period) linear infinite; }
     .animated .poe.reverse { animation-direction:reverse; }
+    .animated .wan-pulse { display:inline; animation:ib-wan var(--flow-period) linear infinite; }
     .animated .wlan-active path { animation:ib-radio var(--flow-period) linear infinite; }
     .animated .wlan-active path:nth-of-type(2) { animation-delay:calc(var(--flow-period) / 4); }
     .animated .wlan-active path:nth-of-type(3) { animation-delay:calc(var(--flow-period) / 2); }
   }
   @keyframes ib-power { to { stroke-dashoffset:-12; } }
+  @keyframes ib-wan { from { stroke-dashoffset:12; } to { stroke-dashoffset:-100; } }
   @keyframes ib-radio {
     0%, 50%, 100% { stroke:var(--infraboard-wlan,#8995a5); }
     25% { stroke:var(--infraboard-lan,#3788d8); }
@@ -670,7 +695,8 @@ function renderRow(r, g) {
   </g>`;
 }
 function diagram(g, internetLabel = 'Internet', animations = true, toolbar = A) {
-    const colors = { lan: 'var(--infraboard-lan,#3788d8)', logical: 'var(--infraboard-wlan,#8995a5)', wan: 'var(--infraboard-wan,#d97706)' };
+    const colors = { lan: 'var(--infraboard-lan,#3788d8)', logical: 'var(--infraboard-wlan,#8995a5)',
+        wan: g.wan?.online === false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };
     return b `<ha-card>${toolbar}<svg class=${animations ? 'animated' : ''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <path d=${`M5 65 L${g.width / 2} 5 L${g.width - 5} 65 Z`} fill="none" stroke="#64748b"/>
     <text x=${g.width / 2} y=${g.subnet ? 40 : 46} font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
@@ -684,11 +710,18 @@ function diagram(g, internetLabel = 'Internet', animations = true, toolbar = A) 
     ${g.waves.map(p => w `<g class=${p.active ? 'wlan-active' : ''} transform=${`translate(${p.x} ${p.y}) rotate(90)`} fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7">
       <path d="M-3 5 Q0 2 3 5"/><path d="M-7 0 Q0 -7 7 0"/><path d="M-11 -5 Q0 -15 11 -5"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
+    ${g.wan?.online ? w `<g class="wan-pulse" fill="none" stroke="#fff4d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d=${g.wan.d} pathLength="100" stroke-dasharray="12 100" opacity=".35"/>
+      <path d=${g.wan.d} pathLength="100" stroke-dasharray="6 106" opacity=".55"/>
+      <path d=${g.wan.d} pathLength="100" stroke-dasharray="2 110"/>
+    </g>` : A}
+    ${g.wan?.online === false ? w `<path transform=${`translate(${g.wan.middle} ${g.wan.y})`}
+      d="M-5 -5 L5 5 M-5 5 L5 -5" stroke=${colors.wan} stroke-width="2.5" stroke-linecap="round"/>` : A}
     ${g.rows.map(r => renderRow(r, g))}
     ${g.wan ? w `<g transform=${`translate(${g.wan.x} ${g.wan.y})`}>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <text y="-16" font-size="10" text-anchor="middle">${internetLabel}</text>
-      <text x="-47" y="13" style="fill:var(--infraboard-wan,#d97706)" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : A}
+      <text x=${g.wan.middle - g.wan.x} y="16" style="fill:var(--infraboard-wan,#d97706)" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : A}
   </svg></ha-card>`;
 }
 
@@ -1598,7 +1631,8 @@ class InfraBoardEditor extends i$3 {
     wan() {
         const p = [...this.viewPath, 'wan'], n = record(this.view.wan), c = this.controls;
         return b `${c.pick('From', str(n.source), options(items(this.view.devices)), v => this.set(p, v ? { ...n, type: 'copper', source: v } : undefined))}
-      ${n.source ? c.input([...p, 'label'], 'Label') : A}`;
+      ${n.source ? b `${c.input([...p, 'label'], 'Label')}
+        ${c.source([...p, 'status'], 'Status', 'mapping')}` : A}`;
     }
     duplicate(path) {
         const original = at(this.draft, path);
@@ -1736,6 +1770,23 @@ class InfraBoardCard extends i$3 {
     scene;
     expansions = new Map();
     language;
+    availableWidth = 0;
+    resizeObserver = new ResizeObserver(([entry]) => {
+        const width = Math.round(entry.contentRect.width);
+        if (!width || width === this.availableWidth)
+            return;
+        this.availableWidth = width;
+        if (this.active?.layout === 'building')
+            this.refresh();
+    });
+    connectedCallback() {
+        super.connectedCallback();
+        this.resizeObserver.observe(this);
+    }
+    disconnectedCallback() {
+        this.resizeObserver.disconnect();
+        super.disconnectedCallback();
+    }
     setConfig(input) {
         const config = parseCard(input);
         for (const id of this.expansions.keys()) {
@@ -1766,7 +1817,7 @@ class InfraBoardCard extends i$3 {
             const view = this.active.config;
             const expansion = this.expansions.get(view.id) ?? { all: view.expand_metrics, overrides: new Set() };
             this.expansions.set(view.id, expansion);
-            const g = layout(resolve(view, this.states), id => expansion.all !== expansion.overrides.has(id));
+            const g = layout(resolve(view, this.states), id => expansion.all !== expansion.overrides.has(id), this.availableWidth);
             const expandable = g.rows.filter(row => row.device.readings.length > 1);
             const allOpen = expandable.every(row => row.expanded);
             const t = translator(this.config?.language ?? this.language);

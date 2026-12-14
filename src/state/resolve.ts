@@ -54,7 +54,7 @@ export function resolve(config: Building, states: States) {
   const hidden = new Set(devices.filter(d=>d.wireless && d.online===false).map(d=>d.id));
   // Keep containment and cable endpoints consistent if a wireless host disappears.
   for (const id of hidden) for (const d of devices) if (d.parent===id) hidden.add(d.id);
-  return { ...config, floors, devices:devices.filter(d=>!hidden.has(d.id)),
+  return { ...config, floors, wanOnline:mapped(config.wan?.status,states), devices:devices.filter(d=>!hidden.has(d.id)),
     connections:connections.filter(c=>!hidden.has(c.source) && !hidden.has(c.target)) };
 }
 export type Resolved = ReturnType<typeof resolve>;

@@ -30,15 +30,18 @@ export const styles = css`
   .metric-tools { display:flex; justify-content:flex-end; padding:2px 6px; }
   .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
   .poe { stroke:var(--infraboard-poe,#facc15); stroke-dasharray:4 8; pointer-events:none; }
+  .wan-pulse { display:none; }
   @media (prefers-reduced-motion:no-preference) {
     .animated { --flow-period:1.4s; }
     .animated .poe { animation:ib-power var(--flow-period) linear infinite; }
     .animated .poe.reverse { animation-direction:reverse; }
+    .animated .wan-pulse { display:inline; animation:ib-wan var(--flow-period) linear infinite; }
     .animated .wlan-active path { animation:ib-radio var(--flow-period) linear infinite; }
     .animated .wlan-active path:nth-of-type(2) { animation-delay:calc(var(--flow-period) / 4); }
     .animated .wlan-active path:nth-of-type(3) { animation-delay:calc(var(--flow-period) / 2); }
   }
   @keyframes ib-power { to { stroke-dashoffset:-12; } }
+  @keyframes ib-wan { from { stroke-dashoffset:12; } to { stroke-dashoffset:-100; } }
   @keyframes ib-radio {
     0%, 50%, 100% { stroke:var(--infraboard-wlan,#8995a5); }
     25% { stroke:var(--infraboard-lan,#3788d8); }
@@ -77,7 +80,8 @@ function renderRow(r: Row, g: Geometry) {
   </g>`;
 }
 export function diagram(g: Geometry, internetLabel = 'Internet', animations=true, toolbar:TemplateResult|typeof nothing=nothing) {
-  const colors = { lan:'var(--infraboard-lan,#3788d8)', logical:'var(--infraboard-wlan,#8995a5)', wan:'var(--infraboard-wan,#d97706)' };
+  const colors = { lan:'var(--infraboard-lan,#3788d8)', logical:'var(--infraboard-wlan,#8995a5)',
+    wan:g.wan?.online===false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };
   return html`<ha-card>${toolbar}<svg class=${animations?'animated':''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <path d=${`M5 65 L${g.width/2} 5 L${g.width-5} 65 Z`} fill="none" stroke="#64748b"/>
     <text x=${g.width/2} y=${g.subnet ? 40 : 46} font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
@@ -91,10 +95,17 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
     ${g.waves.map(p => svg`<g class=${p.active?'wlan-active':''} transform=${`translate(${p.x} ${p.y}) rotate(90)`} fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7">
       <path d="M-3 5 Q0 2 3 5"/><path d="M-7 0 Q0 -7 7 0"/><path d="M-11 -5 Q0 -15 11 -5"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
+    ${g.wan?.online ? svg`<g class="wan-pulse" fill="none" stroke="#fff4d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d=${g.wan.d} pathLength="100" stroke-dasharray="12 100" opacity=".35"/>
+      <path d=${g.wan.d} pathLength="100" stroke-dasharray="6 106" opacity=".55"/>
+      <path d=${g.wan.d} pathLength="100" stroke-dasharray="2 110"/>
+    </g>` : nothing}
+    ${g.wan?.online===false ? svg`<path transform=${`translate(${g.wan.middle} ${g.wan.y})`}
+      d="M-5 -5 L5 5 M-5 5 L5 -5" stroke=${colors.wan} stroke-width="2.5" stroke-linecap="round"/>` : nothing}
     ${g.rows.map(r => renderRow(r,g))}
     ${g.wan ? svg`<g transform=${`translate(${g.wan.x} ${g.wan.y})`}>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <text y="-16" font-size="10" text-anchor="middle">${internetLabel}</text>
-      <text x="-47" y="13" style="fill:var(--infraboard-wan,#d97706)" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : nothing}
+      <text x=${g.wan.middle-g.wan.x} y="16" style="fill:var(--infraboard-wan,#d97706)" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : nothing}
   </svg></ha-card>`;
 }

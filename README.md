@@ -57,7 +57,13 @@ these settings to preserve the approved floor proportions as clients move.
   motion for the whole card. Disabled animations and the system reduced-motion
   preference both leave the segments visible but stationary.
   Optional `wan: {source, type: copper, label}`
-  draws the horizontal Internet link.
+  draws the Internet link. For a rack source the line turns down outside
+  the rack and reaches the globe at the last device row. Under **WAN → Status**
+  select a connection entity and map its online and offline values separately
+  from the router status. `wan.status` uses the same mapping as device status.
+  Online links carry a warm-white pulse when motion is enabled. Offline links
+  have a red break and cross. Unmapped or unknown links remain static orange.
+  There is no WAN status dot.
 
   ```yaml
   connections:

@@ -19,7 +19,7 @@ export interface Building {
   subnet?:string; show_subnet:boolean;
   id: string; title: string; name: string; floors: Floor[];
   devices: Device[]; groups: Group[]; connections: Connection[]; clients: Client[];
-  unknown_ap: 'unassigned' | 'omit'; wan?: { source: string; label: string };
+  unknown_ap: 'unassigned' | 'omit'; wan?: { source: string; label: string; status?: Mapping };
   entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean; expand_metrics: boolean;
 }
 
@@ -116,7 +116,7 @@ export function parseConfig(input: unknown): Building {
   if (v.wan !== undefined) {
     const w = object(v.wan, 'wan'), from = text(w.source, 'wan.source');
     if (!deviceIds.has(from) || w.type !== 'copper') fail('wan', 'expected a device source and copper type');
-    wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL' };
+    wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL', status:mapping(w.status,'wan.status') };
   }
   const unknown_ap = v.unknown_ap ?? 'unassigned';
   function visible(key: string, fallback=true) {

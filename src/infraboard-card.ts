@@ -19,6 +19,22 @@ export class InfraBoardCard extends LitElement {
   private scene?: { width:number; height:number; content:TemplateResult; toolbarHeight?:number };
   private expansions=new Map<string,{all:boolean; overrides:Set<string>}>();
   private language?:string;
+  private availableWidth=0;
+  private readonly resizeObserver=new ResizeObserver(([entry])=>{
+    const width=Math.round(entry.contentRect.width);
+    if (!width || width===this.availableWidth) return;
+    this.availableWidth=width;
+    if (this.active?.layout==='building') this.refresh();
+  });
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.resizeObserver.observe(this);
+  }
+  disconnectedCallback() {
+    this.resizeObserver.disconnect();
+    super.disconnectedCallback();
+  }
 
   setConfig(input: unknown) {
     const config = parseCard(input);
@@ -48,7 +64,7 @@ export class InfraBoardCard extends LitElement {
       const view=this.active.config;
       const expansion=this.expansions.get(view.id) ?? {all:view.expand_metrics,overrides:new Set<string>()};
       this.expansions.set(view.id,expansion);
-      const g = layout(resolve(view,this.states),id=>expansion.all!==expansion.overrides.has(id));
+      const g = layout(resolve(view,this.states),id=>expansion.all!==expansion.overrides.has(id),this.availableWidth);
       const expandable=g.rows.filter(row=>row.device.readings.length>1);
       const allOpen=expandable.every(row=>row.expanded);
       const t=translator(this.config?.language ?? this.language);

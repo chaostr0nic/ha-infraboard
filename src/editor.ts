@@ -352,7 +352,8 @@ export class InfraBoardEditor extends LitElement {
   private wan() {
     const p=[...this.viewPath,'wan'], n=record(this.view.wan), c=this.controls;
     return html`${c.pick('From',str(n.source),options(items(this.view.devices)),v=>this.set(p,v?{...n,type:'copper',source:v}:undefined))}
-      ${n.source?c.input([...p,'label'],'Label'):nothing}`;
+      ${n.source?html`${c.input([...p,'label'],'Label')}
+        ${c.source([...p,'status'],'Status','mapping')}`:nothing}`;
   }
   private duplicate(path:Path) {
     const original=at(this.draft,path);

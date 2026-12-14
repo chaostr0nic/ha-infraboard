@@ -61,3 +61,7 @@ glyph rendering still needs an in-dashboard check.
 ## 0.5.3
 - [x] Increase device padding and align branch cables with the resized rows.
 - [x] Document placement requirements for Home Assistant's native Layout tab.
+
+## 0.5.4
+- [x] Widen wired rows and racks and adapt the house and both columns to dashboard width changes.
+- [x] Route WAN around the rack to its last row and show independent online, offline and unknown states on the cable.
