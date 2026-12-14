@@ -254,9 +254,9 @@ function parseConfig(input) {
         fail('unknown_ap', 'expected unassigned or omit');
     return { id: text(v.id, 'view.id'), name: displayName(v, 'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
         floors, devices, groups, connections, clients, unknown_ap, wan, entities,
-        subnet: optional(v.subnet, 'subnet'), compact_layout: visible('compact_layout'), show_subnet: visible('show_subnet'),
+        subnet: optional(v.subnet, 'subnet'), show_subnet: visible('show_subnet'),
         show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections'),
-        expand_metrics: visible('expand_metrics', false), wide_layout: visible('wide_layout', false) };
+        expand_metrics: visible('expand_metrics', false) };
 }
 
 function parseTopology(view) {
@@ -406,8 +406,8 @@ const metricLineHeight = 15;
 const textContext = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
 function labelWidth(text, bold) {
     if (!textContext)
-        return text.length * (bold ? 7 : 6);
-    textContext.font = bold ? 'bold 11px Arial' : '10.5px Arial';
+        return text.length * (bold ? 8 : 7);
+    textContext.font = bold ? 'bold 13px Arial' : '12px Arial';
     return Math.ceil(textContext.measureText(text).width);
 }
 function layout(model, isExpanded = () => model.expand_metrics) {
@@ -458,19 +458,19 @@ function layout(model, isExpanded = () => model.expand_metrics) {
             byId.get(c.source)?.parent === node.parent && byId.get(c.target)?.parent === node.parent).length;
         return Math.max(0, inset - 28) + Math.max(0, peers - 3) * 5;
     }
-    const extra = [...model.groups, ...devices].reduce((max, node) => Math.max(max, extraWidth(node)), 0) + (model.wide_layout ? 60 : 0);
+    const extra = 60 + [...model.groups, ...devices].reduce((max, node) => Math.max(max, extraWidth(node)), 0);
     const width = 480 + shift + 2 * extra;
     function row(device, x, y, w, headerHeight, style) {
         const expanded = device.readings.length > 1 && isExpanded(device.id);
         const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
         const textInset = style === 'child' ? 20 : style === 'rack' ? 26 : 30;
-        const available = Math.max(12, w - textInset - (model.show_status && !device.wireless && (model.compact_layout || device.online !== undefined) ? 16 : 6));
+        const available = Math.max(12, w - textInset - (model.show_status && !device.wireless ? 16 : 6));
         const addressWidth = address ? labelWidth(address, false) : 0;
         const stackedAddress = Boolean(address && available - addressWidth - 4 < 38);
         const nameSpace = !address || stackedAddress ? available : available - addressWidth - 4;
         const headerLines = Math.max(1, Math.ceil(labelWidth(device.name, true) / nameSpace))
             + (stackedAddress ? Math.ceil(addressWidth / available) : 0);
-        headerHeight += (headerLines - 1) * metricLineHeight;
+        headerHeight += (headerLines - 1) * 17;
         const detailLines = expanded ? device.readings.length : Math.min(device.readings.length, 1);
         const h = headerHeight + (detailLines ? detailLines * metricLineHeight + 4 : 0);
         rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight, stackedAddress, address });
@@ -499,7 +499,7 @@ function layout(model, isExpanded = () => model.expand_metrics) {
         const rowEnd = right - 13 - Math.max(10, (laneCount - 1) * 5);
         for (const d of members) {
             const bottom = row(d, x + 13, y, rowEnd - x - 13, 19, 'rack');
-            y = logical(d, x + 13, bottom + (children(d.id).length ? 2 : 0), rowEnd) + (model.compact_layout ? 2 : 3);
+            y = logical(d, x + 13, bottom + (children(d.id).length ? 2 : 0), rowEnd) + 2;
         }
         for (const nested of model.groups.filter(g => g.parent === id)) {
             y = group(nested.id, nested.name, x + 8, y, right - 8) + 4;
@@ -589,7 +589,7 @@ function layout(model, isExpanded = () => model.expand_metrics) {
     if (router && wan)
         addPath(`M${router.x + router.w} ${wan.y} H${wan.x - 13}`, 'wan');
     return { width, height: top + 8, labelX: left - 4, title: model.title, floors, groups, rows: [...rows.values()],
-        showAddress: model.show_address, showStatus: model.show_status, compact: model.compact_layout, subnet: model.show_subnet ? model.subnet : undefined,
+        showAddress: model.show_address, showStatus: model.show_status, subnet: model.show_subnet ? model.subnet : undefined,
         paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined };
 }
 
@@ -600,22 +600,24 @@ const icons = {
     speaker: 'mdi:speaker', laptop: 'mdi:laptop', phone: 'mdi:cellphone', vm: 'mdi:desktop-classic', container: 'mdi:docker'
 };
 const styles = i$6 `
-  :host { display:block; color:var(--primary-text-color); }
+  :host { display:flex; flex-direction:column; height:100%; min-width:0; color:var(--primary-text-color); }
+  .scene, ha-card { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
+  nav, .metric-tools { flex:none; }
   ha-card { overflow:hidden; }
-  ha-card > svg { width:100%; height:auto; display:block; font-family:var(--paper-font-body1_-_font-family, Arial,sans-serif); }
+  ha-card > svg { flex:1 1 auto; min-height:0; width:100%; height:auto; display:block; font-family:var(--paper-font-body1_-_font-family, Arial,sans-serif); }
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
   [data-detail], [data-expand] { cursor:pointer; }
-  .device-lines { font:11px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
+  .device-lines { font:13px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
   .metric-line { overflow:hidden; }
-  .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:10.5px; }
+  .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:12px; }
   .device-header.stacked { flex-direction:column; align-items:stretch; justify-content:center; gap:1px; }
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
-  .metric-line { font-size:10.5px; }
+  .metric-line { font-size:12px; }
   .metric-line span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .metric-tools { display:flex; justify-content:flex-end; padding:2px 6px; }
   .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
@@ -645,7 +647,7 @@ function renderRow(r, g) {
     const iconX = x + (r.style === 'child' ? 1 : 7);
     const textX = x + (r.style === 'child' ? 20 : inline ? 26 : 30);
     const readings = r.expanded ? d.readings : d.readings.slice(0, 1);
-    const inset = g.showStatus && !d.wireless && (g.compact || d.online !== undefined) ? 16 : 6;
+    const inset = g.showStatus && !d.wireless ? 16 : 6;
     const expandable = d.readings.length > 1;
     return w `<g aria-label=${d.name} data-expand=${expandable ? d.id : A} role=${expandable ? 'button' : A}
     tabindex=${expandable ? '0' : A} aria-expanded=${expandable ? String(r.expanded) : A}>
@@ -1087,9 +1089,7 @@ class Controls {
 }
 
 const german = {
-    'Compact device rows': 'Kompaktes Gerätelayout',
     'Show subnet in roof': 'Subnetz im Dach anzeigen',
-    'Wide and compact layout': 'Breite, kompakte Ansicht',
     Animations: 'Animationen', 'Expand metrics by default': 'Alle Metriken standardmäßig anzeigen',
     'Show all metrics': 'Alle Metriken anzeigen', 'Collapse all metrics': 'Alle Metriken einklappen',
     General: 'Allgemein', Views: 'Ansichten', Building: 'Gebäude', Topology: 'Topologie', Floors: 'Stockwerke',
@@ -1463,8 +1463,6 @@ class InfraBoardEditor extends i$3 {
     appearance() {
         const c = this.controls, path = this.viewPath, colors = record(record(this.draft.appearance).colors);
         return b `${this.view.layout === 'building' ? b `${c.toggle([...path, 'show_address'], 'Show addresses')}
-      ${c.toggle([...path, 'wide_layout'], 'Wide and compact layout', false)}
-      ${c.toggle([...path, 'compact_layout'], 'Compact device rows')}
       ${c.toggle([...path, 'show_subnet'], 'Show subnet in roof')}
       ${c.toggle([...path, 'show_status'], 'Show status')}${c.toggle([...path, 'show_connections'], 'Show connections')}
       ${c.toggle([...path, 'expand_metrics'], 'Expand metrics by default', false)}` : A}
@@ -1781,6 +1779,9 @@ class InfraBoardCard extends i$3 {
             this.scene = topologyDiagram(resolveTopology(this.active.config, this.states), this.config?.internetLabel);
         this.requestUpdate();
     }
+    getGridOptions() {
+        return { columns: 12, rows: 12, min_columns: 6, min_rows: 4 };
+    }
     getCardSize() {
         if (!this.scene)
             return 1;
@@ -1811,7 +1812,7 @@ class InfraBoardCard extends i$3 {
         return b `${this.config.tabs && this.config.views.length > 1 ? b `<nav aria-label="Infrastructure views">
       ${this.config.views.map(v => b `<button aria-pressed=${v === this.active} @click=${() => { this.active = v; this.refresh(); }}>
         ${v.icon ? b `<ha-icon .icon=${v.icon}></ha-icon>` : A}${v.config.name}</button>`)}</nav>` : A}
-      <div style=${o(Object.fromEntries(Object.entries(this.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}
+      <div class="scene" style=${o(Object.fromEntries(Object.entries(this.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}
         @click=${this.details} @keydown=${this.details}>${this.scene.content}</div>`;
     }
 }

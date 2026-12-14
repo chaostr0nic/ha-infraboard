@@ -223,8 +223,6 @@ export class InfraBoardEditor extends LitElement {
   private appearance() {
     const c=this.controls, path=this.viewPath, colors=record(record(this.draft.appearance).colors);
     return html`${this.view.layout==='building'?html`${c.toggle([...path,'show_address'],'Show addresses')}
-      ${c.toggle([...path,'wide_layout'],'Wide and compact layout',false)}
-      ${c.toggle([...path,'compact_layout'],'Compact device rows')}
       ${c.toggle([...path,'show_subnet'],'Show subnet in roof')}
       ${c.toggle([...path,'show_status'],'Show status')}${c.toggle([...path,'show_connections'],'Show connections')}
       ${c.toggle([...path,'expand_metrics'],'Expand metrics by default',false)}`:nothing}

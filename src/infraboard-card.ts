@@ -60,6 +60,9 @@ export class InfraBoardCard extends LitElement {
     } else this.scene = topologyDiagram(resolveTopology(this.active.config,this.states),this.config?.internetLabel);
     this.requestUpdate();
   }
+  getGridOptions() {
+    return { columns:12, rows:12, min_columns:6, min_rows:4 };
+  }
   getCardSize() {
     if (!this.scene) return 1;
     const width = this.clientWidth || this.scene.width;
@@ -85,7 +88,7 @@ export class InfraBoardCard extends LitElement {
     return html`${this.config.tabs && this.config.views.length > 1 ? html`<nav aria-label="Infrastructure views">
       ${this.config.views.map(v => html`<button aria-pressed=${v === this.active} @click=${() => {this.active=v; this.refresh();}}>
         ${v.icon ? html`<ha-icon .icon=${v.icon}></ha-icon>` : nothing}${v.config.name}</button>`)}</nav>` : nothing}
-      <div style=${styleMap(Object.fromEntries(Object.entries(this.config.colors).map(([k,v])=>[`--infraboard-${k}`,v])))}
+      <div class="scene" style=${styleMap(Object.fromEntries(Object.entries(this.config.colors).map(([k,v])=>[`--infraboard-${k}`,v])))}
         @click=${this.details} @keydown=${this.details}>${this.scene.content}</div>`;
   }
 }

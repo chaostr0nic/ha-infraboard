@@ -8,22 +8,24 @@ export const icons: Record<string,string> = {
   speaker: 'mdi:speaker', laptop: 'mdi:laptop', phone: 'mdi:cellphone', vm:'mdi:desktop-classic', container:'mdi:docker'
 };
 export const styles = css`
-  :host { display:block; color:var(--primary-text-color); }
+  :host { display:flex; flex-direction:column; height:100%; min-width:0; color:var(--primary-text-color); }
+  .scene, ha-card { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
+  nav, .metric-tools { flex:none; }
   ha-card { overflow:hidden; }
-  ha-card > svg { width:100%; height:auto; display:block; font-family:var(--paper-font-body1_-_font-family, Arial,sans-serif); }
+  ha-card > svg { flex:1 1 auto; min-height:0; width:100%; height:auto; display:block; font-family:var(--paper-font-body1_-_font-family, Arial,sans-serif); }
   text { fill:currentColor; }
   .secondary { fill:var(--secondary-text-color,var(--infraboard-wlan,#8995a5)); }
   .frame { stroke:#64748b; stroke-opacity:.6; }
   [data-detail], [data-expand] { cursor:pointer; }
-  .device-lines { font:11px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
+  .device-lines { font:13px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
   .metric-line { overflow:hidden; }
-  .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:10.5px; }
+  .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:12px; }
   .device-header.stacked { flex-direction:column; align-items:stretch; justify-content:center; gap:1px; }
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
-  .metric-line { font-size:10.5px; }
+  .metric-line { font-size:12px; }
   .metric-line span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .metric-tools { display:flex; justify-content:flex-end; padding:2px 6px; }
   .metric-tools button { font:inherit; font-size:.8em; min-height:28px; color:var(--primary-color); background:transparent; border:0; cursor:pointer; }
@@ -53,7 +55,7 @@ function renderRow(r: Row, g: Geometry) {
   const iconX = x+(r.style === 'child' ? 1 : 7);
   const textX = x+(r.style === 'child' ? 20 : inline ? 26 : 30);
   const readings=r.expanded ? d.readings : d.readings.slice(0,1);
-  const inset=g.showStatus && !d.wireless && (g.compact || d.online!==undefined) ? 16 : 6;
+  const inset=g.showStatus && !d.wireless ? 16 : 6;
   const expandable=d.readings.length>1;
   return svg`<g aria-label=${d.name} data-expand=${expandable ? d.id : nothing} role=${expandable ? 'button' : nothing}
     tabindex=${expandable ? '0' : nothing} aria-expanded=${expandable ? String(r.expanded) : nothing}>

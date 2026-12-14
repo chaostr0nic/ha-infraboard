@@ -16,11 +16,11 @@ export interface Floor {
   id: string; label: string; min_height?: number; lan_gap?: number; wlan_gap?: number;
 }
 export interface Building {
-  subnet?:string; compact_layout:boolean; show_subnet:boolean;
+  subnet?:string; show_subnet:boolean;
   id: string; title: string; name: string; floors: Floor[];
   devices: Device[]; groups: Group[]; connections: Connection[]; clients: Client[];
   unknown_ap: 'unassigned' | 'omit'; wan?: { source: string; label: string };
-  entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean; expand_metrics: boolean; wide_layout:boolean;
+  entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean; expand_metrics: boolean;
 }
 
 export function parseConfig(input: unknown): Building {
@@ -127,7 +127,7 @@ export function parseConfig(input: unknown): Building {
   if (unknown_ap !== 'unassigned' && unknown_ap !== 'omit') fail('unknown_ap', 'expected unassigned or omit');
   return { id: text(v.id, 'view.id'), name: displayName(v,'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
     floors, devices, groups, connections, clients, unknown_ap, wan, entities,
-    subnet:optional(v.subnet,'subnet'), compact_layout:visible('compact_layout'), show_subnet:visible('show_subnet'),
+    subnet:optional(v.subnet,'subnet'), show_subnet:visible('show_subnet'),
     show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections'),
-    expand_metrics:visible('expand_metrics',false), wide_layout:visible('wide_layout',false) };
+    expand_metrics:visible('expand_metrics',false) };
 }

@@ -8,8 +8,8 @@ export const metricLineHeight = 15;
 const textContext = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
 
 function labelWidth(text:string, bold:boolean) {
-  if (!textContext) return text.length * (bold ? 7 : 6);
-  textContext.font = bold ? 'bold 11px Arial' : '10.5px Arial';
+  if (!textContext) return text.length * (bold ? 8 : 7);
+  textContext.font = bold ? 'bold 13px Arial' : '12px Arial';
   return Math.ceil(textContext.measureText(text).width);
 }
 
@@ -63,19 +63,19 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
       byId.get(c.source)?.parent === node.parent && byId.get(c.target)?.parent === node.parent).length;
     return Math.max(0,inset-28) + Math.max(0,peers-3)*5;
   }
-  const extra = [...model.groups, ...devices].reduce((max,node) => Math.max(max,extraWidth(node)),0) + (model.wide_layout ? 60 : 0);
+  const extra = 60 + [...model.groups, ...devices].reduce((max,node) => Math.max(max,extraWidth(node)),0);
   const width = 480 + shift + 2*extra;
   function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style']) {
     const expanded = device.readings.length > 1 && isExpanded(device.id);
     const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
     const textInset = style==='child' ? 20 : style==='rack' ? 26 : 30;
-    const available = Math.max(12, w-textInset-(model.show_status && !device.wireless && (model.compact_layout || device.online!==undefined) ? 16 : 6));
+    const available = Math.max(12, w-textInset-(model.show_status && !device.wireless ? 16 : 6));
     const addressWidth = address ? labelWidth(address,false) : 0;
     const stackedAddress = Boolean(address && available-addressWidth-4 < 38);
     const nameSpace = !address || stackedAddress ? available : available-addressWidth-4;
     const headerLines = Math.max(1,Math.ceil(labelWidth(device.name,true)/nameSpace))
       + (stackedAddress ? Math.ceil(addressWidth/available) : 0);
-    headerHeight += (headerLines-1)*metricLineHeight;
+    headerHeight += (headerLines-1)*17;
     const detailLines = expanded ? device.readings.length : Math.min(device.readings.length,1);
     const h = headerHeight + (detailLines ? detailLines * metricLineHeight + 4 : 0);
     rows.set(device.id, { device, x, y, w, h, style, expanded, headerHeight, stackedAddress, address });
@@ -104,7 +104,7 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
     const rowEnd = right - 13 - Math.max(10, (laneCount-1)*5);
     for (const d of members) {
       const bottom = row(d, x+13, y, rowEnd-x-13, 19, 'rack');
-      y = logical(d, x+13, bottom+(children(d.id).length ? 2 : 0), rowEnd) + (model.compact_layout ? 2 : 3);
+      y = logical(d, x+13, bottom+(children(d.id).length ? 2 : 0), rowEnd) + 2;
     }
     for (const nested of model.groups.filter(g => g.parent === id)) {
       y = group(nested.id, nested.name, x+8, y, right-8) + 4;
@@ -190,7 +190,7 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
   const wan = router && model.wan ? { x: width-30, y: center(router)-4, label: model.wan.label } : undefined;
   if (router && wan) addPath(`M${router.x+router.w} ${wan.y} H${wan.x-13}`, 'wan');
   return { width, height: top+8, labelX: left-4, title: model.title, floors, groups, rows: [...rows.values()],
-    showAddress: model.show_address, showStatus: model.show_status, compact:model.compact_layout, subnet:model.show_subnet ? model.subnet : undefined,
+    showAddress: model.show_address, showStatus: model.show_status, subnet:model.show_subnet ? model.subnet : undefined,
     paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined };
 }
 export type Geometry = ReturnType<typeof layout>;

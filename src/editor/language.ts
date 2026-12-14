@@ -1,7 +1,5 @@
 const german: Record<string,string> = {
-  'Compact device rows':'Kompaktes Gerätelayout',
   'Show subnet in roof':'Subnetz im Dach anzeigen',
-  'Wide and compact layout':'Breite, kompakte Ansicht',
   Animations:'Animationen', 'Expand metrics by default':'Alle Metriken standardmäßig anzeigen',
   'Show all metrics':'Alle Metriken anzeigen', 'Collapse all metrics':'Alle Metriken einklappen',
   General:'Allgemein', Views:'Ansichten', Building:'Gebäude', Topology:'Topologie', Floors:'Stockwerke',

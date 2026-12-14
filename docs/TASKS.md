@@ -53,3 +53,7 @@ glyph rendering still needs an in-dashboard check.
 ## 0.5.1
 - [x] Show display names and full addresses, with hostname tooltips and left-aligned readings.
 - [x] Reserve the right column for wireless clients and animate active AP radio arcs at the PoE cadence.
+
+## 0.5.2
+- [x] Use the wide compact building layout exclusively and enlarge device labels and readings.
+- [x] Support native Sections grid resizing and proportional scaling below tabs and controls.

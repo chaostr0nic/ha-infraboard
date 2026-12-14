@@ -137,9 +137,12 @@ Click a metric to open its entity's more-info dialog. Legacy `detail_entity`
 settings are ignored; device clicks no longer open a separate entity dialog.
 Keyboard users can activate these controls with Enter or Space.
 
-Enable **Appearance → Wide and compact layout** (`wide_layout: true` on the
-building view) to give device columns more room. To increase the card's
-actual dashboard width, also allocate more columns in Home Assistant's Sections layout.
+Building views always use the wide, compact layout. Old `wide_layout` and
+`compact_layout` settings are ignored. In a Home Assistant **Sections** view,
+edit the card and open **Layout** to adjust columns and rows (default 12 × 12).
+The diagram scales proportionally inside the remaining space below the tabs
+and controls. For larger labels, increase both dimensions and widen the section
+if needed. Masonry views use the available column width and automatic height.
 
 ```yaml
 # Inside a device, using your own Home Assistant entity ID:

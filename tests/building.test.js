@@ -13,23 +13,23 @@ test('approved home fixture preserves floor, rack, cable and WAN geometry', () =
   const input = home();
   Object.assign(input.views[0],{compact_layout:false,shorten_ip:false});
   const scene = layout(resolve(parseConfig(input), {}));
-  assert.equal(scene.width,480);
+  assert.equal(scene.width,600);
   assert.deepEqual(scene.floors.map(f => f.label.split(' ')[0]), ['DG','OG','EG','KG']);
   const rack=scene.groups[0];
-  assert.deepEqual([rack.x,rack.w], [62,212]);
+  assert.deepEqual([rack.x,rack.w], [62,272]);
   assert.ok(scene.rows.filter(r=>r.style==='rack').every(r=>r.y+r.h<=rack.y+rack.h));
   const center=id=>{
     const r=scene.rows.find(r=>r.device.id===id);
     return Math.floor(r.y+r.h/2);
   };
-  assert.deepEqual(scene.wan, { x:450, y:center('router')-4, label:'Kupfer / DSL' });
+  assert.deepEqual(scene.wan, { x:570, y:center('router')-4, label:'Kupfer / DSL' });
   const cables = scene.paths.filter(p => p.d.startsWith('M75 ')).map(p => p.d);
   const switchY=center('switch');
   assert.deepEqual(cables,['ap-dg','nas','ap-og','ho-og','ap-eg','doorbell','ap-kg'].map((id,i)=>
     `M75 ${switchY-6+2*i} H${17+5*i} V${center(id)} H62`));
-  assert.deepEqual(scene.paths.filter(p => p.d.startsWith('M251 ')).map(p => p.d), [
-    `M251 ${switchY-5} H256 V${center('router')+5} H251`, `M251 ${switchY+5} H256 V${center('ups')} H251`,
-    `M251 ${switchY} H261 V${center('proxmox')} H251`, `M251 ${scene.wan.y} H437`
+  assert.deepEqual(scene.paths.filter(p => p.d.startsWith('M311 ')).map(p => p.d), [
+    `M311 ${switchY-5} H316 V${center('router')+5} H311`, `M311 ${switchY+5} H316 V${center('ups')} H311`,
+    `M311 ${switchY} H321 V${center('proxmox')} H311`, `M311 ${scene.wan.y} H557`
   ]);
   assert.equal(scene.rows.length, home().views[0].devices.length);
   assert.ok(scene.rows.every(r => r.device.online === undefined));
