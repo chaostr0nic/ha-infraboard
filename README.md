@@ -61,7 +61,8 @@ these settings to preserve the approved floor proportions as clients move.
   the rack and reaches the globe at the last device row. Under **WAN → Status**
   select a connection entity and map its online and offline values separately
   from the router status. `wan.status` uses the same mapping as device status.
-  Online links carry a warm-white pulse when motion is enabled. Offline links
+  Online links carry simultaneous warm-white outbound and pale-yellow inbound
+  pulses when motion is enabled. They indicate connectivity, not traffic. Offline links
   have a red break and cross. Unmapped or unknown links remain static orange.
   There is no WAN status dot.
 
@@ -144,7 +145,14 @@ settings are ignored; device clicks no longer open a separate entity dialog.
 Keyboard users can activate these controls with Enter or Space.
 
 Building views always use the wide, compact layout. Old `wide_layout` and
-`compact_layout` settings are ignored. In a Home Assistant **Sections** view,
+`compact_layout` settings are ignored. Under **Appearance → Device widths**,
+set `lan_width` (180–500, default 300) and `wlan_width` (140–400, default 200)
+per building view in steps of 10 SVG units. Physical LAN rows share a width,
+including rack devices and wired clients behind access points. The house
+reserves both columns even when no wireless clients are visible. Home Assistant
+scales the whole drawing to the available space.
+
+In a Home Assistant **Sections** view,
 place InfraBoard directly in a grid section, outside any stack or grid card.
 Edit the card and open Home Assistant's **Layout** tab to adjust columns and
 rows (default 12 × 12). Home Assistant hides this tab outside grid sections.

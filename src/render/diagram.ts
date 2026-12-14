@@ -36,6 +36,7 @@ export const styles = css`
     .animated .poe { animation:ib-power var(--flow-period) linear infinite; }
     .animated .poe.reverse { animation-direction:reverse; }
     .animated .wan-pulse { display:inline; animation:ib-wan var(--flow-period) linear infinite; }
+    .animated .wan-pulse.reverse { animation-direction:reverse; mix-blend-mode:screen; }
     .animated .wlan-active path { animation:ib-radio var(--flow-period) linear infinite; }
     .animated .wlan-active path:nth-of-type(2) { animation-delay:calc(var(--flow-period) / 4); }
     .animated .wlan-active path:nth-of-type(3) { animation-delay:calc(var(--flow-period) / 2); }
@@ -95,11 +96,12 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
     ${g.waves.map(p => svg`<g class=${p.active?'wlan-active':''} transform=${`translate(${p.x} ${p.y}) rotate(90)`} fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7">
       <path d="M-3 5 Q0 2 3 5"/><path d="M-7 0 Q0 -7 7 0"/><path d="M-11 -5 Q0 -15 11 -5"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
-    ${g.wan?.online ? svg`<g class="wan-pulse" fill="none" stroke="#fff4d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d=${g.wan.d} pathLength="100" stroke-dasharray="12 100" opacity=".35"/>
-      <path d=${g.wan.d} pathLength="100" stroke-dasharray="6 106" opacity=".55"/>
-      <path d=${g.wan.d} pathLength="100" stroke-dasharray="2 110"/>
-    </g>` : nothing}
+    ${g.wan?.online ? ['#fff4d6','#ffe680'].map((color,i)=>svg`<g class=${i?'wan-pulse reverse':'wan-pulse'}
+      fill="none" stroke=${color} stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d=${g.wan!.d} pathLength="100" stroke-dasharray="12 100" opacity=".35"/>
+      <path d=${g.wan!.d} pathLength="100" stroke-dasharray="6 106" opacity=".55"/>
+      <path d=${g.wan!.d} pathLength="100" stroke-dasharray="2 110"/>
+    </g>`) : nothing}
     ${g.wan?.online===false ? svg`<path transform=${`translate(${g.wan.middle} ${g.wan.y})`}
       d="M-5 -5 L5 5 M-5 5 L5 -5" stroke=${colors.wan} stroke-width="2.5" stroke-linecap="round"/>` : nothing}
     ${g.rows.map(r => renderRow(r,g))}

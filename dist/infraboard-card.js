@@ -129,6 +129,10 @@ function bindings() {
     return { entities, source, mapping };
 }
 
+const deviceWidths = {
+    lan_width: { min: 180, max: 500, initial: 300 },
+    wlan_width: { min: 140, max: 400, initial: 200 }
+};
 function parseConfig(input) {
     const config = object(input, 'config');
     const views = list(config.views, 'views');
@@ -243,6 +247,13 @@ function parseConfig(input) {
         wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL', status: mapping(w.status, 'wan.status') };
     }
     const unknown_ap = v.unknown_ap ?? 'unassigned';
+    function width(key) {
+        const { min, max, initial } = deviceWidths[key];
+        const n = v[key] === undefined ? initial : v[key];
+        if (typeof n !== 'number' || n < min || n > max || n % 10 !== 0)
+            fail(key, `expected ${min}–${max} in steps of 10`);
+        return n;
+    }
     function visible(key, fallback = true) {
         if (v[key] === undefined)
             return fallback;
@@ -254,6 +265,7 @@ function parseConfig(input) {
         fail('unknown_ap', 'expected unassigned or omit');
     return { id: text(v.id, 'view.id'), name: displayName(v, 'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
         floors, devices, groups, connections, clients, unknown_ap, wan, entities,
+        lan_width: width('lan_width'), wlan_width: width('wlan_width'),
         subnet: optional(v.subnet, 'subnet'), show_subnet: visible('show_subnet'),
         show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections'),
         expand_metrics: visible('expand_metrics', false) };
@@ -410,7 +422,7 @@ function labelWidth(text, bold) {
     textContext.font = bold ? 'bold 13px Arial' : '12px Arial';
     return Math.ceil(textContext.measureText(text).width);
 }
-function layout(model, isExpanded = () => model.expand_metrics, availableWidth = 0) {
+function layout(model, isExpanded = () => model.expand_metrics) {
     const rows = new Map();
     const floors = [], groups = [];
     const paths = [];
@@ -444,25 +456,10 @@ function layout(model, isExpanded = () => model.expand_metrics, availableWidth =
     });
     const shift = Math.max(0, shaftLinks.length - 7) * 5;
     const left = 62 + shift;
-    // Extend the content area when nested groups or many rack cables would
-    // otherwise consume the space reserved for device labels.
-    const parents = new Map([...model.groups, ...devices].map(n => [n.id, n.parent]));
-    const groupIds = new Set(model.groups.map(g => g.id));
-    function extraWidth(node) {
-        let parent = node.parent, inset = 0;
-        while (parent) {
-            inset += groupIds.has(parent) ? 16 : 12;
-            parent = parents.get(parent);
-        }
-        const peers = connections.filter(c => c.type === 'lan' && node.parent &&
-            byId.get(c.source)?.parent === node.parent && byId.get(c.target)?.parent === node.parent).length;
-        return Math.max(0, inset - 28) + Math.max(0, peers - 3) * 5;
-    }
-    const extra = 60 + [...model.groups, ...devices].reduce((max, node) => Math.max(max, extraWidth(node)), 0);
-    // Share added dashboard width between larger labels and wider device columns.
-    const baseWidth = 480 + shift + 2 * extra;
-    const growth = Math.round(Math.max(0, availableWidth - baseWidth) * 0.7);
-    const width = baseWidth + growth;
+    const wiredWidth = model.lan_width;
+    const wirelessLeft = left + wiredWidth + 33;
+    const wirelessRight = wirelessLeft + model.wlan_width;
+    let width = wirelessRight + 16;
     function row(device, x, y, w, headerHeight, style) {
         const expanded = device.readings.length > 1 && isExpanded(device.id);
         const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
@@ -494,28 +491,29 @@ function layout(model, isExpanded = () => model.expand_metrics, availableWidth =
         }
         return next;
     }
-    function group(id, label, x, top, right) {
-        const frame = { x, y: top, w: right - x, h: 0, label };
+    function group(id, label, x, top) {
+        const frame = { x, y: top, w: 0, h: 0, label };
         groups.push(frame);
         let y = top + 22;
         const members = sorted(children(id));
         const laneCount = connections.filter(c => members.some(d => d.id === c.source) && members.some(d => d.id === c.target)).length;
-        const rowEnd = right - 13 - Math.max(10, (laneCount - 1) * 5);
+        const rowEnd = x + 13 + wiredWidth;
+        frame.w = wiredWidth + 26 + Math.max(10, (laneCount - 1) * 5);
         for (const d of members) {
             const bottom = row(d, x + 13, y, rowEnd - x - 13, 25, 'rack');
             y = logical(d, x + 13, bottom + (children(d.id).length ? 2 : 0), rowEnd) + 2;
         }
         for (const nested of model.groups.filter(g => g.parent === id)) {
-            y = group(nested.id, nested.name, x + 8, y, right - 8) + 4;
+            const child = group(nested.id, nested.name, x + 8, y);
+            y = child.y + child.h + 4;
+            frame.w = Math.max(frame.w, child.w + 16);
         }
         frame.h = y - top + 4;
-        return top + frame.h;
+        width = Math.max(width, x + frame.w + (model.wan ? 126 : 16));
+        return frame;
     }
     let top = 65;
     const waves = [];
-    const wiredWidth = 232 + extra + Math.round(growth * 0.55);
-    const wirelessLeft = left + wiredWidth + 33;
-    const wirelessRight = width - 16;
     for (const floor of model.floors) {
         let y = top + 25, wirelessY = y;
         const members = devices.filter(d => d.floor === floor.id && !d.parent);
@@ -538,9 +536,9 @@ function layout(model, isExpanded = () => model.expand_metrics, availableWidth =
                 if (rows.has(d.id))
                     continue;
                 y += 5;
-                const clientBottom = row(d, left + 26, y, wiredWidth - 26, 30, 'card');
+                const clientBottom = row(d, left + 26, y, wiredWidth, 30, 'card');
                 cable(`M${left + 11} ${bottom} V${(y + clientBottom) / 2} H${left + 26}`, c);
-                y = logical(d, left + 26, clientBottom, left + wiredWidth) + 2;
+                y = logical(d, left + 26, clientBottom, left + 26 + wiredWidth) + 2;
             }
             y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
         }
@@ -554,12 +552,14 @@ function layout(model, isExpanded = () => model.expand_metrics, availableWidth =
         let end = Math.max(y + 3, wirelessY + 8, top + (floor.min_height ?? 80));
         for (const rack of racks) {
             const rackTop = Math.max(y, wirelessY) + 10;
-            y = group(rack.id, rack.name, left, rackTop, left + wiredWidth + 52) + 5;
+            y = rackTop + group(rack.id, rack.name, left, rackTop).h + 5;
             end = Math.max(end, y + 6);
         }
         floors.push({ x: 5, y: top, w: width - 10, h: end - top, label: floor.label });
         top = end;
     }
+    for (const floor of floors)
+        floor.w = width - 10;
     const center = (r) => Math.floor(r.y + r.h / 2);
     const usedPorts = new Map();
     function port(r) {
@@ -651,6 +651,7 @@ const styles = i$6 `
     .animated .poe { animation:ib-power var(--flow-period) linear infinite; }
     .animated .poe.reverse { animation-direction:reverse; }
     .animated .wan-pulse { display:inline; animation:ib-wan var(--flow-period) linear infinite; }
+    .animated .wan-pulse.reverse { animation-direction:reverse; mix-blend-mode:screen; }
     .animated .wlan-active path { animation:ib-radio var(--flow-period) linear infinite; }
     .animated .wlan-active path:nth-of-type(2) { animation-delay:calc(var(--flow-period) / 4); }
     .animated .wlan-active path:nth-of-type(3) { animation-delay:calc(var(--flow-period) / 2); }
@@ -710,11 +711,12 @@ function diagram(g, internetLabel = 'Internet', animations = true, toolbar = A) 
     ${g.waves.map(p => w `<g class=${p.active ? 'wlan-active' : ''} transform=${`translate(${p.x} ${p.y}) rotate(90)`} fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1.7">
       <path d="M-3 5 Q0 2 3 5"/><path d="M-7 0 Q0 -7 7 0"/><path d="M-11 -5 Q0 -15 11 -5"/>
       <circle cy="9" r="1.2" fill="var(--infraboard-wlan,#8995a5)"/></g>`)}
-    ${g.wan?.online ? w `<g class="wan-pulse" fill="none" stroke="#fff4d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    ${g.wan?.online ? ['#fff4d6', '#ffe680'].map((color, i) => w `<g class=${i ? 'wan-pulse reverse' : 'wan-pulse'}
+      fill="none" stroke=${color} stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d=${g.wan.d} pathLength="100" stroke-dasharray="12 100" opacity=".35"/>
       <path d=${g.wan.d} pathLength="100" stroke-dasharray="6 106" opacity=".55"/>
       <path d=${g.wan.d} pathLength="100" stroke-dasharray="2 110"/>
-    </g>` : A}
+    </g>`) : A}
     ${g.wan?.online === false ? w `<path transform=${`translate(${g.wan.middle} ${g.wan.y})`}
       d="M-5 -5 L5 5 M-5 5 L5 -5" stroke=${colors.wan} stroke-width="2.5" stroke-linecap="round"/>` : A}
     ${g.rows.map(r => renderRow(r, g))}
@@ -1123,6 +1125,7 @@ class Controls {
 }
 
 const german = {
+    'Device widths': 'Gerätebreiten', 'LAN devices': 'LAN-Geräte', 'WLAN devices': 'WLAN-Geräte', 'Reset widths': 'Standardbreiten wiederherstellen',
     'Show subnet in roof': 'Subnetz im Dach anzeigen',
     Animations: 'Animationen', 'Expand metrics by default': 'Alle Metriken standardmäßig anzeigen',
     'Show all metrics': 'Alle Metriken anzeigen', 'Collapse all metrics': 'Alle Metriken einklappen',
@@ -1496,7 +1499,23 @@ class InfraBoardEditor extends i$3 {
     }
     appearance() {
         const c = this.controls, path = this.viewPath, colors = record(record(this.draft.appearance).colors);
-        return b `${this.view.layout === 'building' ? b `${c.toggle([...path, 'show_address'], 'Show addresses')}
+        return b `${this.view.layout === 'building' ? b `
+      <fieldset><legend>${this.t('Device widths')}</legend>
+        ${Object.keys(deviceWidths).map(key => {
+            const { initial, min, max } = deviceWidths[key];
+            const value = Number(this.view[key] ?? initial);
+            return b `<label>${this.t(key === 'lan_width' ? 'LAN devices' : 'WLAN devices')}: ${value}
+            <input type="range" min=${min} max=${max} step="10" .value=${String(value)}
+              @input=${(e) => this.set([...path, key], e.target.valueAsNumber)}>
+          </label>`;
+        })}
+        ${this.button('Reset widths', () => this.edit(d => {
+            const view = record(at(d, path));
+            delete view.lan_width;
+            delete view.wlan_width;
+        }))}
+      </fieldset>
+      ${c.toggle([...path, 'show_address'], 'Show addresses')}
       ${c.toggle([...path, 'show_subnet'], 'Show subnet in roof')}
       ${c.toggle([...path, 'show_status'], 'Show status')}${c.toggle([...path, 'show_connections'], 'Show connections')}
       ${c.toggle([...path, 'expand_metrics'], 'Expand metrics by default', false)}` : A}
@@ -1770,23 +1789,6 @@ class InfraBoardCard extends i$3 {
     scene;
     expansions = new Map();
     language;
-    availableWidth = 0;
-    resizeObserver = new ResizeObserver(([entry]) => {
-        const width = Math.round(entry.contentRect.width);
-        if (!width || width === this.availableWidth)
-            return;
-        this.availableWidth = width;
-        if (this.active?.layout === 'building')
-            this.refresh();
-    });
-    connectedCallback() {
-        super.connectedCallback();
-        this.resizeObserver.observe(this);
-    }
-    disconnectedCallback() {
-        this.resizeObserver.disconnect();
-        super.disconnectedCallback();
-    }
     setConfig(input) {
         const config = parseCard(input);
         for (const id of this.expansions.keys()) {
@@ -1817,7 +1819,7 @@ class InfraBoardCard extends i$3 {
             const view = this.active.config;
             const expansion = this.expansions.get(view.id) ?? { all: view.expand_metrics, overrides: new Set() };
             this.expansions.set(view.id, expansion);
-            const g = layout(resolve(view, this.states), id => expansion.all !== expansion.overrides.has(id), this.availableWidth);
+            const g = layout(resolve(view, this.states), id => expansion.all !== expansion.overrides.has(id));
             const expandable = g.rows.filter(row => row.device.readings.length > 1);
             const allOpen = expandable.every(row => row.expanded);
             const t = translator(this.config?.language ?? this.language);

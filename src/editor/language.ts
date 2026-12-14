@@ -1,4 +1,5 @@
 const german: Record<string,string> = {
+  'Device widths':'Gerätebreiten', 'LAN devices':'LAN-Geräte', 'WLAN devices':'WLAN-Geräte', 'Reset widths':'Standardbreiten wiederherstellen',
   'Show subnet in roof':'Subnetz im Dach anzeigen',
   Animations:'Animationen', 'Expand metrics by default':'Alle Metriken standardmäßig anzeigen',
   'Show all metrics':'Alle Metriken anzeigen', 'Collapse all metrics':'Alle Metriken einklappen',

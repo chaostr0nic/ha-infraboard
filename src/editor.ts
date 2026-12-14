@@ -1,6 +1,7 @@
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { defaultColors, parseCard } from './config/card.js';
+import { deviceWidths } from './config/building.js';
 import { mapped } from './state/resolve.js';
 import { icons } from './render/diagram.js';
 import { Controls, type EditorHA, type Option } from './editor/controls.js';
@@ -222,7 +223,23 @@ export class InfraBoardEditor extends LitElement {
   }
   private appearance() {
     const c=this.controls, path=this.viewPath, colors=record(record(this.draft.appearance).colors);
-    return html`${this.view.layout==='building'?html`${c.toggle([...path,'show_address'],'Show addresses')}
+    return html`${this.view.layout==='building'?html`
+      <fieldset><legend>${this.t('Device widths')}</legend>
+        ${(Object.keys(deviceWidths) as (keyof typeof deviceWidths)[]).map(key=>{
+          const {initial,min,max}=deviceWidths[key];
+          const value=Number(this.view[key] ?? initial);
+          return html`<label>${this.t(key==='lan_width'?'LAN devices':'WLAN devices')}: ${value}
+            <input type="range" min=${min} max=${max} step="10" .value=${String(value)}
+              @input=${(e:Event)=>this.set([...path,key],(e.target as HTMLInputElement).valueAsNumber)}>
+          </label>`;
+        })}
+        ${this.button('Reset widths',()=>this.edit(d=>{
+          const view=record(at(d,path));
+          delete view.lan_width;
+          delete view.wlan_width;
+        }))}
+      </fieldset>
+      ${c.toggle([...path,'show_address'],'Show addresses')}
       ${c.toggle([...path,'show_subnet'],'Show subnet in roof')}
       ${c.toggle([...path,'show_status'],'Show status')}${c.toggle([...path,'show_connections'],'Show connections')}
       ${c.toggle([...path,'expand_metrics'],'Expand metrics by default',false)}`:nothing}

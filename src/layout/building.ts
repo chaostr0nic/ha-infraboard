@@ -13,7 +13,7 @@ function labelWidth(text:string, bold:boolean) {
   return Math.ceil(textContext.measureText(text).width);
 }
 
-export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>model.expand_metrics, availableWidth=0) {
+export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>model.expand_metrics) {
   const rows = new Map<string, Row>();
   const floors: Frame[] = [], groups: Frame[] = [];
   const paths: { d: string; ink: Ink; flow?:'forward'|'reverse' }[] = [];
@@ -49,25 +49,10 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
   });
   const shift = Math.max(0, shaftLinks.length - 7) * 5;
   const left = 62 + shift;
-  // Extend the content area when nested groups or many rack cables would
-  // otherwise consume the space reserved for device labels.
-  const parents = new Map([...model.groups,...devices].map(n => [n.id,n.parent]));
-  const groupIds = new Set(model.groups.map(g => g.id));
-  function extraWidth(node: {parent?: string}) {
-    let parent = node.parent, inset = 0;
-    while (parent) {
-      inset += groupIds.has(parent) ? 16 : 12;
-      parent = parents.get(parent);
-    }
-    const peers = connections.filter(c => c.type === 'lan' && node.parent &&
-      byId.get(c.source)?.parent === node.parent && byId.get(c.target)?.parent === node.parent).length;
-    return Math.max(0,inset-28) + Math.max(0,peers-3)*5;
-  }
-  const extra = 60 + [...model.groups, ...devices].reduce((max,node) => Math.max(max,extraWidth(node)),0);
-  // Share added dashboard width between larger labels and wider device columns.
-  const baseWidth = 480 + shift + 2*extra;
-  const growth = Math.round(Math.max(0,availableWidth-baseWidth)*0.7);
-  const width = baseWidth + growth;
+  const wiredWidth = model.lan_width;
+  const wirelessLeft = left + wiredWidth + 33;
+  const wirelessRight = wirelessLeft + model.wlan_width;
+  let width = wirelessRight + 16;
   function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style']) {
     const expanded = device.readings.length > 1 && isExpanded(device.id);
     const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
@@ -99,29 +84,30 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
     }
     return next;
   }
-  function group(id: string, label: string, x: number, top: number, right: number): number {
-    const frame = { x, y: top, w: right-x, h: 0, label };
+  function group(id: string, label: string, x: number, top: number): Frame {
+    const frame = { x, y: top, w: 0, h: 0, label };
     groups.push(frame);
     let y = top + 22;
     const members = sorted(children(id));
     const laneCount = connections.filter(c => members.some(d => d.id === c.source) && members.some(d => d.id === c.target)).length;
-    const rowEnd = right - 13 - Math.max(10, (laneCount-1)*5);
+    const rowEnd = x+13+wiredWidth;
+    frame.w = wiredWidth+26+Math.max(10,(laneCount-1)*5);
     for (const d of members) {
       const bottom = row(d, x+13, y, rowEnd-x-13, 25, 'rack');
       y = logical(d, x+13, bottom+(children(d.id).length ? 2 : 0), rowEnd) + 2;
     }
     for (const nested of model.groups.filter(g => g.parent === id)) {
-      y = group(nested.id, nested.name, x+8, y, right-8) + 4;
+      const child=group(nested.id, nested.name, x+8, y);
+      y=child.y+child.h+4;
+      frame.w=Math.max(frame.w,child.w+16);
     }
     frame.h = y - top + 4;
-    return top + frame.h;
+    width=Math.max(width,x+frame.w+(model.wan ? 126 : 16));
+    return frame;
   }
 
   let top = 65;
   const waves: { x: number; y: number; active:boolean }[] = [];
-  const wiredWidth = 232 + extra + Math.round(growth*0.55);
-  const wirelessLeft = left + wiredWidth + 33;
-  const wirelessRight = width - 16;
   for (const floor of model.floors) {
     let y = top+25, wirelessY = y;
     const members = devices.filter(d => d.floor === floor.id && !d.parent);
@@ -142,9 +128,9 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
         const d = byId.get(c.target)!;
         if (rows.has(d.id)) continue;
         y += 5;
-        const clientBottom = row(d, left+26, y, wiredWidth-26, 30, 'card');
+        const clientBottom = row(d, left+26, y, wiredWidth, 30, 'card');
         cable(`M${left+11} ${bottom} V${(y+clientBottom)/2} H${left+26}`,c);
-        y = logical(d, left+26, clientBottom, left+wiredWidth) + 2;
+        y = logical(d, left+26, clientBottom, left+26+wiredWidth) + 2;
       }
       y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
     }
@@ -157,12 +143,13 @@ export function layout(model: Resolved, isExpanded:(id:string)=>boolean = ()=>mo
     let end = Math.max(y+3, wirelessY+8, top+(floor.min_height ?? 80));
     for (const rack of racks) {
       const rackTop = Math.max(y, wirelessY) + 10;
-      y = group(rack.id, rack.name, left, rackTop, left+wiredWidth+52) + 5;
+      y = rackTop + group(rack.id, rack.name, left, rackTop).h + 5;
       end = Math.max(end, y+6);
     }
     floors.push({ x: 5, y: top, w: width-10, h: end-top, label: floor.label });
     top = end;
   }
+  for (const floor of floors) floor.w=width-10;
   const center = (r: Row) => Math.floor(r.y + r.h/2);
   const usedPorts = new Map<string, number>();
   function port(r: Row) {

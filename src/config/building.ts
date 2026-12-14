@@ -15,7 +15,12 @@ export interface Client {
 export interface Floor {
   id: string; label: string; min_height?: number; lan_gap?: number; wlan_gap?: number;
 }
+export const deviceWidths = {
+  lan_width:{min:180,max:500,initial:300},
+  wlan_width:{min:140,max:400,initial:200}
+};
 export interface Building {
+  lan_width:number; wlan_width:number;
   subnet?:string; show_subnet:boolean;
   id: string; title: string; name: string; floors: Floor[];
   devices: Device[]; groups: Group[]; connections: Connection[]; clients: Client[];
@@ -119,6 +124,12 @@ export function parseConfig(input: unknown): Building {
     wan = { source: from, label: optional(w.label, 'wan.label') ?? 'Copper / DSL', status:mapping(w.status,'wan.status') };
   }
   const unknown_ap = v.unknown_ap ?? 'unassigned';
+  function width(key:keyof typeof deviceWidths) {
+    const {min,max,initial}=deviceWidths[key];
+    const n=v[key]===undefined ? initial : v[key];
+    if (typeof n!=='number' || n<min || n>max || n%10!==0) fail(key,`expected ${min}–${max} in steps of 10`);
+    return n;
+  }
   function visible(key: string, fallback=true) {
     if (v[key] === undefined) return fallback;
     if (typeof v[key] !== 'boolean') fail(key, 'expected a boolean');
@@ -127,6 +138,7 @@ export function parseConfig(input: unknown): Building {
   if (unknown_ap !== 'unassigned' && unknown_ap !== 'omit') fail('unknown_ap', 'expected unassigned or omit');
   return { id: text(v.id, 'view.id'), name: displayName(v,'view'), title: optional(v.title, 'title') ?? 'HOME NETWORK',
     floors, devices, groups, connections, clients, unknown_ap, wan, entities,
+    lan_width:width('lan_width'), wlan_width:width('wlan_width'),
     subnet:optional(v.subnet,'subnet'), show_subnet:visible('show_subnet'),
     show_address: visible('show_address'), show_status: visible('show_status'), show_connections: visible('show_connections'),
     expand_metrics:visible('expand_metrics',false) };

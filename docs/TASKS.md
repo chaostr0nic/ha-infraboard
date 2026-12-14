@@ -65,3 +65,7 @@ glyph rendering still needs an in-dashboard check.
 ## 0.5.4
 - [x] Widen wired rows and racks and adapt the house and both columns to dashboard width changes.
 - [x] Route WAN around the rack to its last row and show independent online, offline and unknown states on the cable.
+
+## 0.5.5
+- [x] Animate simultaneous inbound and outbound pulses for online WAN links.
+- [x] Configure independent LAN and WLAN widths per view and size the house and racks accordingly.
