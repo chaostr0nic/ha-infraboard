@@ -94,6 +94,27 @@ static device to replace its static placement and links with one roaming row;
 alternatively, give a new client an ID, name and type. Each HA update can
 change its address or move it to the floor of its associated AP.
 
+### Automatic AP matching (0.6.0)
+
+In **Devices**, select an access point. Enter its fixed `mac`, select a
+`mac_entity` (state or attribute), or add radio-specific BSSIDs under `macs`.
+These sources are combined. A live attribute can also return a list of MACs.
+Use the addresses actually reported by your clients; a radio BSSID can differ
+from the printed address of the access point.
+
+```yaml
+# Optional fields on a device of type access-point (replace placeholders):
+mac: "<AP MAC address>"
+mac_entity: {entity: "<AP entity>", attribute: "<MAC attribute>"}
+macs: ["<additional BSSID>", "<another BSSID>"]
+```
+
+In **Clients → AP association**, select the HA entity and attribute reporting
+the connected AP's MAC, not the client's own MAC. The editor previews the
+matched AP and floor. Case, colons, hyphens and compact 12-digit hexadecimal
+notation are normalized. The **Network** panel flags addresses shared by
+multiple APs. Ambiguous addresses follow `unknown_ap` unless overridden.
+
 ```yaml
 # Inside the building view:
 clients:
@@ -101,9 +122,16 @@ clients:
     name: "<display name>"
     type: laptop
     ap: {entity: "<association entity>", attribute: "<connected AP attribute>"}
-    ap_map:
-      "<observed AP value>": "<configured access-point device ID>"
     ip_entity: {entity: "<IP source entity>", attribute: "<IP attribute>"}
+```
+
+Optional client `ap_map` entries take priority over automatic matching.
+Existing mappings by AP name or another observed value still work:
+
+```yaml
+# Inside a client:
+ap_map:
+  "<observed AP value>": "<configured access-point device ID>"
 ```
 
 In 0.2.0 both `online` and `offline` lists are optional; an omitted list

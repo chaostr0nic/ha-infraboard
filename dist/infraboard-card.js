@@ -133,6 +133,14 @@ const deviceWidths = {
     lan_width: { min: 180, max: 500, initial: 300 },
     wlan_width: { min: 140, max: 400, initial: 200 }
 };
+function normalizeMac(input) {
+    if (typeof input !== 'string')
+        return;
+    const mac = input.trim().toLowerCase();
+    if (/^(?:[0-9a-f]{12}|(?:[0-9a-f]{2}:){5}[0-9a-f]{2}|(?:[0-9a-f]{2}-){5}[0-9a-f]{2})$/.test(mac)) {
+        return mac.match(/[0-9a-f]{2}/g)?.join(':');
+    }
+}
 function parseConfig(input) {
     const config = object(input, 'config');
     const views = list(config.views, 'views');
@@ -146,7 +154,12 @@ function parseConfig(input) {
         return list(v[key] ?? [], key).map((item, i) => object(item, `${key}[${i}]`));
     }
     function device(d) {
+        const ap = d.type === 'access-point';
+        const mac = (input) => normalizeMac(input) ?? fail('device.mac', 'expected a 48-bit MAC address');
         return {
+            mac: ap && d.mac !== undefined ? mac(d.mac) : undefined,
+            macs: ap && d.macs !== undefined ? list(d.macs, 'device.macs').map(mac) : undefined,
+            mac_entity: ap && d.mac_entity !== undefined ? source(d.mac_entity, 'device.mac_entity') : undefined,
             id: text(d.id, 'device.id'), name: displayName(d, 'device'), type: text(d.type, 'device.type'),
             floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
             ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
@@ -229,7 +242,7 @@ function parseConfig(input) {
         if (base?.parent || client.parent || base?.type === 'access-point' || client.type === 'access-point' ||
             nodes.some(n => n.parent === id))
             fail(id, 'roaming clients must be independent endpoints');
-        const ap_map = Object.fromEntries(Object.entries(object(c.ap_map, 'ap_map')).map(([key, val]) => {
+        const ap_map = Object.fromEntries(Object.entries(object(c.ap_map ?? {}, 'ap_map')).map(([key, val]) => {
             const ap = text(val, 'ap_map');
             if (!devices.some(d => d.id === ap && d.type === 'access-point'))
                 fail(id, `unknown access point "${ap}"`);
@@ -381,7 +394,40 @@ function mapped(mapping, states) {
     if (mapping.offline.includes(state))
         return false;
 }
+function accessPoints(config, states) {
+    const aps = new Map(config.devices.filter(d => d.type === 'access-point').map(d => [d.id, d]));
+    const owners = new Map();
+    for (const ap of aps.values()) {
+        const live = rawValue(ap.mac_entity, states);
+        for (const raw of [ap.mac, ...(ap.macs ?? []), ...(Array.isArray(live) ? live : [live])]) {
+            const mac = normalizeMac(raw);
+            if (!mac)
+                continue;
+            const ids = owners.get(mac) ?? new Set();
+            ids.add(ap.id);
+            owners.set(mac, ids);
+        }
+    }
+    function match(client) {
+        const key = value(client.ap, states);
+        if (!key)
+            return;
+        if (Object.hasOwn(client.ap_map, key))
+            return aps.get(client.ap_map[key]);
+        const mac = normalizeMac(key);
+        if (!mac)
+            return;
+        const override = Object.keys(client.ap_map).find(k => normalizeMac(k) === mac);
+        if (override)
+            return aps.get(client.ap_map[override]);
+        const ids = owners.get(mac);
+        if (ids?.size === 1)
+            return aps.get([...ids][0]);
+    }
+    return { match, duplicates: [...owners].filter(([, ids]) => ids.size > 1) };
+}
 function resolve(config, states) {
+    const aps = accessPoints(config, states);
     const wirelessIds = new Set([...config.connections.filter(c => c.type === 'wlan').map(c => c.target), ...config.clients.map(c => c.id)]);
     const live = (d) => ({
         wireless: wirelessIds.has(d.id),
@@ -405,8 +451,7 @@ function resolve(config, states) {
     for (const client of config.clients) {
         if (client.presence && mapped(client.presence, states) !== true)
             continue;
-        const key = value(client.ap, states);
-        const ap = key && Object.hasOwn(client.ap_map, key) ? devices.find(d => d.id === client.ap_map[key]) : undefined;
+        const ap = aps.match(client);
         const resolved = live(client);
         if (resolved.online === false || (!ap && config.unknown_ap === 'omit'))
             continue;
@@ -1164,6 +1209,9 @@ class Controls {
 }
 
 const german = {
+    'AP MAC address': 'MAC-Adresse des Access Points', 'AP MAC from entity': 'AP-MAC aus Entität',
+    'Additional MAC addresses / BSSIDs': 'Weitere MAC-Adressen / BSSIDs',
+    'Detected AP': 'Erkannter AP', 'Duplicate AP MAC': 'Doppelte AP-MAC', 'Manual AP overrides': 'Manuelle AP-Zuordnungen',
     'Device widths': 'Gerätebreiten', 'LAN devices': 'LAN-Geräte', 'WLAN devices': 'WLAN-Geräte', 'Reset widths': 'Standardbreiten wiederherstellen',
     'Show subnet in roof': 'Subnetz im Dach anzeigen',
     Animations: 'Animationen',
@@ -1228,9 +1276,12 @@ function networkPanel(view, states, t) {
                 warnings.push(`${t('Entity missing')}: ${id}`);
         if (parsed.layout === 'building') {
             const scene = resolve(parsed.config, states);
+            const aps = accessPoints(parsed.config, states);
+            for (const [mac, ids] of aps.duplicates)
+                warnings.push(`${t('Duplicate AP MAC')}: ${mac} (${[...ids].join(', ')})`);
             for (const client of parsed.config.clients) {
                 const key = value(client.ap, states);
-                if (key && !Object.hasOwn(client.ap_map, key))
+                if (key && !aps.match(client))
                     warnings.push(`${t('Unknown AP')}: ${client.id} · ${key}`);
             }
             for (const d of scene.devices)
@@ -1388,7 +1439,7 @@ class InfraBoardEditor extends i$3 {
             case 'devices': return this.view.layout === 'topology' ? { id: '', type: 'server' } :
                 { id: '', type: parent ? 'service' : this.template, ...(parent ? { parent } : { floor }) };
             case 'mobiles': return { id: '', presence: { entity: '', offline: [] } };
-            case 'clients': return { id: '', ap: { entity: '' }, ap_map: {} };
+            case 'clients': return { id: '', ap: { entity: '' } };
             default: return { id: '' };
         }
     }
@@ -1630,6 +1681,12 @@ class InfraBoardEditor extends i$3 {
       ${isCustom ? c.input([...path, 'type'], 'Custom type') : A}
       ${!client ? this.placement(path, false) : A}${c.icon([...path, 'icon'])}
       ${this.address(path)}
+      ${!client && n.type === 'access-point' ? b `<section class="panel">
+        ${c.input([...path, 'mac'], 'AP MAC address')}
+        ${c.source([...path, 'mac_entity'], 'AP MAC from entity')}
+        ${c.values([...path, 'macs'], 'Additional MAC addresses / BSSIDs')}
+        ${this.apPreview(idOf(n), false)}
+      </section>` : A}
       ${c.input([...path, 'domain'], 'Domain')}${c.source([...path, 'status'], 'Status', 'mapping')}
       ${this.metrics([...path, 'metrics'])}
       ${n.type === 'router' && n.id && !client ? this.button('Set as Internet gateway', () => this.set([...this.viewPath, 'wan'], { ...record(this.view.wan), type: 'copper', source: n.id })) : A}
@@ -1658,18 +1715,39 @@ class InfraBoardEditor extends i$3 {
       ${mode === 'entity' ? c.source([...path, 'ip_entity'], 'Live IP') : A}
       ${mode !== 'none' ? c.input([...path, 'ip'], mode === 'entity' ? 'Optional fallback when live IP is unavailable' : 'Static IP') : A}`;
     }
+    apPreview(id, client) {
+        if (!id)
+            return A;
+        let view;
+        try {
+            view = parseConfig({ views: [this.view] });
+        }
+        catch {
+            return A;
+        } // Incomplete drafts already show a validation error.
+        const aps = accessPoints(view, this.ha.states);
+        if (!client)
+            return aps.duplicates.filter(([, ids]) => ids.has(id)).map(([mac, ids]) => b `<p class="warning">${this.t('Duplicate AP MAC')}: ${mac} (${[...ids].join(', ')})</p>`);
+        const entry = view.clients.find(c => c.id === id);
+        const ap = entry && aps.match(entry);
+        const floor = ap && view.floors.find(f => f.id === ap.floor);
+        return b `<p>${this.t('Detected AP')}: <strong>${ap?.name ?? this.t('Not mapped')}</strong>
+      ${floor ? b ` · ${this.t('Floor')}: ${floor.label}` : A}</p>`;
+    }
     roaming(path) {
         const c = this.controls, n = record(at(this.draft, path)), map = record(n.ap_map);
         const aps = options(items(this.view.devices).filter(v => record(v).type === 'access-point'));
-        return b `${c.source([...path, 'ap'], 'AP association')}${c.source([...path, 'presence'], 'Presence', 'mapping')}
-      <section class="panel">${Object.entries(map).map(([key, v]) => b `${c.pick(key, str(v), aps, ap => this.set([...path, 'ap_map', key], ap))}
+        return b `${c.source([...path, 'ap'], 'AP association')}${this.apPreview(idOf(n), true)}
+      ${c.source([...path, 'presence'], 'Presence', 'mapping')}
+      <details ?open=${Object.keys(map).length > 0}><summary>${this.t('Manual AP overrides')}</summary>
+      ${Object.entries(map).map(([key, v]) => b `${c.pick(key, str(v), aps, ap => this.set([...path, 'ap_map', key], ap))}
         ${this.button('Remove', () => this.set([...path, 'ap_map', key], undefined))}`)}
         <label>${this.t('Observed AP')}<input @change=${(e) => {
             const el = e.target, key = el.value.trim();
             if (key && !Object.hasOwn(map, key))
                 this.set([...path, 'ap_map', key], aps[0]?.[0] ?? '');
             el.value = '';
-        }}></label></section>
+        }}></label></details>
       ${c.pick('Unknown AP', str(this.view.unknown_ap) || 'unassigned', [['unassigned', this.t('Unassigned')], ['omit', this.t('Omit')]], v => this.set([...this.viewPath, 'unknown_ap'], v), false)}`;
     }
     topology(path, kind) {

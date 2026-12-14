@@ -78,6 +78,29 @@ test('roaming uses explicit bindings, replaces the static row, and handles unkno
   assert.equal(client(resolve(parseConfig(input), { fixture:state('ok',{ association:'first' }) })).length, 0);
 });
 
+test('roaming follows live BSSIDs, rejects ambiguous ownership and honors manual overrides', () => {
+  const input=home(), view=input.views[0];
+  const first=view.devices.find(d=>d.id==='ap-dg'), second=view.devices.find(d=>d.id==='ap-kg');
+  first.mac='02:00:00:00:00:0a';
+  first.macs=['02:00:00:00:00:0b'];
+  second.mac_entity={entity:'inventory',attribute:'radios'};
+  view.clients=[{id:'wks',ap:{entity:'fixture',attribute:'association'}}];
+  view.unknown_ap='omit';
+  const config=parseConfig(input);
+  assert.ok(config.entities.has('inventory'));
+  const placement=(association,radios,model=config)=>{
+    const scene=resolve(model,{fixture:state('ok',{association}),inventory:state('ok',{radios})});
+    return scene.devices.find(d=>d.id==='wks')?.floor;
+  };
+  assert.equal(placement('02000000000A',[]),'DG');
+  assert.equal(placement('02-00-00-00-00-0B',[]),'DG');
+  assert.equal(placement('02000000000c',['02:00:00:00:00:0C']),'KG');
+  assert.equal(placement('02000000000c',[]),undefined);
+  assert.equal(placement('02000000000a',first.mac),undefined);
+  view.clients[0].ap_map={[first.mac]:second.id};
+  assert.equal(placement('02000000000A',first.mac,parseConfig(input)),'KG');
+});
+
 test('arbitrary floors and nested groups inherit placement without network links', () => {
   const config = parseConfig({ views:[{ id:'test', name:'Test', layout:'building', floors:['Lab'],
     groups:[{ id:'outer', name:'Outer', floor:'Lab' },{ id:'inner', name:'Inner', parent:'outer', floor:'Lab' }],

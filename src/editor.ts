@@ -1,8 +1,8 @@
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { defaultColors, parseCard } from './config/card.js';
-import { deviceWidths } from './config/building.js';
-import { mapped } from './state/resolve.js';
+import { deviceWidths, parseConfig } from './config/building.js';
+import { accessPoints, mapped } from './state/resolve.js';
 import { icons } from './render/diagram.js';
 import { Controls, type EditorHA, type Option } from './editor/controls.js';
 import { at, buildings, descendants, idOf, items, labelOf, linkConflict, location, place,
@@ -90,7 +90,7 @@ export class InfraBoardEditor extends LitElement {
       case 'devices': return this.view.layout==='topology' ? {id:'',type:'server'} :
         {id:'',type:parent ? 'service':this.template,...(parent ? {parent} : {floor})};
       case 'mobiles': return {id:'',presence:{entity:'',offline:[]}};
-      case 'clients': return {id:'',ap:{entity:''},ap_map:{}};
+      case 'clients': return {id:'',ap:{entity:''}};
       default: return {id:''};
     }
   }
@@ -312,6 +312,12 @@ export class InfraBoardEditor extends LitElement {
       ${isCustom?c.input([...path,'type'],'Custom type'):nothing}
       ${!client?this.placement(path,false):nothing}${c.icon([...path,'icon'])}
       ${this.address(path)}
+      ${!client && n.type==='access-point'?html`<section class="panel">
+        ${c.input([...path,'mac'],'AP MAC address')}
+        ${c.source([...path,'mac_entity'],'AP MAC from entity')}
+        ${c.values([...path,'macs'],'Additional MAC addresses / BSSIDs')}
+        ${this.apPreview(idOf(n),false)}
+      </section>`:nothing}
       ${c.input([...path,'domain'],'Domain')}${c.source([...path,'status'],'Status','mapping')}
       ${this.metrics([...path,'metrics'])}
       ${n.type==='router' && n.id && !client ? this.button('Set as Internet gateway',()=>this.set([...this.viewPath,'wan'],
@@ -338,17 +344,33 @@ export class InfraBoardEditor extends LitElement {
       ${mode==='entity'?c.source([...path,'ip_entity'],'Live IP'):nothing}
       ${mode!=='none'?c.input([...path,'ip'],mode==='entity'?'Optional fallback when live IP is unavailable':'Static IP'):nothing}`;
   }
+  private apPreview(id:string,client:boolean) {
+    if (!id) return nothing;
+    let view;
+    try { view=parseConfig({views:[this.view]}); }
+    catch { return nothing; } // Incomplete drafts already show a validation error.
+    const aps=accessPoints(view,this.ha.states);
+    if (!client) return aps.duplicates.filter(([,ids])=>ids.has(id)).map(([mac,ids])=>
+      html`<p class="warning">${this.t('Duplicate AP MAC')}: ${mac} (${[...ids].join(', ')})</p>`);
+    const entry=view.clients.find(c=>c.id===id);
+    const ap=entry && aps.match(entry);
+    const floor=ap && view.floors.find(f=>f.id===ap.floor);
+    return html`<p>${this.t('Detected AP')}: <strong>${ap?.name ?? this.t('Not mapped')}</strong>
+      ${floor ? html` · ${this.t('Floor')}: ${floor.label}` : nothing}</p>`;
+  }
   private roaming(path:Path) {
     const c=this.controls, n=record(at(this.draft,path)), map=record(n.ap_map);
     const aps=options(items(this.view.devices).filter(v=>record(v).type==='access-point'));
-    return html`${c.source([...path,'ap'],'AP association')}${c.source([...path,'presence'],'Presence','mapping')}
-      <section class="panel">${Object.entries(map).map(([key,v])=>html`${c.pick(key,str(v),aps,ap=>this.set([...path,'ap_map',key],ap))}
+    return html`${c.source([...path,'ap'],'AP association')}${this.apPreview(idOf(n),true)}
+      ${c.source([...path,'presence'],'Presence','mapping')}
+      <details ?open=${Object.keys(map).length>0}><summary>${this.t('Manual AP overrides')}</summary>
+      ${Object.entries(map).map(([key,v])=>html`${c.pick(key,str(v),aps,ap=>this.set([...path,'ap_map',key],ap))}
         ${this.button('Remove',()=>this.set([...path,'ap_map',key],undefined))}`)}
         <label>${this.t('Observed AP')}<input @change=${(e:Event)=>{
           const el=e.target as HTMLInputElement,key=el.value.trim();
           if(key && !Object.hasOwn(map,key)) this.set([...path,'ap_map',key],aps[0]?.[0]??'');
           el.value='';
-        }}></label></section>
+        }}></label></details>
       ${c.pick('Unknown AP',str(this.view.unknown_ap)||'unassigned',[['unassigned',this.t('Unassigned')],['omit',this.t('Omit')]],
         v=>this.set([...this.viewPath,'unknown_ap'],v),false)}`;
   }

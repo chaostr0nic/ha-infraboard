@@ -1,6 +1,6 @@
 import { html } from 'lit';
 import { parseCard } from '../config/card.js';
-import { resolve, value, type States } from '../state/resolve.js';
+import { accessPoints, resolve, value, type States } from '../state/resolve.js';
 import { resolveTopology, type GlobalNode } from '../state/topology.js';
 import { idOf, items, linkConflict, location, outsideSubnet, record, str, type Data } from './model.js';
 
@@ -11,9 +11,11 @@ export function networkPanel(view:Data, states:States, t:(s:string)=>string) {
     for (const id of parsed.config.entities) if (!states[id]) warnings.push(`${t('Entity missing')}: ${id}`);
     if (parsed.layout==='building') {
       const scene=resolve(parsed.config,states);
+      const aps=accessPoints(parsed.config,states);
+      for (const [mac,ids] of aps.duplicates) warnings.push(`${t('Duplicate AP MAC')}: ${mac} (${[...ids].join(', ')})`);
       for (const client of parsed.config.clients) {
         const key=value(client.ap,states);
-        if (key && !Object.hasOwn(client.ap_map,key)) warnings.push(`${t('Unknown AP')}: ${client.id} · ${key}`);
+        if (key && !aps.match(client)) warnings.push(`${t('Unknown AP')}: ${client.id} · ${key}`);
       }
       for (const d of scene.devices) rows.push({id:d.id,address:d.address ?? '',place:d.parent ?? d.floor ?? ''});
     } else {

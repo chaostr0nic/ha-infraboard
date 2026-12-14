@@ -1,4 +1,7 @@
 const german: Record<string,string> = {
+  'AP MAC address':'MAC-Adresse des Access Points', 'AP MAC from entity':'AP-MAC aus Entität',
+  'Additional MAC addresses / BSSIDs':'Weitere MAC-Adressen / BSSIDs',
+  'Detected AP':'Erkannter AP', 'Duplicate AP MAC':'Doppelte AP-MAC', 'Manual AP overrides':'Manuelle AP-Zuordnungen',
   'Device widths':'Gerätebreiten', 'LAN devices':'LAN-Geräte', 'WLAN devices':'WLAN-Geräte', 'Reset widths':'Standardbreiten wiederherstellen',
   'Show subnet in roof':'Subnetz im Dach anzeigen',
   Animations:'Animationen',

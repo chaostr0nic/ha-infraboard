@@ -1,4 +1,4 @@
-import type { Building, Device } from '../config/building.js';
+import { normalizeMac, type Building, type Client, type Device } from '../config/building.js';
 import type { Mapping, Source } from '../config/shared.js';
 
 export type States = Record<string, { state: string; attributes: Record<string, unknown> } | undefined>;
@@ -32,7 +32,35 @@ export function mapped(mapping: Mapping | undefined, states: States) {
   if (mapping.online.includes(state)) return true;
   if (mapping.offline.includes(state)) return false;
 }
+export function accessPoints(config:Building, states:States) {
+  const aps=new Map(config.devices.filter(d=>d.type==='access-point').map(d=>[d.id,d]));
+  const owners=new Map<string,Set<string>>();
+  for (const ap of aps.values()) {
+    const live=rawValue(ap.mac_entity,states);
+    for (const raw of [ap.mac,...(ap.macs ?? []),...(Array.isArray(live) ? live : [live])]) {
+      const mac=normalizeMac(raw);
+      if (!mac) continue;
+      const ids=owners.get(mac) ?? new Set<string>();
+      ids.add(ap.id);
+      owners.set(mac,ids);
+    }
+  }
+  function match(client:Client) {
+    const key=value(client.ap,states);
+    if (!key) return;
+    if (Object.hasOwn(client.ap_map,key)) return aps.get(client.ap_map[key]);
+    const mac=normalizeMac(key);
+    if (!mac) return;
+    const override=Object.keys(client.ap_map).find(k=>normalizeMac(k)===mac);
+    if (override) return aps.get(client.ap_map[override]);
+    const ids=owners.get(mac);
+    if (ids?.size===1) return aps.get([...ids][0]);
+  }
+  return {match,duplicates:[...owners].filter(([,ids])=>ids.size>1)};
+}
+
 export function resolve(config: Building, states: States) {
+  const aps=accessPoints(config,states);
   const wirelessIds = new Set([...config.connections.filter(c=>c.type==='wlan').map(c=>c.target),...config.clients.map(c=>c.id)]);
   const live = (d: Device): LiveDevice => ({
     wireless:wirelessIds.has(d.id),
@@ -53,8 +81,7 @@ export function resolve(config: Building, states: States) {
   while (floors.some(f => f.id === unassigned)) unassigned += '-';
   for (const client of config.clients) {
     if (client.presence && mapped(client.presence, states) !== true) continue;
-    const key = value(client.ap, states);
-    const ap = key && Object.hasOwn(client.ap_map, key) ? devices.find(d => d.id === client.ap_map[key]) : undefined;
+    const ap = aps.match(client);
     const resolved = live(client);
     if (resolved.online === false || (!ap && config.unknown_ap === 'omit')) continue;
     if (!ap && !floors.some(f => f.id === unassigned)) floors.push({ id: unassigned, label: 'Unassigned' });

@@ -3,6 +3,7 @@ export interface Metric extends Source { label?: string; unit?: string }
 export interface Device {
   id: string; name: string; type: string; icon?: string; floor?: string; parent?: string;
   ip?: string; domain?: string; ip_entity?: Source; status?: Mapping; metrics?: Metric[];
+  mac?:string; macs?:string[]; mac_entity?:Source;
 }
 export interface Group { id: string; name: string; floor?: string; parent?: string }
 export interface Connection {
@@ -28,6 +29,14 @@ export interface Building {
   entities: Set<string>; show_address: boolean; show_status: boolean; show_connections: boolean;
 }
 
+export function normalizeMac(input:unknown):string|undefined {
+  if (typeof input!=='string') return;
+  const mac=input.trim().toLowerCase();
+  if (/^(?:[0-9a-f]{12}|(?:[0-9a-f]{2}:){5}[0-9a-f]{2}|(?:[0-9a-f]{2}-){5}[0-9a-f]{2})$/.test(mac)) {
+    return mac.match(/[0-9a-f]{2}/g)?.join(':');
+  }
+}
+
 export function parseConfig(input: unknown): Building {
   const config = object(input, 'config');
   const views = list(config.views, 'views');
@@ -39,7 +48,12 @@ export function parseConfig(input: unknown): Building {
     return list(v[key] ?? [], key).map((item, i) => object(item, `${key}[${i}]`));
   }
   function device(d: Record<string, unknown>): Device {
+    const ap=d.type==='access-point';
+    const mac=(input:unknown)=>normalizeMac(input) ?? fail('device.mac','expected a 48-bit MAC address');
     return {
+      mac:ap && d.mac!==undefined ? mac(d.mac) : undefined,
+      macs:ap && d.macs!==undefined ? list(d.macs,'device.macs').map(mac) : undefined,
+      mac_entity:ap && d.mac_entity!==undefined ? source(d.mac_entity,'device.mac_entity') : undefined,
       id: text(d.id, 'device.id'), name: displayName(d,'device'), type: text(d.type, 'device.type'),
       floor: optional(d.floor, 'floor'), parent: optional(d.parent, 'parent'), icon: optional(d.icon, 'icon'),
       ip: optional(d.ip, 'ip'), domain: optional(d.domain, 'domain'),
@@ -108,7 +122,7 @@ export function parseConfig(input: unknown): Building {
     const client = device({ ...base, ...c, name: c.name ?? base?.name ?? id, type: c.type ?? base?.type ?? 'client' });
     if (base?.parent || client.parent || base?.type === 'access-point' || client.type === 'access-point' ||
         nodes.some(n => n.parent === id)) fail(id, 'roaming clients must be independent endpoints');
-    const ap_map = Object.fromEntries(Object.entries(object(c.ap_map, 'ap_map')).map(([key, val]) => {
+    const ap_map = Object.fromEntries(Object.entries(object(c.ap_map ?? {}, 'ap_map')).map(([key, val]) => {
       const ap = text(val, 'ap_map');
       if (!devices.some(d => d.id === ap && d.type === 'access-point')) fail(id, `unknown access point "${ap}"`);
       return [key, ap];
