@@ -1,221 +1,277 @@
-# Static fixture using documentation addresses; no live entity mappings.
+# Static fixture using documentation addresses.
 type: custom:infraboard-card
-views:
-- id: home
-  name: Home Infrastructure
-  layout: building
-  floors:
-  - {id: DG, label: DG · Dachgeschoss, wlan_gap: 7}
-  - {id: OG, label: OG · Obergeschoss, min_height: 140, lan_gap: 31, wlan_gap: 10}
-  - {id: EG, label: EG · Erdgeschoss}
-  - {id: KG, label: KG · Kellergeschoss, min_height: 292, lan_gap: 22, wlan_gap: 6}
+schema: 2
+local:
   subnet: 192.0.2.0/24
-  devices:
-  - id: ap-kg
-    name: UniFi AP KG
-    floor: KG
-    type: access-point
-    ip: 192.0.2.4
-  - id: ap-eg
-    name: UniFi AP EG
-    floor: EG
-    type: access-point
-    ip: 192.0.2.5
-  - id: ap-og
-    name: UniFi AP OG
-    floor: OG
-    type: access-point
-    ip: 192.0.2.6
-  - id: ap-dg
-    name: UniFi Wall 7
-    floor: DG
-    type: access-point
-    ip: 192.0.2.7
-  - id: router
-    name: FRITZ!Box
-    floor: KG
-    type: router
-    ip: 192.0.2.1
-    parent: rack
-  - id: switch
-    name: Omada SG2428P
-    floor: KG
-    type: switch
-    ip: 192.0.2.3
-    parent: rack
-  - id: ups
-    name: APC Smart-UPS
-    floor: KG
-    type: ups
-    ip: 192.0.2.9
-    parent: rack
-  - id: proxmox
-    name: Proxmox
-    floor: KG
-    type: server
-    ip: 192.0.2.10
-    parent: rack
-  - id: dns
-    name: Technitium
-    floor: KG
-    type: service
-    ip: 192.0.2.11
-    parent: proxmox
-  - id: ha
-    name: Home Assistant
-    floor: KG
-    type: service
-    ip: 192.0.2.12
-    parent: proxmox
-  - id: omv
-    name: OpenMediaVault
-    floor: KG
-    type: service
-    ip: 192.0.2.15
-    parent: proxmox
-  - id: unifi
-    name: UniFi Controller
-    floor: KG
-    type: service
-    ip: 192.0.2.16
-    parent: proxmox
-  - id: nas
-    name: NAS
-    floor: DG
-    type: nas
-    ip: 192.0.2.30
-  - id: wks
-    name: workstation
-    floor: DG
-    type: desktop
-    ip: 192.0.2.42
-  - id: ho-dg
-    name: Homeoffice-PC DG
-    floor: DG
-    type: desktop
-  - id: ho-og
-    name: Homeoffice-PC OG
-    floor: OG
-    type: desktop
-  - id: doorbell
-    name: doorbell
-    floor: EG
-    type: doorbell
-    ip: 192.0.2.50
-  - id: terrace
-    name: outdoor-camera
-    floor: EG
-    type: camera
-    ip: 192.0.2.51
-  - id: indoor
-    name: indoor-camera
-    floor: OG
-    type: camera
-    ip: 192.0.2.52
-  - id: speaker-1
-    name: speaker-1
-    floor: KG
-    type: speaker
-    ip: 192.0.2.60
-  - id: speaker-2
-    name: speaker-2
-    floor: EG
-    type: speaker
-    ip: 192.0.2.61
-  - id: speaker-3
-    name: speaker-3
-    floor: EG
-    type: speaker
-    ip: 192.0.2.62
-  - id: speaker-4
-    name: speaker-4
-    floor: EG
-    type: speaker
-    ip: 192.0.2.63
-  - id: speaker-5
-    name: speaker-5
-    floor: OG
-    type: speaker
-    ip: 192.0.2.64
-  - id: speaker-6
-    name: speaker-6
-    floor: OG
-    type: speaker
-    ip: 192.0.2.65
-  - id: speaker-7
-    name: speaker-7
-    floor: DG
-    type: speaker
-    ip: 192.0.2.66
+  floors:
+    - id: DG
+      wlan_gap: 7
+      name: DG · Dachgeschoss
+    - id: OG
+      min_height: 140
+      lan_gap: 31
+      wlan_gap: 10
+      name: OG · Obergeschoss
+    - id: EG
+      name: EG · Erdgeschoss
+    - id: KG
+      min_height: 292
+      lan_gap: 22
+      wlan_gap: 6
+      name: KG · Kellergeschoss
   groups:
-  - id: rack
-    name: SERVER RACK
-    floor: KG
+    - id: rack
+      name: SERVER RACK
+      floor: KG
   connections:
-  - source: switch
-    target: ap-dg
-    type: lan
-  - source: switch
-    target: nas
-    type: lan
-  - source: switch
-    target: ap-og
-    type: lan
-  - source: switch
-    target: ho-og
-    type: lan
-  - source: switch
-    target: ap-eg
-    type: lan
-  - source: switch
-    target: doorbell
-    type: lan
-  - source: switch
-    target: ap-kg
-    type: lan
-  - source: switch
-    target: router
-    type: lan
-  - source: switch
-    target: ups
-    type: lan
-  - source: switch
-    target: proxmox
-    type: lan
-  - source: ap-dg
-    target: wks
-    type: lan
-  - source: ap-dg
-    target: ho-dg
-    type: lan
-  - source: ap-eg
-    target: terrace
-    type: wlan
-  - source: ap-og
-    target: indoor
-    type: wlan
-  - source: ap-kg
-    target: speaker-1
-    type: wlan
-  - source: ap-eg
-    target: speaker-2
-    type: wlan
-  - source: ap-eg
-    target: speaker-3
-    type: wlan
-  - source: ap-eg
-    target: speaker-4
-    type: wlan
-  - source: ap-og
-    target: speaker-5
-    type: wlan
-  - source: ap-og
-    target: speaker-6
-    type: wlan
-  - source: ap-dg
-    target: speaker-7
-    type: wlan
+    - from: switch
+      to: ap-dg
+      type: lan
+    - from: switch
+      to: nas
+      type: lan
+    - from: switch
+      to: ap-og
+      type: lan
+    - from: switch
+      to: ho-og
+      type: lan
+    - from: switch
+      to: ap-eg
+      type: lan
+    - from: switch
+      to: doorbell
+      type: lan
+    - from: switch
+      to: ap-kg
+      type: lan
+    - from: switch
+      to: router
+      type: lan
+    - from: switch
+      to: ups
+      type: lan
+    - from: switch
+      to: proxmox
+      type: lan
+    - from: ap-dg
+      to: wks
+      type: lan
+    - from: ap-dg
+      to: ho-dg
+      type: lan
+    - from: ap-eg
+      to: terrace
+      type: wlan
+    - from: ap-og
+      to: indoor
+      type: wlan
+    - from: ap-kg
+      to: speaker-1
+      type: wlan
+    - from: ap-eg
+      to: speaker-2
+      type: wlan
+    - from: ap-eg
+      to: speaker-3
+      type: wlan
+    - from: ap-eg
+      to: speaker-4
+      type: wlan
+    - from: ap-og
+      to: speaker-5
+      type: wlan
+    - from: ap-og
+      to: speaker-6
+      type: wlan
+    - from: ap-dg
+      to: speaker-7
+      type: wlan
   wan:
-    source: router
-    type: copper
+    router: router
     label: Kupfer / DSL
+devices:
+  - id: ap-kg
+    type: access-point
+    name: UniFi AP KG
+    overrides:
+      ip: 192.0.2.4
+    local:
+      floor: KG
+  - id: ap-eg
+    type: access-point
+    name: UniFi AP EG
+    overrides:
+      ip: 192.0.2.5
+    local:
+      floor: EG
+  - id: ap-og
+    type: access-point
+    name: UniFi AP OG
+    overrides:
+      ip: 192.0.2.6
+    local:
+      floor: OG
+  - id: ap-dg
+    type: access-point
+    name: UniFi Wall 7
+    overrides:
+      ip: 192.0.2.7
+    local:
+      floor: DG
+  - id: router
+    type: router
+    name: FRITZ!Box
+    overrides:
+      ip: 192.0.2.1
+    local:
+      group: rack
+    global:
+      placement: home
+  - id: switch
+    type: switch
+    name: Omada SG2428P
+    overrides:
+      ip: 192.0.2.3
+    local:
+      group: rack
+  - id: ups
+    type: ups
+    name: APC Smart-UPS
+    overrides:
+      ip: 192.0.2.9
+    local:
+      group: rack
+  - id: proxmox
+    type: server
+    name: Proxmox
+    overrides:
+      ip: 192.0.2.10
+    local:
+      group: rack
+  - id: dns
+    type: service
+    name: Technitium
+    parent: proxmox
+    overrides:
+      ip: 192.0.2.11
+    local:
+      placement: parent
+  - id: ha
+    type: service
+    name: Home Assistant
+    parent: proxmox
+    overrides:
+      ip: 192.0.2.12
+    local:
+      placement: parent
+  - id: omv
+    type: service
+    name: OpenMediaVault
+    parent: proxmox
+    overrides:
+      ip: 192.0.2.15
+    local:
+      placement: parent
+  - id: unifi
+    type: service
+    name: UniFi Controller
+    parent: proxmox
+    overrides:
+      ip: 192.0.2.16
+    local:
+      placement: parent
+  - id: nas
+    type: nas
+    name: NAS
+    overrides:
+      ip: 192.0.2.30
+    local:
+      floor: DG
+  - id: wks
+    type: desktop
+    name: workstation
+    overrides:
+      ip: 192.0.2.42
+    local:
+      floor: DG
+  - id: ho-dg
+    type: desktop
+    name: Homeoffice-PC DG
+    local:
+      floor: DG
+  - id: ho-og
+    type: desktop
+    name: Homeoffice-PC OG
+    local:
+      floor: OG
+  - id: doorbell
+    type: doorbell
+    name: doorbell
+    overrides:
+      ip: 192.0.2.50
+    local:
+      floor: EG
+  - id: terrace
+    type: camera
+    name: outdoor-camera
+    overrides:
+      ip: 192.0.2.51
+    local:
+      floor: EG
+  - id: indoor
+    type: camera
+    name: indoor-camera
+    overrides:
+      ip: 192.0.2.52
+    local:
+      floor: OG
+  - id: speaker-1
+    type: speaker
+    name: speaker-1
+    overrides:
+      ip: 192.0.2.60
+    local:
+      floor: KG
+  - id: speaker-2
+    type: speaker
+    name: speaker-2
+    overrides:
+      ip: 192.0.2.61
+    local:
+      floor: EG
+  - id: speaker-3
+    type: speaker
+    name: speaker-3
+    overrides:
+      ip: 192.0.2.62
+    local:
+      floor: EG
+  - id: speaker-4
+    type: speaker
+    name: speaker-4
+    overrides:
+      ip: 192.0.2.63
+    local:
+      floor: EG
+  - id: speaker-5
+    type: speaker
+    name: speaker-5
+    overrides:
+      ip: 192.0.2.64
+    local:
+      floor: OG
+  - id: speaker-6
+    type: speaker
+    name: speaker-6
+    overrides:
+      ip: 192.0.2.65
+    local:
+      floor: OG
+  - id: speaker-7
+    type: speaker
+    name: speaker-7
+    overrides:
+      ip: 192.0.2.66
+    local:
+      floor: DG

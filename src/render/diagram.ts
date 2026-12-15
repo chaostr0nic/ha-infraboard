@@ -29,6 +29,7 @@ export const styles = css`
   [data-preview] .wire > .hit { stroke:transparent !important; stroke-width:5 !important; }
   .wan-pulse { pointer-events:none; }
   .status-dot { stroke:#101820; stroke-opacity:.45; stroke-width:1; }
+  .status-dot.unknown { fill:var(--infraboard-unknown,#8995a5); }
   .status-dot.online { fill:var(--infraboard-online,#42e58b); }
   .status-dot.offline { fill:var(--infraboard-offline,#ff6363); }
   .device-lines { font:13px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
@@ -93,8 +94,8 @@ function renderRow(r: Row, g: Geometry, target?:string) {
             {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.text}</button>`)}
       </div>`)}</div>`}
     </foreignObject>
-    ${!g.showStatus || d.online === undefined ? nothing : svg`<circle cx=${x+w-10} cy=${r.headerHeight/2+y}
-      r="4" class=${d.online ? 'status-dot online' : 'status-dot offline'}><title>${d.online ? 'Online' : 'Offline'}</title></circle>`}
+    <circle cx=${x+w-10} cy=${r.headerHeight/2+y}
+      r="4" class=${`status-dot ${d.status}`}><title>${d.status}</title></circle>
   </g>`;
 }
 function pulse(d:string,r:Rate|undefined,reverse:boolean,measured=true) {
@@ -108,9 +109,8 @@ const roofIcons={lan:'mdi:lan',wlan:'mdi:wifi',aps:'mdi:access-point'};
 export function diagram(g: Geometry, internetLabel = 'Internet', animations=true, config?:Building) {
   const targets=new Map<string,string>();
   if (config) {
-    for (const key of ['devices','groups','clients'] as const) {
-      config[key].forEach((item,i)=>targets.set(item.id,`${key}/${i}`));
-    }
+    config.groups.forEach((item,i)=>targets.set(item.id,`groups/${i}`));
+    for(const r of g.rows)targets.set(r.device.id,`device/${r.device.id}`);
   }
   const colors = { lan:'var(--infraboard-lan,#3788d8)', logical:'var(--infraboard-wlan,#8995a5)',
     wan:g.wan?.online===false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };

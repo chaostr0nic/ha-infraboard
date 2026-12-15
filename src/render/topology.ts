@@ -42,7 +42,7 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
         width=${w/2-12} height="20"><text y="13">• ${s}</text></svg>`)}
       ${n.subnet ? svg`<rect x="10" y=${subnetTop-y} width=${w-20} height="18" rx="4" fill="var(--infraboard-lan,#3788d8)" fill-opacity=".09"/>
         <text x=${w/2} y=${subnetTop-y+13} text-anchor="middle">${n.subnet}</text>` : nothing}
-      ${n.online === undefined ? nothing : svg`<circle cx=${w-10} cy=${top-y+12} r="4" class=${n.online ? 'status-dot online' : 'status-dot offline'}><title>${n.online ? 'Online' : 'Offline'}</title></circle>`}
+      ${!n.target ? nothing : svg`<circle cx=${w-10} cy=${top-y+12} r="4" class=${n.online===undefined?'status-dot unknown':n.online ? 'status-dot online' : 'status-dot offline'}><title>${n.online===undefined?'Unknown':n.online ? 'Online' : 'Offline'}</title></circle>`}
     </g>${contents}
   </svg>` };
 }
@@ -64,23 +64,24 @@ export function topologyDiagram(scene: Scene, internetLabel = 'Internet') {
     }
     return y;
   }
-  const left = column(scene.homes,8,105+offset,true);
+  let left = column(scene.homes,8,105+offset,true);
   const right = column(scene.servers,268,108+offset,false);
   let bottom = Math.max(left,right);
-  if (scene.mobiles.length) {
+  for(const children of [scene.mobiles,scene.unknown])if (children.length) {
     const y = left + 10;
-    const mobilePanel = panel({name:'Mobile devices · away',icon:'mdi:cellphone',labels:[],summary:[],children:scene.mobiles},8,y,204);
+    const mobilePanel = panel({name:children===scene.mobiles?'Mobile devices · away':'Location unknown',icon:'mdi:cellphone',labels:[],summary:[],children},8,y,204);
     cables.push(`M240 60 V${y-8} H110 V${y}`);
     blocks.push(mobilePanel.graphic);
-    bottom = Math.max(bottom,mobilePanel.bottom+12);
+    left=mobilePanel.bottom+12;
+    bottom = Math.max(bottom,left);
   }
   return { width:480, height:bottom, content:html`<ha-card><svg viewBox=${`0 0 480 ${bottom}`} role="group" aria-label=${scene.title} font-size="10">
-    ${cables.map(d => svg`<path d=${d} fill="none" stroke="var(--infraboard-lan,#3788d8)" stroke-width="1.7" stroke-linejoin="round"/>`)}
+    ${scene.showConnections?cables.map(d => svg`<path d=${d} fill="none" stroke="var(--infraboard-lan,#3788d8)" stroke-width="1.7" stroke-linejoin="round"/>`):nothing}
     <g data-edit="appearance"><rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
     <foreignObject x="183" y="23" width="24" height="24">${html`<ha-icon .icon=${'mdi:web'}></ha-icon>`}</foreignObject>
     <text x="215" y="34" font-size="12" font-weight="bold">${internetLabel}</text><text x="215" y="48" class="secondary">WAN</text>
     </g>${blocks}
-    ${scene.vpns.map((vpn,i)=>{
+    ${(scene.showConnections?scene.vpns:[]).map((vpn,i)=>{
       const color=vpn.online===undefined?'#8995a5':vpn.online?'var(--infraboard-online,#42e58b)':'var(--infraboard-offline,#ff6363)';
       const lane=218+18*(i+1)/(scene.vpns.length+1);
       return svg`<g data-edit=${`vpns/${i}`}>

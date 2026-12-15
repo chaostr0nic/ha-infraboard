@@ -1,28 +1,34 @@
-# Standalone topology view; can also share a card with a building view.
 type: custom:infraboard-card
-views:
-  - id: global
-    name: Global Infrastructure
-    layout: topology
-    devices:
-      - id: home
-        name: HOME
-        type: building
-        summary: [Router, Access points, Server & NAS, Home Assistant]
-        subnet: 192.0.2.0/24
-        # ip_entity: actual FRITZ!Box WAN IP entity TBD
-      - id: vps
-        name: VPS
-        hostname: vps.example.org
-        ip: 198.51.100.10
-        type: server
-        children:
-          - name: Docker
-            children:
-              - {name: Caddy}
-              - {name: webtrees, domain: family.example.org}
-              - {name: Nextcloud, domain: cloud.example.org}
-              - {name: Gitea, domain: git.example.org}
-              - {name: Nextcloud, domain: files.example.org}
-              - {name: MediaWiki, domain: wiki.example.org}
-              - {name: Portainer, domain: vps.example.org}
+schema: 2
+general: {default_view: global}
+local:
+  subnet: 192.0.2.0/24
+  floors: [Ground]
+  wan: {router: gateway}
+global:
+  home: {name: Home}
+  connections:
+    - {from: home, to: vps, type: vpn, name: VPN}
+devices:
+  - id: gateway
+    type: router
+    local: {floor: Ground}
+    global: {placement: home}
+  - id: vps
+    type: server
+    name: VPS
+    overrides: {ip: 198.51.100.10, domain: vps.example.org}
+    global: {placement: server}
+  - id: docker
+    type: container
+    name: Docker
+    parent: vps
+    global: {placement: parent}
+  - id: service
+    type: service
+    parent: docker
+    global: {placement: parent}
+  - id: phone
+    type: phone
+    local: {placement: automatic, connection: wlan}
+    global: {placement: mobile}

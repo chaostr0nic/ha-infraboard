@@ -1,47 +1,52 @@
-import type { Topology, TopologyNode } from '../config/topology.js';
-import { mapped, rawValue, resolve as resolveBuilding, trackerInfo, value, type States } from './resolve.js';
+import type {LiveDevice,Resolved} from './resolve.js';
+import {automatic,mapped,rawValue} from './values.js';
+import {icons} from '../render/diagram.js';
 
 export interface GlobalNode {
-  target?:string;
-  name: string; icon: string; online?: boolean;
-  labels: string[]; summary: string[]; children: GlobalNode[]; subnet?: string; externalIp?: string;
+  target?:string;name:string;icon:string;labels:string[];summary:string[];children:GlobalNode[];
+  externalIp?:string;subnet?:string;online?:boolean;
 }
-export function resolveTopology(config: Topology, states: States) {
-  function resolve(n: TopologyNode, target:string, icon: string, home = false): GlobalNode {
-    const children = n.children.map((child,i) => resolve(child,`${target}/children/${i}`,'mdi:cube-outline'));
-    if (n.containers) {
-      const items = rawValue(n.containers,states);
-      if (Array.isArray(items)) {
-        for (const item of items) {
-          const name = typeof item === 'string' ? item : item?.[n.containers.name_key] ??
-            (n.containers.name_key==='name' ? item?.Name ?? item?.Names?.[0] : undefined);
-          if (typeof name !== 'string' || !name.trim()) continue;
-          const domain = n.containers.domain_key && item?.[n.containers.domain_key];
-          const state=item?.State ?? item?.state;
-          children.push({ target, name:name.replace(/^\//,''),icon:'mdi:docker',
-            online:state==='running' ? true : ['stopped','exited','dead','paused'].includes(state) ? false : undefined,
-            labels:typeof domain === 'string' && domain ? [domain] : [], summary:[], children:[] });
-        }
+export function resolveTopology(model:Resolved){
+  const {config,reg,inventory,router,show_address}=model;
+  const {home,connections}=config.global;
+  const homes:GlobalNode[]=[],servers:GlobalNode[]=[],mobiles:GlobalNode[]=[],unknown:GlobalNode[]=[];
+  const root:GlobalNode={name:home.name,target:'home',icon:'mdi:home',online:router?.internet,labels:[],
+    externalIp:show_address?router?.external:undefined,subnet:model.show_subnet?model.subnet:undefined,
+    summary:[`${model.counts.lan} LAN`,`${model.counts.wlan} WLAN`,`${model.counts.aps} APs`],children:[]};
+  if(home.enabled)homes.push(root);
+  const nodes=new Map<LiveDevice,GlobalNode>();
+  for(const d of inventory){
+    const g=d.config.global;
+    if(!g)continue;
+    const labels=g.placement==='mobile'?(d.home?[]:[d.network]):[d.hostname!==d.name?d.hostname:undefined,d.domain,
+      show_address?d.ip:undefined,...d.readings.map(r=>r.text)];
+    const node:GlobalNode={target:`device/${d.id}`,name:d.name,icon:d.icon??icons[d.type]??'mdi:devices',
+      labels:labels.filter((s):s is string=>!!s),online:d.online,summary:g.summary,children:[],
+      externalIp:show_address?d.external:undefined,subnet:model.show_subnet?g.subnet:undefined};
+    nodes.set(d,node);
+    if(g.containers){
+      const c=reg.bind(g.containers),items=rawValue(c,reg.ha.states);
+      if(Array.isArray(items))for(const item of items){
+        const name=typeof item==='string'?item:item?.[c.name_key]??(c.name_key==='name'?item?.Name??item?.Names?.[0]:undefined);
+        const domain=c.domain_key&&item?.[c.domain_key],state=item?.State??item?.state;
+        if(typeof name==='string'&&name.trim())node.children.push({target:node.target,name:name.replace(/^\//,''),icon:'mdi:docker',
+          labels:typeof domain==='string'?[domain]:[],online:typeof state==='string'?
+            ['exited','dead','paused'].includes(state)?false:automatic(state):undefined,summary:[],children:[]});
       }
     }
-    const info=n.tracker ? trackerInfo(n.tracker,states) : undefined;
-    const address = value(n.ip_entity,states) ?? n.ip ?? (home ? undefined : info?.ip);
-    const name=n.autoName ? info?.name ?? n.name : n.name;
-    const labels = [n.hostname ?? (info?.hostname!==name ? info?.hostname : undefined),home ? undefined : address,n.domain].filter((s): s is string => !!s);
-    const counts=n.building && resolveBuilding(n.building,states).counts;
-    const summary=counts ? [`Online ${counts.online}`,`Offline ${counts.offline}`,`LAN ${counts.lan}`,`WLAN ${counts.wlan}`,`APs ${counts.aps}`,...n.summary] : n.summary;
-    return { target, name, icon:n.icon ?? icon, online:mapped(n.status,states),
-      labels, summary, children, subnet:n.subnet, externalIp:home ? address : undefined };
   }
-  return { title:config.name,
-    vpns:config.vpns.map(v=>({...v,online:mapped(v.status,states),
-      from:`devices/${config.hosts.findIndex(h=>h.id===v.source)}`,to:`devices/${config.hosts.findIndex(h=>h.id===v.target)}`})),
-    homes:config.hosts.filter(n => n.type === 'building').map(n => resolve(n,`devices/${config.hosts.indexOf(n)}`,'mdi:home-outline',true)),
-    servers:config.hosts.filter(n => n.type === 'server').map(n => resolve(n,`devices/${config.hosts.indexOf(n)}`,'mdi:server')),
-    mobiles:config.mobiles.filter(n => mapped(n.presence,states) === false).map(n => {
-      const mobile = resolve(n,`mobiles/${config.mobiles.indexOf(n)}`,'mdi:cellphone');
-      const network = value(n.network,states);
-      if (network) mobile.labels.push(network);
-      return mobile;
-    }) };
+  for(const [d,node] of nodes){
+    const g=d.config.global!;
+    switch(g.placement){
+      case 'home':root.children.push(node);break;
+      case 'mobile':(d.home===undefined?unknown:d.home?root.children:mobiles).push(node);break;
+      case 'server':servers.push(node);break;
+      case 'location':homes.push(node);break;
+      case 'parent':nodes.get(model.byId.get((g.parent??d.config.parent)!)!)!.children.push(node);
+    }
+  }
+  const vpns=connections.map(v=>({name:v.name,source:v.source==='home'?home.name:model.byId.get(v.source)!.name,
+    target:model.byId.get(v.target)!.name,from:v.source==='home'?'home':`device/${v.source}`,to:`device/${v.target}`,
+    online:mapped(v.status&&reg.bind(v.status),reg.ha.states)}));
+  return {homes,servers,mobiles,unknown,vpns,title:config.global.name,showConnections:model.show_connections};
 }

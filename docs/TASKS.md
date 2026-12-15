@@ -1,4 +1,14 @@
 # Implementation checklist
+## 0.9.0
+- [x] Replace views and client lists with schema 2; reject legacy input with conversion guidance.
+- [x] Add registry discovery, linked tracker matching and connected storage/guest selection.
+- [x] Resolve all eleven source domains, manual overrides, metrics and three-state indicators.
+- [x] Share Local diagram, table and Global data; separate presence and connectivity.
+- [x] Replace history and tools with a four-category editor and inline selection.
+- [x] Exercise routing, editor helpers, adapter fixtures, registry lifecycle and browser navigation.
+- [ ] Confirm deployed integration metadata, edit permissions, native icons and tablet layout in Home Assistant.
+
+## Earlier milestones
 - [x] Inspect design and confirm tooling; initialize npm/TypeScript/Lit build and tests.
 - [x] Define typed generic config, validation and fixture loader.
 - [x] Implement pure building layout and orthogonal cable routing; test geometry.

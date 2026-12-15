@@ -1,28 +1,13 @@
-# Architecture
-`InfraBoardCard` is a Lit custom element with Home Assistant's `setConfig`, `hass`,
-`getCardSize`, `getStubConfig` and `getConfigElement` entry points. `parseCard`
-validates view IDs and the default selection, then dispatches to the building
-or topology parser. Each card tracks its own active view. It retains the latest
-HA state snapshot, refreshing the active diagram on relevant entity changes.
+# Architecture — 0.9.0
 
-The building resolver combines explicit IP, status, presence and AP mappings
-with static devices. Its deterministic layout keeps containment separate from
-LAN/WLAN routing. IDs, floor and parent references, cycles and connection
-endpoints are validated before layout.
+`InfraBoardCard` and the visual editor share `parseCard` and the schema 2 device list. The editor keeps the YAML-shaped draft separate from normalized defaults. It emits `config-changed` only for valid drafts. The dialog-scoped preview bridge identifies devices by logical ID, independently of array order.
 
-The global resolver combines nested static services with optional container
-lists from HA attributes. Mobile devices appear on the Internet branch only
-when their presence source explicitly matches an away value. Both renderers
-use theme variables, native `ha-icon` and opt-in `hass-more-info` events.
+`RegistryAccess` shares a cache per authenticated HA connection. It requests the device and entity lists and linked device IDs, refreshes on registry events and unsubscribes with the last consumer. A generation counter rejects stale responses. Frontend registry dictionaries provide a fallback. No vendor client, network probe, polling timer or backend is involved.
 
-The visual editor works on a draft, validates it with the same card parser,
-and emits `config-changed` for valid edits. Entity suggestions come from the
-frontend state dictionary. There is no backend, polling or vendor API access.
+`Registry` indexes entries by entity ID, stable registry ID and HA device. Linked peers use HA links, namespaced identifiers and hardware connections. `via_device_id` and `parent_device_id` are structural relationships for selection, not aliases. Do not compare display names for identity.
 
-Building views are parsed first so that topology references can resolve in
-either YAML order. Referenced entities participate in active-view updates.
-Building inventory counts precede visibility filtering. Transfer rates are
-normalized to bits per second before layout and motion rendering. Editor
-history is local to the edit session; templates are part of the card config.
-Device YAML is parsed in the browser with aliases disabled and validated
-as part of the destination card before publishing a configuration change.
+Adapters in `src/adapters` contribute readings, status, tracker references, warnings and dependencies. Prefer platform, domain, translation key and device class; use integration-specific unique ID patterns only when necessary. Do not serialize discovered entities or raw unique IDs into the dashboard. The source picker can store a registry entry ID for an explicit binding.
+
+`resolve` computes one inventory per relevant update. It applies manual precedence, resolves metrics and rates, maps APs and floors, and filters Local visibility. The table and building layout consume the same rows. Global projects the full inventory into mutually exclusive branches. Renderer geometry never queries HA. The browser stores display choices only.
+
+The bundled UI uses Lit, HA-native icons and selectors with simple input fallbacks. Tests cover pure model logic, registry requests, routing and adapter fixtures. Native dashboard editing is conditional on the host's card path and storage mode.

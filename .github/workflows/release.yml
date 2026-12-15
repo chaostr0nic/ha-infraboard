@@ -24,6 +24,10 @@ jobs:
               gh release edit "$VERSION" --title "InfraBoard $VERSION" --notes \
                 "Includes building metrics and visibility settings, global topology and tabs, Portainer and Mobile App state mappings, and a visual editor with entity selection and more-info actions. If you already installed the earlier 0.2.0 bundle, redownload it in HACS and refresh your dashboard."
             fi
+          elif [ "$VERSION" = "0.9.0" ]; then
+            gh release create "$VERSION" dist/infraboard-card.js \
+              --verify-tag --title "InfraBoard $VERSION" --notes \
+              "Breaking change: back up your YAML before upgrading. Schema 2 replaces views and clients with a shared device inventory. Convert your configuration manually using the README and examples. Includes integration discovery, Local diagram/table, Global mobile placement, three-state indicators and the redesigned visual editor."
           else
             gh release create "$VERSION" dist/infraboard-card.js \
               --verify-tag --title "InfraBoard $VERSION" --generate-notes

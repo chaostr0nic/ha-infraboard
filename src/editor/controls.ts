@@ -1,19 +1,15 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { metricLabel } from '../config/shared.js';
-import { mapped, metricValue, value, type States } from '../state/resolve.js';
+import { mapped, metricValue, value } from '../state/values.js';
+import type { HA, Registry } from '../registry.js';
 import { at, items, record, str, type Data, type Path, type Value } from './model.js';
 
-export interface HADevice { id:string; name?:string; name_by_user?:string; area_id?:string; model?:string; manufacturer?:string }
-export interface EditorHA {
-  states: States; language?:string; locale?:{language:string}; devices?: Record<string,HADevice>;
-  entities?: Record<string,{device_id?:string}>; areas?: Record<string,{name:string}>;
-}
 export type Option = [string,string];
 export class Controls {
-  constructor(readonly data:Data, readonly ha:EditorHA, readonly t:(key:string)=>string,
-    readonly set:(path:Path,value?:Value)=>void) {}
+  constructor(readonly data:Data, readonly ha:HA, readonly t:(key:string)=>string,
+    readonly set:(path:Path,value?:Value)=>void,readonly registry:Registry) {}
   input(path:Path,label:string, type='text', onChange?:(value:string)=>string|void) {
-    const parent=path.at(-1)==='label' && path.at(-3)==='metrics' ? at(this.data,path.slice(0,-1)) : undefined;
+    const parent=path.at(-1)==='label' && path.includes('metrics') ? at(this.data,path.slice(0,-1)) : undefined;
     const current=typeof parent==='string' ? metricLabel(parent) : at(this.data,path);
     return html`<label>${this.t(label)}<input type=${type} ?required=${path.at(-1)==='id'} .value=${str(current)}
       @change=${(event:Event)=>{
@@ -62,11 +58,15 @@ export class Controls {
   }
   source(path:Path,label:string,kind:'source'|'mapping'|'metric'|'containers'='source', extras?:TemplateResult,inline=false) {
     const raw = at(this.data,path), obj = typeof raw === 'string' ? {entity:raw} : record(raw);
-    const id = str(obj.entity), attribute = str(obj.attribute);
+    const id = this.registry.bind({entity:str(obj.entity),registry_id:str(obj.registry_id)}).entity||str(obj.entity), attribute = str(obj.attribute);
     const binding = {entity:id,attribute:attribute || undefined};
     const reading = kind==='metric' ? metricValue(binding,this.ha.states) : value(binding,this.ha.states);
     const update = (key:string,v?:string) => {
       const next = {...obj};
+      if(key==='entity'){
+        const stable=v&&this.registry.entities.get(v)?.id;
+        if(stable)next.registry_id=stable;else delete next.registry_id;
+      }
       if (key==='attribute' && typeof raw==='string' && suggestion) next.label=suggestion;
       if (v) next[key]=v; else delete next[key];
       this.set(path,next);
@@ -78,12 +78,11 @@ export class Controls {
     const fields=html`
       ${this.entity(id,'Entity',v=>{
         if (!v && kind!=='metric') this.set(path,undefined);
-        else if (v && (kind==='mapping'||kind==='metric') && Object.keys(obj).every(k=>k==='entity')) this.set(path,v);
         else update('entity',v);
       })}
       ${id ? this.pick('Attribute',attribute,attrs.map(a=>[a,a]),v=>update('attribute',v)) : nothing}
       ${id ? html`<small>${this.t('Current value')}: ${reading ?? '—'}</small>` : nothing}
-      ${kind==='mapping' && !inline ? html`<p>${this.t('Status preview')}: ${online===undefined?this.t('No status dot'):online?'🟢 Online':'🔴 Offline'}</p>`:nothing}
+      ${kind==='mapping' && !inline ? html`<p>${this.t('Status preview')}: ${online===undefined?this.t('Unknown'):online?'🟢 Online':'🔴 Offline'}</p>`:nothing}
       ${kind==='mapping' && id ? html`${this.toggle([...path,'invert'],'Invert status',false)}
         <details><summary>${this.t('Manual values')} · ${this.t(automatic?'Automatic':'Manual')}</summary>
         ${!automatic ? html`<button @click=${()=>{

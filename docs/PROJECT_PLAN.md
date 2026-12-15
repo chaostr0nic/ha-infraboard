@@ -1,4 +1,13 @@
 # Project plan
+## 0.9.0 — current scope
+One frontend-only release replaces the previous per-view schema. Local diagram,
+Local table and Global share configured logical devices and resolved state.
+Home Assistant registries and explicit overrides feed integration adapters.
+General, Devices, Local and Global are the only editor categories. Every device
+has a green, red or gray status indicator. Dedicated switch and Docker adapters
+are deferred; manual devices and HA container lists remain supported.
+
+The earlier milestones below are historical.
 ## Goals
 One generic card with independently configurable views; optional tabs or separate card instances. Home view shows a four-storey house, physical LAN and WLAN topology, rack and virtual services. Global view shows home as black box, VPS/Docker and away mobile devices. No new HA integration.
 ## Roadmap

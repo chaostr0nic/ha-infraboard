@@ -1,11 +1,12 @@
 {
   "name": "ha-infraboard",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "tsc && rollup -c",
+    "lint": "eslint src tests",
     "test": "tsc && node --test tests"
   },
   "dependencies": {
@@ -14,7 +15,9 @@
   },
   "devDependencies": {
     "@rollup/plugin-node-resolve": "^16.0.0",
+    "eslint": "^9.39.5",
     "rollup": "^4.53.3",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.46.4"
   }
 }

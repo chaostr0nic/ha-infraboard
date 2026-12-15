@@ -1,0 +1,200 @@
+import {normalizeMac,type Traffic} from '../config/building.js';
+import type {DeviceConfig,Domain,IntegrationSource,Metric} from '../config/card.js';
+import {deviceName,type Registry,type Entity,type HADevice} from '../registry.js';
+import {automatic,value} from '../state/values.js';
+
+export interface DefaultMetric extends Metric {
+  key:string;format?:'minutes'|'duration'|'volume'|'gb'|'percent'|'motion';literal?:string;
+}
+export interface Contribution extends Traffic {
+  name?:string;status?:boolean;internet?:boolean;external?:string;localIp?:string;hostname?:string;
+  mac?:string;fritz?:string;unifi?:string;mobile?:string;network?:string;
+  suggested?:'wlan'|'poe';metrics:DefaultMetric[];warnings:string[];links:HADevice[];dependencies:Set<string>;
+}
+const domainOf=(e:Entity)=>e.entity_id.split('.')[0];
+const keyOf=(e:Entity)=>e.translation_key??'';
+const stable=(e:Entity)=>e.id??e.unique_id??e.entity_id;
+export function childType(d:HADevice){
+  if(d.model==='VM'||d.identifiers?.some(([p,v])=>p==='proxmoxve'&&v.includes('_vm_')))return 'vm';
+  if(d.model==='Container'||d.identifiers?.some(([p,v])=>p==='proxmoxve'&&v.includes('_container_')))return 'container';
+}
+export function drives(reg:Registry,parent:string){
+  return reg.children(parent,'omv').filter(d=>reg.entries(d.id,'omv').some(e=>['disk_free_percent','filesystem_free_percent'].includes(keyOf(e))));
+}
+export function compatible(reg:Registry,d:HADevice,domain:Domain){
+  if(!reg.has(d,domain))return false;
+  return domain!=='hassio'||!!d.identifiers?.some(([k,v])=>k==='hassio'&&v==='core')||
+    reg.entries(d.id,'hassio').some(e=>e.unique_id?.startsWith('home_assistant_core_'));
+}
+export function linkedTrackers(reg:Registry,sources:IntegrationSource[],domain:'fritz'|'unifi'){
+  const found=new Map<string,HADevice>();
+  for(const s of sources){
+    if(s.role==='wlan')continue;
+    const root=reg.devices.get(s.device_id);
+    for(const d of [...(root?[root]:[]),...reg.linked(s.device_id)]){
+      if(!d.disabled_by && reg.entries(d.id,domain).some(e=>domainOf(e)==='device_tracker'))found.set(d.id,d);
+    }
+  }
+  return [...found.values()];
+}
+class AdapterContext {
+  readonly entries:Entity[];
+  constructor(readonly reg:Registry,readonly device:HADevice,readonly source:IntegrationSource,
+    readonly config:DeviceConfig,readonly out:Contribution){
+    this.entries=reg.entries(device.id,source.integration);
+  }
+  warn(message:string){this.out.warnings.push(`${this.source.integration}: ${message}`);}
+  one(label:string,matches:Entity[],optional=false){
+    const active=matches.filter(e=>!e.disabled_by);
+    if(active.length===1)return active[0];
+    if(active.length>1)this.warn(`${label}: ambiguous (${active.map(e=>e.entity_id).join(', ')})`);
+    else if(matches.length)this.warn(`${label}: disabled`);
+    else if(!optional)this.warn(`${label}: missing`);
+  }
+  key(key:string,domain='sensor',optional=false){
+    return this.one(key,this.entries.filter(e=>domainOf(e)===domain && keyOf(e)===key),optional);
+  }
+  pick(domain:string,optional=false){
+    const id=this.source.entity && this.reg.bind(this.source.entity).entity;
+    return this.one(domain,this.entries.filter(e=>domainOf(e)===domain && (id===undefined||e.entity_id===id)),optional);
+  }
+  read(e?:Entity,attribute?:string){
+    if(!e)return;
+    return value({entity:e.entity_id,attribute},this.reg.ha.states);
+  }
+  metric(key:string,label:string,e?:Entity,format?:DefaultMetric['format'],attribute?:string){
+    if(e)this.out.metrics.push({key,label,entity:e.entity_id,format,attribute});
+  }
+}
+export type Adapter=(context:AdapterContext)=>void;
+export const adapters:Record<Domain,Adapter>={
+  fritz(c){
+    const tracker=c.pick('device_tracker',c.config.type==='router');
+    if(tracker)c.out.fritz=tracker.entity_id;
+    if(c.config.type!=='router')return;
+    c.out.internet=automatic(c.read(c.key('is_connected','binary_sensor')));
+    c.metric('router.link','DSL',c.key('is_linked','binary_sensor',true));
+    c.out.external=c.read(c.key('external_ip'));
+    const down=c.key('kb_s_received'),up=c.key('kb_s_sent');
+    if(down)c.out.download={entity:down.entity_id};
+    if(up)c.out.upload={entity:up.entity_id};
+    c.metric('router.uptime','Uptime',c.key('connection_uptime'),'duration');
+    if(c.device.configuration_url){
+      try{
+        const host=new URL(c.device.configuration_url).hostname;
+        if(/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)&&/^[\d.]+$/.test(host))c.out.localIp=host;
+        else if(/^[a-z][\w.-]*$/i.test(host))c.out.hostname=host;
+      }catch{c.warn('invalid configuration URL');}
+    }
+  },
+  nut(c){
+    const state=c.read(c.key('ups_status','sensor',true))??c.read(c.key('ups_status_display'));
+    const tokens=state?.toUpperCase().split(/\s+/);
+    c.out.status=tokens?.includes('OFF')?false:tokens?.includes('OL')||tokens?.includes('OB')?true:automatic(state);
+    c.metric('ups.self_test','Self-test',c.key('ups_test_result'));
+    c.metric('ups.battery_charge','Battery',c.key('battery_charge'),'percent');
+    c.metric('ups.runtime','Runtime',c.key('battery_runtime'),'minutes');
+  },
+  proxmoxve(c){
+    c.out.status=automatic(c.read(c.key('status','binary_sensor')));
+    if(!childType(c.device) && !['vm','container'].includes(c.config.type)){
+      c.metric('node.cpu','CPU',c.key('node_cpu'),'percent');
+      c.metric('node.memory','RAM',c.key('node_memory_percentage'),'percent');
+    }
+  },
+  unifi(c){
+    const wlan=c.entries.some(e=>keyOf(e)==='wlan_clients');
+    if(c.source.role==='wlan'||(wlan && c.source.role!=='tracker')){
+      const clients=c.key('wlan_clients');
+      if(clients)c.out.metrics.push({entity:clients.entity_id,key:'wlan.name',label:'WLAN',literal:c.device.name||deviceName(c.device)});
+      c.metric('wlan.clients','Clients',clients);return;
+    }
+    const tracker=c.pick('device_tracker',c.config.type==='access-point');
+    if(tracker)c.out.unifi=tracker.entity_id;
+    if(c.config.type==='access-point'){
+      c.out.status=automatic(c.read(c.key('device_state')));
+      c.metric('ap.clients','Clients',c.key('device_clients'));
+      c.out.mac=normalizeMac(c.read(tracker,'mac'))??normalizeMac(c.device.connections?.find(([k])=>k==='mac')?.[1]);
+    }
+  },
+  reolink(c){
+    const binary=c.entries.filter(e=>domainOf(e)==='binary_sensor');
+    const motion=binary.filter(e=>keyOf(e)==='motion'||e.unique_id?.endsWith('_motion'));
+    const fallback=binary.filter(e=>(c.reg.ha.states[e.entity_id]?.attributes.device_class??e.device_class)==='motion');
+    c.metric('camera.motion','Motion',c.one('motion',motion.length?motion:fallback),'motion');
+    c.out.suggested=c.entries.some(e=>keyOf(e)==='wifi_signal')?'wlan':'poe';
+    const connectivity=c.one('connectivity',c.entries.filter(e=>domainOf(e)==='binary_sensor' &&
+      c.reg.ha.states[e.entity_id]?.attributes.device_class==='connectivity'),true);
+    c.out.status=automatic(c.read(connectivity));
+  },
+  asustor(c){
+    const children=c.reg.children(c.device.id,'asustor');
+    const items=[...c.entries,...children.flatMap(d=>c.reg.entries(d.id,'asustor'))];
+    for(const [key,label] of [['volume_free','Free'],['volume_status','Volume'],['disk_status','HDD']]){
+      const matches=items.filter(e=>keyOf(e)===key && domainOf(e)==='sensor');
+      if(!matches.length)c.warn(`${key}: missing`);
+      matches.forEach((e,i)=>{
+        if(e.disabled_by){c.warn(`${e.entity_id}: disabled`);return;}
+        c.metric(`nas.${key}.${stable(e)}`,matches.length>1?`${label} ${i+1}`:label,e,key==='volume_free'?'gb':undefined);
+      });
+    }
+  },
+  alexa_devices(c){
+    const player=c.pick('media_player');
+    c.metric('speaker.playback','Playback',player);
+    c.metric('speaker.volume','Volume',player,'volume','volume_level');
+  },
+  technitiumdns(c){
+    for(const key of ['queries','refused']){
+      const entity=c.one(key,c.entries.filter(e=>domainOf(e)==='sensor' &&
+        (keyOf(e)===key || e.unique_id?.startsWith(`technitiumdns_dns_stats_${key}_`))));
+      c.metric('dns.'+key,key==='queries'?'Queries':'Refused',entity);
+    }
+  },
+  hassio(c){
+    const entity=c.pick('update');
+    c.metric('ha.version','Core',entity,undefined,'installed_version');
+  },
+  omv(c){
+    const options=drives(c.reg,c.device.id);
+    const selection=c.source.drive_id?options.find(d=>d.id===c.source.drive_id):options.length===1?options[0]:undefined;
+    if(!selection){c.warn(options.length?'select a drive':'no connected drive with free percentage');return;}
+    const e=c.one('free percentage',c.reg.entries(selection.id,'omv').filter(e=>['disk_free_percent','filesystem_free_percent'].includes(keyOf(e))));
+    c.metric('omv.free','Free',e,'percent');
+  },
+  mobile_app(c){
+    const tracker=c.pick('device_tracker');
+    if(tracker)c.out.mobile=tracker.entity_id;
+    c.out.network=c.read(c.one('connection type',c.entries.filter(e=>keyOf(e)==='connection_type' ||
+      e.unique_id?.endsWith('_connection_type')),true));
+  }
+};
+
+export function discover(config:DeviceConfig,reg:Registry):Contribution {
+  const out:Contribution={metrics:[],warnings:[],links:[],dependencies:new Set()};
+  const sources=[...config.sources];
+  if(config.auto_links&&sources.length){
+    for(const integration of ['fritz','unifi'] as const){
+      if(integration==='fritz'&&sources.some(s=>s.integration==='alexa_devices'))continue;
+      if(sources.some(s=>s.integration===integration && s.role!=='wlan'))continue;
+      const candidates=linkedTrackers(reg,sources,integration);
+      if(candidates.length>1)out.warnings.push(`${integration}: select a linked tracker (${candidates.map(deviceName).join(', ')})`);
+      else if(candidates.length===1){
+        out.links.push(candidates[0]);sources.push({integration,device_id:candidates[0].id,role:'tracker'});
+      }
+    }
+  }
+  for(const s of sources){
+    const d=reg.devices.get(s.device_id);
+    if(!d || d.disabled_by || !compatible(reg,d,s.integration)){
+      out.warnings.push(`${s.integration}: ${d?.disabled_by?'disabled':'missing or incompatible device'} (${s.device_id})`);continue;
+    }
+    if(s.role!=='wlan')out.name??=d.name_by_user||d.name||d.model;
+    const ctx=new AdapterContext(reg,d,s,config,out);
+    for(const entry of ctx.entries)out.dependencies.add(entry.entity_id);
+    adapters[s.integration](ctx);
+    if(s.role!=='wlan')out.mac??=normalizeMac(d.connections?.find(([k])=>k==='mac')?.[1]);
+  }
+  for(const metric of out.metrics)out.dependencies.add(metric.entity);
+  return out;
+}

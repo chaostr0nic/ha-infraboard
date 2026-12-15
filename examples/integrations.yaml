@@ -1,0 +1,90 @@
+# Replace every angle-bracket placeholder with a registry device ID.
+type: custom:infraboard-card
+schema: 2
+general: {default_view: local, animations: true}
+appearance: {show_offline_wlan: false}
+local:
+  floors: [Ground, Upper]
+  groups: [{id: rack, floor: Ground}]
+  roof: {online: true, offline: true, lan: true, wlan: true, aps: true}
+  wan: {router: gateway}
+  connections:
+    - {from: switch, to: gateway}
+    - {from: switch, to: node}
+    - {from: switch, to: radio, poe: true}
+    - {from: switch, to: nas}
+global:
+  home: {enabled: true, name: Home}
+devices:
+  - id: gateway
+    type: router
+    sources: [{integration: fritz, device_id: "<router>"}]
+    local: {group: rack}
+  - id: switch
+    type: switch
+    name: Switch
+    local: {group: rack}
+  - id: battery
+    type: ups
+    sources: [{integration: nut, device_id: "<ups>"}]
+    local: {group: rack}
+    metrics:
+      overrides:
+        ups.battery_charge: {label: Battery}
+  - id: node
+    type: server
+    sources: [{integration: proxmoxve, device_id: "<node>"}]
+    local: {group: rack}
+  - id: dns
+    type: container
+    parent: node
+    sources:
+      - {integration: proxmoxve, device_id: "<container>"}
+      - {integration: technitiumdns, device_id: "<dns-statistics>"}
+    local: {placement: parent}
+  - id: automation
+    type: vm
+    parent: node
+    sources:
+      - {integration: proxmoxve, device_id: "<automation-vm>"}
+      - {integration: hassio, device_id: "<core>"}
+    local: {placement: parent}
+  - id: storage
+    type: vm
+    parent: node
+    sources:
+      - {integration: proxmoxve, device_id: "<storage-vm>"}
+      - {integration: omv, device_id: "<omv>", drive_id: "<filesystem>"}
+    local: {placement: parent}
+  - id: controller
+    type: vm
+    parent: node
+    sources:
+      - {integration: proxmoxve, device_id: "<controller-vm>"}
+      - {integration: unifi, role: wlan, device_id: "<ssid>"}
+    local: {placement: parent}
+  - id: nas
+    type: nas
+    sources: [{integration: asustor, device_id: "<nas>"}]
+    local: {floor: Ground}
+  - id: radio
+    type: access-point
+    sources: [{integration: unifi, device_id: "<access-point>"}]
+    local: {floor: Upper}
+  - id: camera
+    type: camera
+    sources: [{integration: reolink, device_id: "<camera>"}]
+    local: {floor: Ground, connection: lan}
+  - id: audio
+    type: speaker
+    sources:
+      - {integration: alexa_devices, device_id: "<speaker>"}
+      - {integration: fritz, device_id: "<speaker-tracker>"}
+    local: {floor: Upper, connection: wlan}
+  - id: phone
+    type: phone
+    sources:
+      - {integration: unifi, device_id: "<phone-tracker>"}
+      - {integration: mobile_app, device_id: "<phone-app>"}
+    local: {placement: automatic, connection: wlan}
+    global: {placement: mobile}

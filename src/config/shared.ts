@@ -1,9 +1,6 @@
-export interface Source { entity: string; attribute?: string }
+export interface Source { entity: string; attribute?: string; registry_id?:string }
 export interface Mapping extends Source { online: string[]; offline: string[]; automatic?:boolean; invert?:boolean }
 
-export function trackerId(entity:string) {
-  return entity.replace(/^device_tracker\./,'');
-}
 export function metricLabel(entity:string) {
   const labels:Record<string,string>={cpu_usage:'CPU',memory_usage:'RAM',battery_charge:'Battery',
     temperature:'Temperature',free_space:'Free',clients:'Clients',uptime:'Uptime'};
@@ -45,19 +42,11 @@ export function unique(ids: string[], path: string) {
 }
 export function bindings() {
   const entities = new Set<string>();
-  function tracker(input:unknown) {
-    const entity=optional(input,'tracker');
-    if (entity) {
-      if (!/^device_tracker\.[a-z0-9_]+$/.test(entity)) fail('tracker','expected a device_tracker entity ID');
-      entities.add(entity);
-    }
-    return entity;
-  }
   function source(value: unknown, path: string): Source {
     const obj = typeof value === 'string' ? { entity: value } : object(value, path);
     const entity = text(obj.entity, `${path}.entity`);
     entities.add(entity);
-    return { entity, attribute: optional(obj.attribute, `${path}.attribute`) };
+    return { entity, attribute: optional(obj.attribute, `${path}.attribute`),registry_id:optional(obj.registry_id,`${path}.registry_id`) };
   }
   function mapping(value: unknown, path: string): Mapping | undefined {
     if (value === undefined) return;
@@ -68,5 +57,5 @@ export function bindings() {
     return { ...source(m, path), online, offline, automatic:m.online===undefined && m.offline===undefined,
       invert:flag(m.invert,`${path}.invert`) };
   }
-  return { entities, source, mapping, tracker };
+  return { entities, source, mapping };
 }

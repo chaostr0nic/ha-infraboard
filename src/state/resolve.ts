@@ -1,157 +1,123 @@
-import { normalizeMac, type Building, type Client, type Device, type Traffic, type RateSource } from '../config/building.js';
-import { bandText, rate } from './telemetry.js';
-import type { Mapping, Source } from '../config/shared.js';
+import {discover} from '../adapters/index.js';
+import {normalizeMac,type Traffic,type RateSource,type Connection} from '../config/building.js';
+import type {CardConfig,DeviceConfig} from '../config/card.js';
+import type {Mapping,Source} from '../config/shared.js';
+import {Registry} from '../registry.js';
+import {readings} from './metrics.js';
+import {automatic,mapped,statusOf,value} from './values.js';
+import {bandText,rate} from './telemetry.js';
 
-export type States = Record<string, { state: string; attributes: Record<string, unknown> } | undefined>;
-export interface LiveDevice extends Device { hostname?:string; address?: string; wireless:boolean; online?: boolean; readings: {entity:string; text:string}[] }
-
-export function rawValue(source: Source | undefined, states: States) {
-  if (!source) return;
-  const entity = states[source.entity];
-  if (!entity || ['unavailable', 'unknown'].includes(entity.state)) return;
-  return source.attribute ? entity.attributes[source.attribute] : entity.state;
-}
-export function value(source: Source | undefined, states: States) {
-  const raw = rawValue(source, states);
-  if (!['string', 'number', 'boolean'].includes(typeof raw)) return;
-  const result = String(raw).trim();
-  return result && !['unavailable', 'unknown'].includes(result) ? result : undefined;
-}
-const metricFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits:2, useGrouping:false });
-export function metricValue(source: Source, states: States) {
-  const text = value(source, states);
-  if (!text || !/^[+-]?(?:\d+[.,]\d+|[.,]\d+|\d+)(?:e[+-]?\d+)?$/i.test(text)) return text;
-  const number = Number(text.replace(',', '.'));
-  if (!Number.isFinite(number)) return text;
-  const rounded = metricFormat.format(number);
-  if (rounded === '-0') return '0';
-  return text.includes(',') ? rounded.replace('.', ',') : rounded;
-}
-const positive=new Set(['on','online','running','connected','home','active','up','true']);
-const negative=new Set(['off','offline','stopped','disconnected','not_home','inactive','down','false','suspended']);
-export function mapped(mapping: Mapping | undefined, states: States) {
-  const state = value(mapping, states);
-  if (!mapping || state === undefined) return;
-  if (mapping.automatic) {
-    const key=state.toLowerCase();
-    if (positive.has(key)) return !mapping.invert;
-    if (negative.has(key)) return !!mapping.invert;
-  } else {
-    if (mapping.online.includes(state)) return !mapping.invert;
-    if (mapping.offline.includes(state)) return !!mapping.invert;
-  }
-}
-export function trackerInfo(entity:string,states:States) {
-  const attr=(attribute:string)=>value({entity,attribute},states);
-  const hostname=attr('host_name');
-  return {hostname,name:attr('friendly_name') ?? hostname,ip:attr('ip'),mac:attr('mac'),
-    ap:attr('ap_mac'),network:attr('essid'),radio:attr('radio_proto'),
-    guest:attr('is_guest') ?? attr('is_guest_by_uap'),
-    online:mapped({entity,automatic:true,online:[],offline:[]},states)};
-}
-export function accessPoints(config:Building, states:States) {
-  const aps=new Map(config.devices.filter(d=>d.type==='access-point').map(d=>[d.id,d]));
-  const owners=new Map<string,Set<string>>();
-  for (const ap of aps.values()) {
-    const live=rawValue(ap.mac_entity,states);
-    for (const raw of [ap.mac,...(ap.macs ?? []),...(Array.isArray(live) ? live : [live])]) {
-      const mac=normalizeMac(raw);
-      if (!mac) continue;
-      const ids=owners.get(mac) ?? new Set<string>();
-      ids.add(ap.id);
-      owners.set(mac,ids);
-    }
-  }
-  function match(client:Client) {
-    const key=value(client.ap,states);
-    if (!key) return;
-    if (Object.hasOwn(client.ap_map,key)) return aps.get(client.ap_map[key]);
-    const mac=normalizeMac(key);
-    if (!mac) return;
-    const override=Object.keys(client.ap_map).find(k=>normalizeMac(k)===mac);
-    if (override) return aps.get(client.ap_map[override]);
-    const ids=owners.get(mac);
-    if (ids?.size===1) return aps.get([...ids][0]);
-  }
-  return {match,duplicates:[...owners].filter(([,ids])=>ids.size>1)};
-}
-
-export function wirelessBand(d:Device,states:States,association?:Source) {
-  const tracker=d.tracker ?? (association?.entity.startsWith('device_tracker.') ? association.entity : undefined);
-  const entity=d.band?.entity ?? tracker;
-  if (!entity) return;
-  const text=d.band ? bandText(value(d.band,states)) :
-    ['band','frequency','radio'].map(attribute=>bandText(value({entity,attribute},states))).find(Boolean);
-  if (text) return {text,entity};
-}
-
-export function resolve(config: Building, states: States) {
-  const readRate=(s?:RateSource)=>rate(s,value(s,states),s && !s.attribute ? states[s.entity]?.attributes.unit_of_measurement : undefined);
-  const rates=(t:Traffic)=>({download:readRate(t.download),upload:readRate(t.upload)});
-  const traffic=new Map(config.connections.filter(c=>c.type==='lan' && (c.download||c.upload)).map(c=>[c,rates(c)]));
-  const aps=accessPoints(config,states);
-  const wirelessIds = new Set([...config.connections.filter(c=>c.type==='wlan').map(c=>c.target),...config.clients.map(c=>c.id)]);
-  const live = (d: Device,association?:Source): LiveDevice => {
-    const info=d.tracker ? trackerInfo(d.tracker,states) : undefined;
-    const wireless=wirelessIds.has(d.id);
-    const readings:LiveDevice['readings']=[];
-    if (wireless && config.show_band) {
-      const band=wirelessBand(d,states,association);
-      if (band) readings.push(band);
-    }
-    return {
-      ...d, wireless, hostname:info?.hostname, name:d.autoName ? info?.name ?? d.name : d.name,
-      address:value(d.ip_entity,states) ?? d.ip ?? info?.ip, online:mapped(d.status,states),
-      readings:wireless ? readings : (d.metrics ?? []).flatMap(metric => {
-        const reading = metricValue(metric, states);
-        if (!reading) return [];
-        const unit = metric.unit ?? (!metric.attribute ? states[metric.entity]?.attributes.unit_of_measurement : undefined);
-        const measurement = typeof unit === 'string' && unit ? `${reading} ${unit}` : reading;
-        return [{entity:metric.entity, text:metric.label ? `${metric.label}: ${measurement}` : measurement}];
-      })
-    };
+function resolveDevice(d:DeviceConfig,reg:Registry,link?:Connection){
+  const out=discover(d,reg),o=d.overrides,states=reg.ha.states;
+  const read=(s?:Source)=>s?value(reg.bind(s),states):undefined;
+  const status=(s:Mapping)=>mapped(reg.bind(s),states);
+  const attr=(entity?:string,attribute?:string)=>entity?value({entity,attribute},states):undefined;
+  const network=(key:string)=>attr(out.fritz,key)??attr(out.unifi,key);
+  const ip=o.ip??(o.ip_entity?read(o.ip_entity):network('ip')??out.localIp);
+  const hostname=o.hostname??(o.hostname_entity?read(o.hostname_entity):network('host_name')??out.hostname);
+  const mac=o.mac??(o.mac_entity?normalizeMac(read(o.mac_entity)):normalizeMac(network('mac'))??out.mac);
+  const wireless=d.local?.connection?d.local.connection==='wlan':!!(link||d.local?.ap||d.local?.placement==='automatic'||o.ap_entity||attr(out.unifi,'ap_mac')||out.suggested==='wlan');
+  const networkOnline=o.network_status?status(o.network_status):automatic(attr(wireless?out.unifi:out.fritz))??automatic(attr(wireless?out.fritz:out.unifi));
+  const location=attr(out.mobile);
+  const home=o.presence?status(o.presence):location?location==='home':undefined;
+  const mobile=d.global?.placement==='mobile'||['phone','laptop'].includes(d.type)||!!out.mobile;
+  const operational=d.sources.some(s=>s.integration==='proxmoxve'||s.integration==='nut');
+  const online=o.status?status(o.status):operational?out.status:out.status??(mobile&&networkOnline===false?undefined:networkOnline);
+  const current=o.ap_entity?read(o.ap_entity):attr(out.unifi,'ap_mac');
+  const apKey=normalizeMac(current)??current;
+  const ap=d.local?.ap??link?.source??(apKey&&d.local && Object.hasOwn(d.local.ap_map,apKey)?d.local.ap_map[apKey]:undefined);
+  if(wireless&&out.unifi&&bandText(attr(out.unifi,'radio')))out.metrics.push({key:'wifi.band',entity:out.unifi,attribute:'radio',label:'Band',literal:bandText(attr(out.unifi,'radio'))});
+  const metrics=readings(d.metrics,out,reg);
+  const origin=(field:string,staticValue?:string,manual?:Source)=>{
+    if(staticValue)return 'Manual';
+    if(manual)return reg.bind(manual).entity;
+    if(attr(out.fritz,field))return out.fritz;
+    if(attr(out.unifi,field))return out.unifi;
+    return 'Registry';
   };
-  const roaming = new Set(config.clients.map(c => c.id));
-  const devices = config.devices.filter(d => !roaming.has(d.id)).map(d=>live(d));
-  const connections = config.connections.filter(c => !roaming.has(c.target) && !roaming.has(c.source));
-  const floors = [...config.floors];
-  const inventory=[...devices];
-  let unassigned = 'unassigned';
-  while (floors.some(f => f.id === unassigned)) unassigned += '-';
-  for (const client of config.clients) {
-    const present=mapped(client.presence,states);
-    const resolved = live(client,client.ap);
-    if (present===false) resolved.online=false;
-    if (resolved.online===undefined && !client.status) resolved.online=present;
-    if (client.presence && present===undefined) resolved.online=undefined;
-    inventory.push(resolved);
-    if (client.presence && present!==true && !(config.show_offline_clients && present===false)) continue;
-    const ap = aps.match(client);
-    if ((resolved.online===false && !config.show_offline_clients) || (!ap && config.unknown_ap === 'omit')) continue;
-    if (!ap && !floors.some(f => f.id === unassigned)) floors.push({ id: unassigned, label: 'Unassigned' });
-    devices.push({ ...resolved, floor: ap?.floor ?? unassigned });
-    if (ap) connections.push({ source: ap.id, target: client.id, type: 'wlan' });
+  const origins={ip:origin('ip',o.ip,o.ip_entity),hostname:origin('host_name',o.hostname,o.hostname_entity),mac:origin('mac',o.mac,o.mac_entity)};
+  for(const [key,s] of Object.entries(o)){
+    if(s&&typeof s==='object'&&'entity' in s&&!read(s))out.warnings.push(`${key}: ${s.entity} unavailable`);
   }
-  const hidden = new Set(devices.filter(d=>!config.show_offline_clients && d.wireless && d.online===false).map(d=>d.id));
-  // Keep containment and cable endpoints consistent if a wireless host disappears.
-  for (const id of hidden) for (const d of devices) if (d.parent===id) hidden.add(d.id);
-  for (const [link,r] of traffic) {
-    const target=devices.find(d=>d.id===link.target);
-    if (!target || !config.show_connections || !connections.includes(link)) continue;
-    for (const [arrow,reading] of [['↓',r.download],['↑',r.upload]] as const) {
-      if (reading) target.readings.push({text:`${arrow} ${reading.text}`,entity:reading.entity});
-    }
-  }
-  const counts={online:0,offline:0,lan:0,wlan:0,aps:0};
-  const deviceIds=new Set(config.devices.map(d=>d.id));
-  for (const device of inventory) {
-    if (device.wireless) counts.wlan++;
-    else if (!device.parent || !deviceIds.has(device.parent)) counts.lan++;
-    if (device.online===true) counts.online++;
-    if (device.online===false) counts.offline++;
-    if (device.type==='access-point' && device.online===true) counts.aps++;
-  }
-  return { ...config, floors, counts,traffic,wanRates:config.wan && rates(config.wan),wanOnline:mapped(config.wan?.status,states), devices:devices.filter(d=>!hidden.has(d.id)),
-    connections:connections.filter(c=>!hidden.has(c.source) && !hidden.has(c.target)) };
+  return {config:d,id:d.id,type:d.type,icon:d.icon,name:d.name??out.name??hostname??d.id,hostname,mac,ip,address:ip,domain:o.domain,
+    online,status:statusOf(online),home,networkOnline,network:o.network?read(o.network):out.network,wireless,
+    ap,apKey,origins,parent:d.local?.group??d.parent,floor:d.local?.floor,readings:metrics,out,
+    internet:o.internet?status(o.internet):out.internet,external:o.external_ip??(o.external_ip_entity?read(o.external_ip_entity):out.external),
+    download:o.download??out.download,upload:o.upload??out.upload};
 }
-export type Resolved = ReturnType<typeof resolve>;
+export type LiveDevice=ReturnType<typeof resolveDevice>;
+function ipv4(address:string){
+  const parts=address.split('.');
+  if(parts.length===4&&parts.every(p=>/^\d{1,3}$/.test(p)&&Number(p)<256))return parts.reduce((v,p)=>v*256+Number(p),0);
+}
+export function resolve(config:CardConfig,reg:Registry){
+  const l=config.local,states=reg.ha.states;
+  const dependencies=new Set<string>();
+  if(config.devices.some(d=>d.sources.length))for(const e of reg.entities.values()){
+    if(e.entity_id.startsWith('device_tracker.')&&['unifi','fritz'].includes(e.platform??''))dependencies.add(e.entity_id);
+  }
+  function collect(x:unknown){
+    if(!x||typeof x!=='object')return;
+    if('entity' in x&&typeof x.entity==='string')dependencies.add(reg.bind(x as Source).entity);
+    Object.values(x).forEach(collect);
+  }
+  collect(config);
+  const inventory=config.devices.map(d=>resolveDevice(d,reg,l.connections.find(c=>c.type==='wlan'&&c.target===d.id)));
+  const byId=new Map(inventory.map(d=>[d.id,d]));
+  const local=inventory.filter(d=>d.config.local);
+  const aps=local.filter(d=>d.type==='access-point');
+  const connections=[...l.connections];
+  const [base,bits]=l.subnet?.split('/')??[];
+  const subnet=base&&ipv4(base);
+  for(const d of inventory){
+    d.out.dependencies.forEach(id=>dependencies.add(id));
+    if(!d.config.local)continue;
+    if(d.ip&&local.some(x=>x!==d&&x.ip===d.ip))d.out.warnings.push('Duplicate IP');
+    const ip=d.ip&&ipv4(d.ip);
+    if(typeof subnet==='number'&&typeof ip==='number'&&Number(bits)>0&&Number(bits)<=32&&
+      (ip>>>(32-Number(bits)))!==(subnet>>>(32-Number(bits))))d.out.warnings.push('Outside subnet');
+    const group=l.groups.find(g=>g.id===d.parent);
+    if(group)d.floor=group.floor;
+    if(!d.wireless)continue;
+    if(!d.ap&&d.apKey){
+      const matches=aps.filter(a=>[a.mac,...a.config.overrides.macs].includes(d.apKey));
+      if(matches.length===1)d.ap=matches[0].id;
+      else if(matches.length>1)d.out.warnings.push('Ambiguous AP');
+    }
+    if(d.ap&&!connections.some(c=>c.type==='wlan'&&c.target===d.id))connections.push({source:d.ap,target:d.id,type:'wlan'});
+    if(!d.ap)d.out.warnings.push('Unresolved AP');
+  }
+  for(const d of local){
+    if(d.config.local?.placement==='automatic'&&d.ap)d.floor=byId.get(d.ap)?.floor??d.floor;
+  }
+  const hidden=new Set(local.filter(d=>d.wireless&&!config.offline&&(d.networkOnline??d.online)===false).map(d=>d.id));
+  for(const d of local){
+    let node=d;
+    while(node.config.parent){
+      node=byId.get(node.config.parent)!;
+      if(hidden.has(node.id))hidden.add(d.id);
+    }
+    d.floor=node.floor;
+  }
+  const devices=local.filter(d=>!hidden.has(d.id));
+  const floors=[...l.floors];
+  if(devices.some(d=>!d.floor)){
+    let id='unassigned';
+    while(floors.some(f=>f.id===id))id+='_';
+    floors.push({id,label:'Unassigned'});
+    for(const d of devices)if(!d.floor)d.floor=id;
+  }
+  const counts={online:local.filter(d=>d.online===true).length,offline:local.filter(d=>d.online===false).length,
+    aps:aps.length,wlan:local.filter(d=>d.wireless).length,lan:local.filter(d=>!d.wireless&&!d.config.parent).length};
+  function measure(source?:RateSource){
+    const s=source&&reg.bind(source);
+    return rate(s,value(s,states),s&&states[s.entity]?.attributes.unit_of_measurement);
+  }
+  const rates=(t:Traffic)=>({download:measure(t.download),upload:measure(t.upload)});
+  const router=l.wan?byId.get(l.wan.source):undefined;
+  const wan=l.wan&&{...l.wan,download:router?.download,upload:router?.upload};
+  const visible=new Set(devices.map(d=>d.id));
+  return {...l,config,reg,dependencies,inventory,byId,devices,floors,counts,router,wan,wanOnline:router?.internet,wanRates:wan&&rates(wan),
+    connections:connections.filter(c=>visible.has(c.source)&&visible.has(c.target)),traffic:new Map(connections.map(c=>[c,rates(c)]))};
+}
+export type Resolved=ReturnType<typeof resolve>;
