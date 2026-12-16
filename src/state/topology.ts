@@ -18,13 +18,18 @@ export function resolveTopology(model:Resolved){
   for(const d of inventory){
     const g=d.config.global;
     if(!g)continue;
-    const labels=g.placement==='mobile'?(d.home?[]:[d.network]):[d.hostname!==d.name?d.hostname:undefined,d.domain,
+    const mobile=g.placement==='mobile'||(g.placement==='home'&&
+      (d.type==='phone'||d.config.sources.some(s=>s.integration==='mobile_app')||
+        d.type==='laptop'&&!!d.config.overrides.presence));
+    const labels=mobile?(d.home?[]:[d.network]):[d.hostname!==d.name?d.hostname:undefined,d.domain,
       show_address?d.ip:undefined,...d.readings.map(r=>r.text)];
     const node:GlobalNode={target:`device/${d.id}`,name:d.name,icon:d.icon??icons[d.type]??'mdi:devices',
       labels:labels.filter((s):s is string=>!!s),online:d.online,status:d.status,summary:g.summary,children:[],
       externalIp:show_address?d.external:undefined,subnet:model.show_subnet?g.subnet:undefined};
-    if(g.placement!=='mobile')node.metricKeys=d.readings.map(r=>r.key);
+    if(!mobile)node.metricKeys=d.readings.map(r=>r.key);
     nodes.set(d,node);
+    if(mobile)(d.home===undefined?unknown:d.home?root.children:mobiles).push(node);
+    else if(g.placement==='home')root.children.push(node);
     if(g.containers){
       const c=reg.bind(g.containers),items=rawValue(c,reg.ha.states);
       if(Array.isArray(items))for(const item of items){
@@ -39,8 +44,6 @@ export function resolveTopology(model:Resolved){
   for(const [d,node] of nodes){
     const g=d.config.global!;
     switch(g.placement){
-      case 'home':root.children.push(node);break;
-      case 'mobile':(d.home===undefined?unknown:d.home?root.children:mobiles).push(node);break;
       case 'server':servers.push(node);break;
       case 'location':homes.push(node);break;
       case 'parent':nodes.get(model.byId.get((g.parent??d.config.parent)!)!)!.children.push(node);

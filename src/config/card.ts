@@ -4,7 +4,8 @@ import {counters,deviceWidths,normalizeMac,type Building,type Connection,type Ra
 export const integrations={
   fritz:'FRITZ!Box Tools',nut:'Network UPS Tools',proxmoxve:'Proxmox VE',unifi:'UniFi Network',
   reolink:'Reolink',asustor:'ASUSTOR',alexa_devices:'Alexa Devices',technitiumdns:'Technitium DNS',
-  hassio:'Home Assistant Core',omv:'OpenMediaVault',mobile_app:'Mobile App',portainer:'Portainer'
+  hassio:'Home Assistant Core',omv:'OpenMediaVault',mobile_app:'Mobile App',portainer:'Portainer',
+  overkiz:'Overkiz'
 };
 export type Domain=keyof typeof integrations;
 export interface IntegrationSource {integration:Domain; device_id:string;drive_id?:string;role?:'wlan'|'tracker';entity?:Source}

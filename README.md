@@ -79,6 +79,7 @@ For existing configurations, open **General → CleanUp Config...**. Review indi
 | `nut` | UPS operation, self-test, battery and runtime in minutes. Battery operation, discharging, low battery and replacement warnings support NUT flags and English display states. |
 | `proxmoxve` | HA Core node status, CPU/RAM percentages, VM/LXC selection and running state. |
 | `portainer` | [HA Core Portainer](https://www.home-assistant.io/integrations/portainer/) endpoints, stacks and containers. Host running/total counts, stack container count, container status, health and RAM percentage when available. |
+| `overkiz` | Choose **TaHoma** (`tahoma`) and select the Overkiz gateway. The optional `tahoma.shutters` metric counts distinct connected roller shutter devices, not individual entities. Shutters are not imported as devices. A tracker or manual status mapping can supply gateway reachability. |
 | `unifi` | AP state, clients, tracker MAC, current AP and band. Use `role: wlan` on an actual WLAN device for SSID and total clients, `role: tracker` for tracker selection. |
 | `reolink` | Motion and connectivity if present. A registered Wi-Fi signal sensor, even if disabled, allows automatic UniFi linking. Without it the camera is treated as wired. Configure PoE explicitly. |
 | `asustor` | [kedube](https://github.com/kedube/ha-asustor-nas) volume free GB, volume and disk status. Storage health never determines network status. |
@@ -93,6 +94,8 @@ The editor shows automatically linked FRITZ!Box and UniFi devices as read-only e
 InfraBoard selects a unique enabled entity of the relevant type automatically. For ambiguous matches, select the device and use **Manual overrides** to choose its tracker, media player or Core update. Existing explicit entity bindings also appear there. Use **Manual overrides → Add source** for other integrations. A switch may be fully manual.
 
 ### Docker via Portainer
+
+Open **Devices → Import Docker stacks and containers** in Local, Global or Both. Choose an endpoint, check the desired items and apply the selection. Missing hosts and required stacks are added with the selected children. Choose a floor for a new local host; new global hosts start under external servers. Configured hosts and stacks appear in their own usage tab. Already imported items are excluded.
 
 Select **Docker Host** (`docker`) or add a Portainer endpoint to a server. For a VM or LXC guest, choose **Application → Docker (Portainer)**. Place the host in Local, Global or both, then open its device editor and select **Import Docker devices**. Selecting a nested container also imports its stack. Open an existing stack to import additional containers. Children inherit the parent's placements and can be edited individually as **Docker Stack** (`docker-stack`) or **Docker Container** (`docker-container`). The existing `container` type remains available for Proxmox LXC.
 
@@ -131,6 +134,8 @@ The editor shows stable metric keys. Override labels, display units, attributes 
 Use `local: {placement: automatic, connection: wlan}` to follow `ap_mac`, optionally with a fallback `floor`. Set AP `overrides.mac` or `overrides.macs` for additional BSSIDs, `overrides.ap_entity` on the client for a custom binding, and `local.ap_map` for manual mapping to AP IDs. A fixed `floor` can still show the live AP. Unmatched devices without a fallback appear under Unassigned. With `global: {placement: mobile}`, Home contains the device only while home. Away and unknown locations have separate groups. Local WLAN absence alone does not make a mobile device offline.
 
 Since 0.9.4, locally eligible speakers, phones, Wi-Fi cameras and clients or laptops with WLAN evidence can follow the AP without an explicit placement. Removing a local placement sets `auto_place: false` to keep it unplaced. Desktops always use LAN and skip automatic UniFi linking. Explicit integration sources remain available.
+
+In Global, away devices occupy free space outside Home, below the shorter column. Unknown locations are shown separately. Phones and Mobile App devices placed in Home also follow presence, as do laptops with a presence mapping. WLAN connectivity alone does not determine location.
 
 ## Development
 

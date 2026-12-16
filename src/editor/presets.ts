@@ -21,6 +21,7 @@ const mobile:Slot[]=['unifi','mobile_app','fritz'];
 const camera:Slot[]=['reolink',...clients];
 const guest:Slot[]=['proxmoxve','fritz'];
 const presets:Record<string,Slot[]>={
+  tahoma:['overkiz','fritz'],
   router:['fritz'],switch:['fritz'],ups:['nut','fritz'],server:[...guest,'portainer'],nas:['asustor','fritz'],
   docker:['portainer','fritz'],'docker-stack':['portainer'],'docker-container':['portainer'],
   'access-point':['unifi','fritz'],camera,doorbell:camera,speaker:['alexa_devices',...clients],
@@ -46,6 +47,8 @@ export function matches(r:Registry,device:HADevice,slot:Slot,type:string){
   const has=(key:string)=>entries.some(e=>e.translation_key===key);
   const tracker=entries.some(e=>e.entity_id.startsWith('device_tracker.'));
   if(slot==='portainer')return dockerType(r,device)===(type.startsWith('docker-')?type:'docker');
+  if(slot==='overkiz'&&type==='tahoma')return !device.via_device_id&&!device.parent_device_id&&
+    !device.identifiers?.some(([domain,id])=>domain==='overkiz'&&id.includes('://'));
   if(slot==='wlan')return has('wlan_clients');
   if(slot==='unifi')return type==='access-point'?has('device_state')||has('device_clients')||tracker:tracker;
   if(slot==='fritz')return type==='router'?has('is_connected')||has('external_ip')||!tracker:tracker;

@@ -1,7 +1,8 @@
 import {html,nothing} from 'lit';
+import {repeat} from 'lit/directives/repeat.js';
 import {drives,childType,dockerType} from '../adapters/index.js';
 import {integrations} from '../config/card.js';
-import {applications,domainFor,isGuest,matches,scope,slotFor,slots,sourceFor,type Slot} from './presets.js';
+import {applications,domainFor,isGuest,matches,scope,slotFor,slots,sourceFor,type Scope,type Slot} from './presets.js';
 import {deviceName,type HADevice} from '../registry.js';
 import type {LiveDevice} from '../state/resolve.js';
 import {at,items,nextId,record,str,type Path,type Data} from './model.js';
@@ -13,7 +14,35 @@ export function refs(data:Data,path:Path,except?:string):Option[]{
   return items(at(data,path)).map(x=>typeof x==='string'?{id:x}:record(x)).filter(x=>x.id&&x.id!==except)
     .map(x=>[str(x.id),str(x.name)||str(x.id)]);
 }
-export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=false,portainer=false){
+type DockerImport={title?:string;create?:boolean};
+function dockerChildren(c:Controls,id:string){
+  return c.registry.children(id,'portainer').filter(x=>{
+    const type=dockerType(c.registry,x);
+    return type==='docker-stack'||type==='docker-container';
+  });
+}
+export function dockerImports(c:Controls,tab:Scope){
+  const {data,registry:r,t}=c;
+  const owners=new Map<string,Data>();
+  for(const d of items(data.devices).map(record)){
+    for(const s of items(d.sources).map(record))if(s.integration==='portainer')owners.set(str(s.device_id),d);
+  }
+  const groups=[];
+  for(const device of r.devices.values()){
+    if(device.disabled_by)continue;
+    const type=dockerType(r,device),existing=owners.get(device.id);
+    if(type!=='docker'&&!(type==='docker-stack'&&existing))continue;
+    if(existing&&scope(existing)!==tab)continue;
+    const parent=existing??{id:nextId(data,'docker'),id_mode:'generated',type:'docker',scope:tab.toLowerCase(),
+      sources:[sourceFor('portainer',device.id)]};
+    const title=`${t(type)} · ${deviceName(device)}`;
+    const group=importList(c,dockerChildren(c,device.id),parent,false,{title,create:!existing});
+    if(group!==nothing)groups.push({id:device.id,group});
+  }
+  return groups.length?html`<details><summary>${t('Import Docker stacks and containers')}</summary>
+    ${repeat(groups,x=>x.id,x=>x.group)}</details>`:nothing;
+}
+export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=false,portainer?:DockerImport){
   const {data,t,registry:r}=c;
   const devices=items(data.devices);
   const used=new Set(devices.flatMap(d=>items(record(d).sources).map(s=>record(s).device_id)));
@@ -31,19 +60,34 @@ export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=fa
     available.sort((a,b)=>path(a).localeCompare(path(b)));
   }
   if(!available.length)return nothing;
-  if(portainer&&!parent?.local&&!parent?.global)return html`<small>${t('Place the Docker host or stack before importing children.')}</small>`;
+  const create=portainer?.create&&parent;
+  const floors=refs(data,['local','floors']);
+  const needsFloor=create&&scope(create)!=='Global';
+  if(portainer&&!create&&!parent?.local&&!parent?.global)return html`<small>${portainer.title??''} ${t('Place the Docker host or stack before importing children.')}</small>`;
   const typeOf=(d:HADevice)=>portainer?dockerType(r,d)!:parent?childType(d)!:'client';
-  return html`<details><summary>${t(portainer?'Import Docker devices':parent?'Children':'Import WLAN devices')} · ${available.length}</summary>
+  return html`<details><summary>${portainer?.title??t(portainer?'Import Docker devices':parent?'Children':'Import WLAN devices')} · ${available.length}</summary>
     ${stacks.size?html`<small>${t('Selecting a container also imports its stack.')}</small>`:nothing}
     <form @submit=${(e:SubmitEvent)=>{
       e.preventDefault();
-      const selected=new Set(new FormData(e.target as HTMLFormElement).getAll('selected'));
+      const form=new FormData(e.target as HTMLFormElement),selected=new Set(form.getAll('selected'));
+      if(!selected.size)return;
       for(const [id,stack] of stacks)if(selected.has(id))selected.add(stack.id);
       const list=[...devices];
+      let root=parent;
+      if(create){
+        root={...create};
+        if(needsFloor){
+          const floor=form.get('floor');
+          if(typeof floor!=='string'||!floor)return;
+          root.local={floor};
+        }
+        if(scope(create)!=='Local')root.global={placement:'server'};
+        list.push(root);
+      }
       const imported=new Map<string,Data>();
       const chosen=available.filter(d=>selected.has(d.id)).sort((a,b)=>Number(stacks.has(a.id))-Number(stacks.has(b.id)));
       for(const d of chosen){
-        const type=typeOf(d),stack=stacks.get(d.id),owner=stack?imported.get(stack.id):parent;
+        const type=typeOf(d),stack=stacks.get(d.id),owner=stack?imported.get(stack.id):root;
         const child:Data={id:nextId({...data,devices:list},type),id_mode:'generated',type,sources:[{integration:portainer?'portainer':parent?'proxmoxve':'unifi',device_id:d.id}]};
         if(owner){
           child.scope=scope(owner).toLowerCase();
@@ -57,14 +101,18 @@ export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=fa
       }
       (e.target as HTMLFormElement).reset();c.set(['devices'],list);
     }}>
+      ${create?html`<small>${t('The Docker host will also be added.')}</small>`:nothing}
+      ${needsFloor?floors.length?html`<label>${t('Floor')}<select name="floor" required>
+        ${floors.map(([id,label])=>html`<option value=${id}>${label}</option>`)}</select></label>`:
+        html`<p>${t('Create a floor in Local first.')}</p>`:nothing}
       <button type="button" @click=${(e:Event)=>{
         const inputs=(e.currentTarget as HTMLButtonElement).form!.querySelectorAll('input');
         const checked=[...inputs].some(x=>!x.checked);
         inputs.forEach(x=>x.checked=checked);
       }}>${t('Select all')} / ${t('Clear selection')}</button>
-      <div class="scroll batch">${available.map(d=>html`<label class="check"><input name="selected" type="checkbox" value=${d.id}>
+      <div class="scroll batch">${repeat(available,d=>d.id,d=>html`<label class="check"><input name="selected" type="checkbox" value=${d.id}>
         ${stacks.has(d.id)?`${deviceName(stacks.get(d.id)!)} / `:''}${deviceName(d)} · ${parent?t(typeOf(d)):r.entries(d.id,'unifi').find(e=>e.entity_id.startsWith('device_tracker.'))?.entity_id}</label>`)}</div>
-      <button type="submit">${t('Import selection')}</button>
+      <button type="submit" ?disabled=${needsFloor&&!floors.length}>${t('Import selection')}</button>
     </form></details>`;
 }
 export function placementOptions(c:Controls,i:number,mode:'local'|'global'){
@@ -137,10 +185,7 @@ function sourceFields(c:Controls,i:number,d:Data,live:LiveDevice|undefined,extra
           <small>${label(x.integration)}</small>${deviceName(x.device)}</div>`)}
         ${j>=0&&slot==='omv'?c.pick('Drive',str(s.drive_id),picker(drives(r,id)),x=>set([...path,'drive_id'],x||undefined)):nothing}
         ${id&&slot==='proxmoxve'?importList(c,r.children(id,slot).filter(x=>childType(x)),d):nothing}
-        ${id&&slot==='portainer'?importList(c,r.children(id,slot).filter(x=>{
-          const type=dockerType(r,x);
-          return type==='docker-stack'||type==='docker-container';
-        }),d,false,true):nothing}
+        ${id&&slot==='portainer'?importList(c,dockerChildren(c,id),d,false,{}):nothing}
         ${j<0&&extra.includes(slot)&&!app(slot)?html`<button @click=${()=>prepare(extra.filter(x=>x!==slot))}>${t('Remove')}</button>`:nothing}
       </div>`;
     })}`;

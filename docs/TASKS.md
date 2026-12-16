@@ -1,4 +1,10 @@
 # Implementation checklist
+## 0.9.7
+- [x] Import Portainer stacks and containers directly from Devices, including required parents.
+- [x] Place away mobiles outside Home in available Global space; keep unknown locations separate.
+- [x] Add TaHoma through Overkiz with an optional count of distinct connected shutters.
+- [ ] Confirm the import and gateway metadata in a deployed Home Assistant installation.
+
 ## 0.9.6
 - [x] Support HA Core Portainer endpoint, stack and container devices with selective hierarchical import, status and metrics.
 - [ ] Confirm Portainer device relationships and readings on a deployed Home Assistant installation.

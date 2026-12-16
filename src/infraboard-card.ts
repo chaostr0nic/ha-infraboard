@@ -108,7 +108,7 @@ export class InfraBoardCard extends LitElement {
     const t=translator(this.ha.language??this.ha.locale?.language);
     const local=this.view==='local',path=this.editPath();
     const current={offline:m.config.offline,address:m.show_address,connections:m.show_connections,roof:!!m.roof.length,animations:m.config.animations};
-    const scene=local?this.table?undefined:layout(m):topologyDiagram(resolveTopology(m));
+    const scene=local?this.table?undefined:layout(m):topologyDiagram(resolveTopology(m),'Internet',t);
     this.ratio=scene?scene.height/scene.width:Math.max(.4,m.devices.length*.09);
     return html`<nav @click=${(e:Event)=>e.stopPropagation()}>${['local','global'].map(v=>html`<button type="button" aria-pressed=${this.view===v} @click=${()=>{
       this.view=v;this.menu=false;this.previewLink?.navigate(v,this.table);this.requestUpdate();

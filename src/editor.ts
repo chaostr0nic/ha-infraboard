@@ -7,7 +7,7 @@ import {Registry,RegistryAccess,type HA} from './registry.js';
 import {resolve,type Resolved} from './state/resolve.js';
 import {Controls} from './editor/controls.js';
 import {at,items,record,str,write,simplify,nextId,removeDevice,type Data,type Path,type Value} from './editor/model.js';
-import {devicePanel,importList,options,refs} from './editor/devices.js';
+import {devicePanel,dockerImports,importList,options,refs} from './editor/devices.js';
 import {allowed,scope,scopes,type Scope,type Slot} from './editor/presets.js';
 import {PlacementBoard} from './editor/placement.js';
 import {allocateIds,renameDevices,suggestions} from './editor/identity.js';
@@ -313,6 +313,7 @@ class InfraBoardEditor extends LitElement {
       set(['devices'],[...devices,d]);this.go('Devices',devices.length);
     }}>+ ${t('Add')}</button></div>
     ${this.tab==='Global'?nothing:importList(c,candidates,undefined,this.tab==='Both')}
+    ${keyed(this.tab,dockerImports(c,this.tab))}
     <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e:Event)=>{this.search=(e.target as HTMLInputElement).value;this.requestUpdate();}}>
     ${roots.map(branch)}`;
   }

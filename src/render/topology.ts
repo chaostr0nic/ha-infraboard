@@ -49,7 +49,7 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
   </svg>` };
 }
 
-export function topologyDiagram(scene: Scene, internetLabel = 'Internet') {
+export function topologyDiagram(scene: Scene, internetLabel = 'Internet',t=(key:string)=>key) {
   const blocks: TemplateResult[] = [], cables: string[] = [];
   const ports=new Map<string,number>();
   const offset=scene.vpns.length*20;
@@ -66,17 +66,21 @@ export function topologyDiagram(scene: Scene, internetLabel = 'Internet') {
     }
     return y;
   }
-  let left = column(scene.homes,8,105+offset,true);
-  const right = column(scene.servers,268,108+offset,false);
-  let bottom = Math.max(left,right);
-  for(const children of [scene.mobiles,scene.unknown])if (children.length) {
-    const y = left + 10;
-    const mobilePanel = panel({name:children===scene.mobiles?'Mobile devices · away':'Location unknown',icon:'mdi:cellphone',labels:[],summary:[],children},8,y,204);
-    cables.push(`M240 60 V${y-8} H110 V${y}`);
-    blocks.push(mobilePanel.graphic);
-    left=mobilePanel.bottom+12;
-    bottom = Math.max(bottom,left);
+  const ends=[column(scene.homes,8,105+offset,true),column(scene.servers,268,108+offset,false)];
+  // Keep roaming devices clear of the house, server panels and central VPN lanes.
+  for(const children of [scene.mobiles,scene.unknown]){
+    const labelled=new Set<number>();
+    for(const device of children){
+      const side=ends[0]<=ends[1]?0:1,x=side?268:8;
+      if(!labelled.has(side)){
+        blocks.push(svg`<text class="secondary" x=${x+4} y=${ends[side]+12} font-size="10">${t(children===scene.mobiles?'Mobile devices · away':'Location unknown')}</text>`);
+        ends[side]+=18;labelled.add(side);
+      }
+      const block=panel(device,x,ends[side],204);
+      blocks.push(block.graphic);ends[side]=block.bottom+10;
+    }
   }
+  const bottom=Math.max(...ends);
   return { width:480, height:bottom, content:html`<ha-card><svg viewBox=${`0 0 480 ${bottom}`} role="group" aria-label=${scene.title} font-size="10">
     ${scene.showConnections?cables.map(d => svg`<path d=${d} fill="none" stroke="var(--infraboard-lan,#3788d8)" stroke-width="1.7" stroke-linejoin="round"/>`):nothing}
     <g data-edit="appearance"><rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>

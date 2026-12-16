@@ -4,6 +4,7 @@ import type { Building } from '../config/building.js';
 import type { Rate } from '../state/telemetry.js';
 
 export const icons: Record<string,string> = {
+  tahoma:'mdi:window-shutter',
   'nintendo-switch':'mdi:nintendo-switch', television:'mdi:television', client:'mdi:devices',
   'access-point': 'mdi:access-point', router: 'mdi:router-wireless', switch: 'mdi:switch',
   server: 'mdi:server', service: 'mdi:cube-outline', ups: 'mdi:battery-charging',
@@ -98,7 +99,7 @@ function renderRow(r: Row, g: Geometry, target?:string) {
         <strong>${d.name}</strong>${r.address ? html`<span>${r.address}</span>` : nothing}
       </div>${r.metricLines.map(line=>html`<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
         ${line.map((m,i)=>html`${i ? html`<span aria-hidden="true">·</span>` : nothing}
-          <button type="button" data-metric=${m.key} @click=${(e:Event)=>e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info',
+          <button type="button" data-metric=${m.key} @click=${(e:Event)=>m.entity&&e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info',
             {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.text}</button>`)}
       </div>`)}</div>`}
     </foreignObject>

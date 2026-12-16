@@ -53,8 +53,8 @@ export function readings(config:Metrics,out:Contribution,reg:Registry){
   });
   config.custom.forEach((m,i)=>all.push({...m,key:`custom.${i}`}));
   for(const item of all){
-    const m=reg.bind(item);
-    out.dependencies.add(m.entity);
+    const m=item.entity?reg.bind(item):item;
+    if(m.entity)out.dependencies.add(m.entity);
     const text=format(m,reg.ha.states);
     if(!text){out.warnings.push(`${item.entity}: reading unavailable or invalid unit`);continue;}
     rows.set(JSON.stringify([m.entity,m.attribute,m.literal]),{text,entity:m.entity,key:m.key});

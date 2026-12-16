@@ -1,4 +1,9 @@
 const german:Record<string,string>={
+  'Import Docker stacks and containers':'Docker-Stacks und Container importieren',
+  'The Docker host will also be added.':'Der Docker-Host wird ebenfalls hinzugefügt.',
+  'Create a floor in Local first.':'Lege zuerst unter Lokal ein Stockwerk an.',
+  tahoma:'TaHoma (Rollladensteuerung)',
+  'Mobile devices · away':'Mobile Geräte · unterwegs','Location unknown':'Standort unbekannt',
   'Import Docker devices':'Docker-Geräte importieren',
   'Selecting a container also imports its stack.':'Bei Auswahl eines Containers wird sein Stack mit importiert.',
   'Place the Docker host or stack before importing children.':'Platziere den Docker-Host oder Stack vor dem Import der Untergeräte.',
@@ -46,5 +51,5 @@ const german:Record<string,string>={
   'access-point':'Access Point',client:'Endgerät',server:'Server',router:'Router',switch:'Switch',Role:'Rolle',
   'Unassigned':'Nicht zugeordnet','Discard invalid changes':'Ungültige Änderungen verwerfen'
 };
-const dockerLabels:Record<string,string>={docker:'Docker Host','docker-stack':'Docker Stack','docker-container':'Docker Container'};
-export const translator=(language?:string)=>(key:string)=>dockerLabels[key]??(language?.startsWith('de')?german[key]??key:key);
+const typeLabels:Record<string,string>={docker:'Docker Host','docker-stack':'Docker Stack','docker-container':'Docker Container',tahoma:'TaHoma (shutter controller)'};
+export const translator=(language?:string)=>(key:string)=>(language?.startsWith('de')?german[key]:undefined)??typeLabels[key]??key;

@@ -82,6 +82,20 @@ class AdapterContext {
 }
 export type Adapter=(context:AdapterContext)=>void;
 export const adapters:Record<Domain,Adapter>={
+  overkiz(c){
+    const children=c.reg.children(c.device.id,'overkiz');
+    const shutters=children.filter(child=>{
+      const covers=c.reg.entries(child.id,'overkiz').filter(e=>domainOf(e)==='cover');
+      for(const cover of covers)c.out.dependencies.add(cover.entity_id);
+      return /roller[ _-]?shutter/i.test(child.model??'')||covers.some(e=>
+        (c.reg.ha.states[e.entity_id]?.attributes.device_class??e.device_class??e.original_device_class)==='shutter');
+    });
+    if(children.length){
+      const language=c.reg.ha.language??c.reg.ha.locale?.language;
+      c.out.metrics.push({key:'tahoma.shutters',entity:'',label:language?.startsWith('de')?'Rollläden':'Shutters',
+        literal:String(shutters.length)});
+    }
+  },
   portainer(c){
     const type=dockerType(c.reg,c.device);
     if(!type){c.warn('select an endpoint, stack or container');return;}
@@ -227,6 +241,7 @@ export const adapters:Record<Domain,Adapter>={
 };
 
 const preferredName:Record<string,Domain>={
+  tahoma:'overkiz',
   docker:'portainer','docker-stack':'portainer','docker-container':'portainer',
   router:'fritz',switch:'fritz',desktop:'fritz',laptop:'fritz','access-point':'unifi',
   speaker:'alexa_devices',camera:'reolink',doorbell:'reolink',ups:'nut',nas:'asustor',
@@ -258,7 +273,7 @@ export function discover(config:DeviceConfig,reg:Registry):Contribution {
   }
   // Imported WLAN clients may have an application source before a type is chosen.
   const priority=[preferredName[config.type],'alexa_devices','reolink','nut','asustor','proxmoxve',
-    'mobile_app','technitiumdns','omv','hassio','portainer','fritz','unifi'];
+    'mobile_app','technitiumdns','omv','hassio','portainer','overkiz','fritz','unifi'];
   let nameRank=Infinity;
   for(const s of sources){
     const d=reg.devices.get(s.device_id);
@@ -282,6 +297,6 @@ export function discover(config:DeviceConfig,reg:Registry):Contribution {
     adapters[s.integration](ctx);
     if(s.role!=='wlan')out.mac??=normalizeMac(d.connections?.find(([k])=>k==='mac')?.[1]);
   }
-  for(const metric of out.metrics)out.dependencies.add(metric.entity);
+  for(const metric of out.metrics)if(metric.entity)out.dependencies.add(metric.entity);
   return out;
 }
