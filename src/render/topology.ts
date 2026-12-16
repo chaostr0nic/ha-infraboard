@@ -36,7 +36,8 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
       <foreignObject x="10" y=${top-y+6} width="16" height="16">
         ${html`<ha-icon style="--mdc-icon-size:16px" .icon=${n.icon}></ha-icon>`}
       </foreignObject>
-      <svg x="32" y=${top-y} width=${w-48} height="25"><text y="17" font-size="12" font-weight="bold">${n.name}</text></svg>
+      <svg x="32" y=${top-y} width=${w-48-(n.count?n.count.length*6+5:0)} height="25"><text y="17" font-size="12" font-weight="bold">${n.name}</text></svg>
+      ${n.count?svg`<text class="secondary" x=${w-19} y=${top-y+17} text-anchor="end">${n.count}</text>`:nothing}
       ${labels}
       ${n.externalIp ? svg`<text class="secondary" x="12" y=${ipTop-y+6} font-size="9">EXTERNAL IP</text>
         <text x="12" y=${ipTop-y+22} font-weight="bold">${n.externalIp}</text>` : nothing}

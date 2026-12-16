@@ -774,6 +774,7 @@ const adapters = {
             const restarting = state === 'restarting';
             c.out.status = restarting ? true : state && ['created', 'exited', 'dead', 'paused', 'removing'].includes(state) ?
                 false : automatic(state) ?? running;
+            c.out.running = restarting ? false : c.out.status;
             if (restarting || health === 'unhealthy')
                 c.out.warning = true;
             c.metric('docker.memory', 'RAM', c.key('memory_usage_percentage', 'sensor', true), 'percent');
@@ -933,8 +934,25 @@ const adapters = {
         const tracker = c.pick('device_tracker');
         if (tracker)
             c.out.mobile = tracker.entity_id;
-        c.out.network = c.read(c.one('connection type', c.entries.filter(e => keyOf(e) === 'connection_type' ||
-            e.unique_id?.endsWith('_connection_type')), true));
+        const sensor = (...keys) => {
+            const matches = c.entries.filter(e => !e.disabled_by && ['sensor', 'binary_sensor'].includes(domainOf(e)) &&
+                keys.some(k => keyOf(e) === k || e.unique_id === k || e.unique_id?.endsWith('_' + k) &&
+                    !(k === 'network_type' && e.unique_id.endsWith('_data_network_type'))));
+            return c.one(keys[0], matches, true);
+        };
+        c.out.network = c.read(sensor('connection_type', 'network_type'));
+        const radio = c.read(sensor('mobile_data_type', 'cellular_technology', 'sim_1_cellular_technology', 'sim_2_cellular_technology', 'sim_1_data_network_type', 'sim_2_data_network_type'));
+        if (radio && /^(?:NR(?:_NSA|_SA| \(New Radio\) 5G)?|5G|LTE\+?|[234]G|EDGE|HSPA\+?|UMTS|GPRS)$/i.test(radio)) {
+            c.out.cellular = /^NR/i.test(radio) ? '5G' : radio.toUpperCase();
+        }
+        const level = sensor('battery_level') ?? c.one('battery', c.entries.filter(e => !e.disabled_by && domainOf(e) === 'sensor' &&
+            (e.device_class ?? e.original_device_class ?? c.read(e, 'device_class')) === 'battery'), true);
+        const battery = Number(c.read(level));
+        if (battery >= 0 && battery <= 100)
+            c.out.battery = Math.round(battery);
+        const state = c.read(sensor('battery_state', 'battery_status'))?.toLowerCase();
+        c.out.charging = automatic(c.read(sensor('is_charging'))) ?? (state === 'charging' ? true :
+            state === 'discharging' || state === 'not_charging' ? false : undefined);
     }
 };
 const preferredName = {
@@ -1194,7 +1212,7 @@ function resolveDevice(d, reg, link, zones) {
             out.warnings.push(`${key}: ${s.entity} unavailable`);
     }
     return { config: d, id: d.id, type: d.type, icon: d.icon, name: d.name ?? automaticName ?? d.id, automaticName, identityHostname, hostname, mac, ip, address: ip, domain: o.domain,
-        online, status: displayStatus, home, zone, networkOnline, network: o.network ? read(o.network) : out.network, wireless,
+        online, running: o.status ? online : out.running, status: displayStatus, home, zone, networkOnline, network: o.network ? read(o.network) : out.network, wireless,
         ap, apKey, origins, parent: d.local?.group ?? d.parent, floor: d.local?.floor, readings: metrics, out,
         internet, external: o.external_ip ?? (o.external_ip_entity ? read(o.external_ip_entity) : out.external),
         download: o.download ?? out.download, upload: o.upload ?? out.upload };
@@ -1340,7 +1358,9 @@ function dockerGroups(containers) {
                 states.includes('unknown') ? 'unknown' : 'online';
         const members = list.map(item => ({ ...item, name: item.name.slice(name.length + 1) }));
         members.sort((a, b) => compare.compare(a.name, b.name));
-        result.push({ name, status, members });
+        const running = list.filter(c => c.running ?? c.online ?? (c.status === 'online')).length;
+        const count = `${states.includes('unknown') ? '?' : running}/${list.length}`;
+        result.push({ name, count, status, members });
     }
     return result.sort((a, b) => compare.compare(a.name, b.name));
 }
@@ -1424,8 +1444,8 @@ function layout(model) {
     const wirelessLeft = wiredRight + 33;
     const wirelessRight = wirelessLeft + model.wlan_width;
     const width = wirelessRight + 16;
-    function row(device, x, y, w, headerHeight, style) {
-        const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
+    function row(device, x, y, w, headerHeight, style, count) {
+        const address = count ?? (model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined);
         const textInset = style === 'child' ? 23 : style === 'rack' ? 30 : 35;
         const rightInset = 20;
         const available = Math.max(12, w - textInset - rightInset);
@@ -1455,7 +1475,7 @@ function layout(model) {
             const child = 'members' in item ? { ...parent, id: `stack/${parent.id}/${item.name}`, name: item.name,
                 type: 'docker-stack', icon: 'mdi:layers-triple-outline', status: item.status, readings: [],
                 address: undefined, domain: undefined, hostname: item.name } : item;
-            const bottom = row(child, x + 20, next, right - x - 20, 20, 'child');
+            const bottom = row(child, x + 20, next, right - x - 20, 20, 'child', 'members' in item ? item.count : undefined);
             addPath(`M${x + 10} ${y} V${(next + bottom) / 2} H${x + 20}`, 'logical');
             next = logical(child, x + 12, bottom, right, 'members' in item ? item.members : undefined);
         }
@@ -1760,6 +1780,17 @@ function diagram(g, internetLabel = 'Internet', animations = true, config) {
   </svg></ha-card>`;
 }
 
+function mobileLabels(d, t) {
+    const { battery, charging, cellular } = d.out;
+    let connection = d.network;
+    if (connection && /^(wi-?fi|wlan)$/i.test(connection))
+        connection = t('Wi-Fi');
+    else if (connection && /^(mobile|cellular|mobile data)$/i.test(connection)) {
+        connection = [t('Cellular'), cellular].filter(Boolean).join(' · ');
+    }
+    const power = [battery === undefined ? undefined : `${t('Battery')}: ${battery} %`, charging ? t('Charging') : undefined];
+    return [zoneLabel(d, t), connection, power.filter(Boolean).join(' · ')];
+}
 function resolveTopology(model, t = (key) => key) {
     const { config, reg, inventory, router, show_address } = model;
     const { home, connections } = config.global;
@@ -1777,10 +1808,10 @@ function resolveTopology(model, t = (key) => key) {
         const mobile = g.placement === 'mobile' || (g.placement === 'home' &&
             (d.type === 'phone' || d.config.sources.some(s => s.integration === 'mobile_app') ||
                 d.type === 'laptop' && !!d.config.overrides.presence));
-        const labels = mobile ? [zoneLabel(d, t), d.home ? undefined : d.network] : [d.hostname !== d.name ? d.hostname : undefined, d.domain,
+        const labels = mobile ? mobileLabels(d, t) : [d.hostname !== d.name ? d.hostname : undefined, d.domain,
             show_address ? d.ip : undefined, ...d.readings.map(r => r.text)];
         const node = { target: `device/${d.id}`, name: d.name, icon: d.icon ?? icons[d.type] ?? 'mdi:devices',
-            container: d.type === 'docker-container',
+            container: d.type === 'docker-container', running: d.running,
             labels: labels.filter((s) => !!s), online: d.online, status: d.status, summary: g.summary, children: [],
             externalIp: show_address ? d.external : undefined, subnet: model.show_subnet ? g.subnet : undefined };
         if (!mobile)
@@ -1829,7 +1860,7 @@ function resolveTopology(model, t = (key) => key) {
             continue;
         node.children = node.children.filter(n => !n.container);
         for (const group of dockerGroups(containers)) {
-            node.children.push('members' in group ? { target: node.target, name: group.name, status: group.status,
+            node.children.push('members' in group ? { target: node.target, name: group.name, count: group.count, status: group.status,
                 icon: 'mdi:layers-triple-outline', labels: [], summary: [], children: group.members } : group);
         }
     }
@@ -1874,7 +1905,8 @@ function panel(n, x, y, w$1, house = false) {
       <foreignObject x="10" y=${top - y + 6} width="16" height="16">
         ${b `<ha-icon style="--mdc-icon-size:16px" .icon=${n.icon}></ha-icon>`}
       </foreignObject>
-      <svg x="32" y=${top - y} width=${w$1 - 48} height="25"><text y="17" font-size="12" font-weight="bold">${n.name}</text></svg>
+      <svg x="32" y=${top - y} width=${w$1 - 48 - (n.count ? n.count.length * 6 + 5 : 0)} height="25"><text y="17" font-size="12" font-weight="bold">${n.name}</text></svg>
+      ${n.count ? w `<text class="secondary" x=${w$1 - 19} y=${top - y + 17} text-anchor="end">${n.count}</text>` : A}
       ${labels}
       ${n.externalIp ? w `<text class="secondary" x="12" y=${ipTop - y + 6} font-size="9">EXTERNAL IP</text>
         <text x="12" y=${ipTop - y + 22} font-weight="bold">${n.externalIp}</text>` : A}
@@ -2080,6 +2112,154 @@ class NetworkTable {
             ${d.out.warnings.map(w => b `<p>⚠ ${t(w)}</p>`)}</td></tr>` : A}`;
         })}</tbody></table></div>
     </div></ha-card>`;
+    }
+}
+
+const zoomStyles = i$7 `
+  .board {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+  .board:is(:fullscreen,.expanded) {
+    position:fixed;inset:0;width:100%;height:100%;box-sizing:border-box;margin:0;border:none;
+    background:var(--card-background-color,#fff);color:var(--primary-text-color);z-index:9999;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
+  }
+  .scene[data-diagram] {position:relative;overflow:hidden;touch-action:pan-x pan-y;user-select:none}
+  .scene[data-zoomed] {touch-action:none;cursor:grab}
+  .scene[data-zoomed]:active {cursor:grabbing}
+  .scene[data-diagram] ha-card>svg {transform-origin:0 0;transform:var(--ib-transform,none)}
+  .zoom {position:absolute;bottom:8px;right:8px;display:flex;flex-direction:column;border-radius:10px;
+    background:var(--card-background-color,#fff);box-shadow:0 1px 5px #0004;opacity:.82}
+  .zoom:hover,.zoom:focus-within {opacity:1}
+  .zoom button {cursor:pointer;border:none;background:none;color:inherit;width:36px;height:36px;--mdc-icon-size:19px}
+  .zoom button:disabled {opacity:.35;cursor:default}
+`;
+const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
+const controls = [['Zoom in', 'plus', 1.25], ['Zoom out', 'minus', .8], ['Reset zoom', 'fit-to-screen-outline', 0]];
+// Keep offsets relative to the SVG viewport so resizing and fullscreen preserve the focus.
+class DiagramZoom {
+    update;
+    scale = 1;
+    x = 0;
+    y = 0;
+    last;
+    tap;
+    moved = false;
+    viewport;
+    constructor(update) {
+        this.update = update;
+    }
+    get zoomed() { return this.scale > 1; }
+    paint() {
+        this.viewport?.style.setProperty('--ib-transform', this.zoomed ?
+            `translate(${this.x * 100}%,${this.y * 100}%) scale(${this.scale})` : 'none');
+    }
+    change(factor, from = { x: .5, y: .5 }, to = from) {
+        const prev = this.scale;
+        this.scale = factor ? clamp(prev * factor, 1, 4) : 1;
+        this.x = clamp(to.x - (from.x - this.x) * this.scale / prev, 1 - this.scale, 0);
+        this.y = clamp(to.y - (from.y - this.y) * this.scale / prev, 1 - this.scale, 0);
+        this.paint();
+        if (prev !== this.scale && [prev, this.scale].some(n => n === 1 || n === 4))
+            this.update();
+    }
+    point(x, y, distance = 0) {
+        const rect = this.viewport.getBoundingClientRect();
+        return { x: (x - rect.left) / rect.width, y: (y - rect.top) / rect.height, distance };
+    }
+    touch(e) {
+        const [a, b] = e.touches;
+        return b ? this.point((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) : this.point(a.clientX, a.clientY);
+    }
+    start = (e) => {
+        this.moved = e.touches.length > 1;
+        this.last = this.touch(e);
+        if (this.moved && e.cancelable)
+            e.preventDefault();
+    };
+    move = (e) => {
+        if (!this.last)
+            return;
+        this.moved = true;
+        if (!this.zoomed && e.touches.length === 1)
+            return;
+        if (e.cancelable)
+            e.preventDefault();
+        const next = this.touch(e);
+        this.change(next.distance && this.last.distance ? next.distance / this.last.distance : 1, this.last, next);
+        this.last = next;
+    };
+    end = (e) => {
+        this.last = e.touches.length ? this.touch(e) : undefined;
+        const a = e.changedTouches[0];
+        if (this.moved || e.type === 'touchcancel') {
+            this.tap = undefined;
+            return;
+        }
+        if (this.tap && e.timeStamp - this.tap.time < 320 && Math.hypot(a.clientX - this.tap.x, a.clientY - this.tap.y) < 26) {
+            if (e.cancelable)
+                e.preventDefault();
+            this.change(this.zoomed ? 0 : 2, this.point(a.clientX, a.clientY));
+            this.tap = undefined;
+        }
+        else
+            this.tap = { x: a.clientX, y: a.clientY, time: e.timeStamp };
+    };
+    wheel = (e) => {
+        if (!e.ctrlKey)
+            return;
+        e.preventDefault();
+        this.change(Math.exp(-e.deltaY * (e.deltaMode ? .04 : .002)), this.point(e.clientX, e.clientY));
+    };
+    down = (e) => {
+        if (e.pointerType === 'touch' || e.button !== 0)
+            return;
+        this.moved = false;
+        if (this.zoomed)
+            this.last = this.point(e.clientX, e.clientY);
+    };
+    drag = (e) => {
+        if (e.pointerType === 'touch' || !this.last || !(e.buttons & 1) || !this.zoomed)
+            return;
+        const next = this.point(e.clientX, e.clientY);
+        if (!this.moved) {
+            if (Math.hypot(next.x - this.last.x, next.y - this.last.y) < .005)
+                return;
+            this.viewport.setPointerCapture(e.pointerId);
+            this.moved = true;
+        }
+        this.change(1, this.last, next);
+        this.last = next;
+    };
+    listeners;
+    attach(viewport) {
+        if (this.viewport === viewport)
+            return;
+        this.listeners?.abort();
+        this.viewport = viewport;
+        this.last = undefined;
+        this.tap = undefined;
+        this.moved = false;
+        if (!viewport)
+            return;
+        this.paint();
+        this.listeners = new AbortController();
+        const options = { signal: this.listeners.signal, passive: false };
+        viewport.addEventListener('wheel', this.wheel, options);
+        viewport.addEventListener('touchstart', this.start, options);
+        viewport.addEventListener('touchmove', this.move, options);
+        viewport.addEventListener('touchend', this.end, options);
+        viewport.addEventListener('touchcancel', this.end, options);
+        viewport.addEventListener('pointerdown', this.down, options);
+        viewport.addEventListener('pointermove', this.drag, options);
+        viewport.addEventListener('pointerup', e => { if (e.pointerType !== 'touch')
+            this.last = undefined; }, options);
+        viewport.addEventListener('click', e => { if (this.moved)
+            e.stopImmediatePropagation(); }, { ...options, capture: true });
+    }
+    render(t) {
+        return b `<div class="zoom">${controls.map(([label, icon, factor]) => b `
+      <button type="button" title=${t(label)} aria-label=${t(label)}
+        ?disabled=${factor > 1 ? this.scale === 4 : !this.zoomed}
+        @click=${() => this.change(factor)}><ha-icon .icon=${'mdi:' + icon}></ha-icon></button>`)}</div>`;
     }
 }
 
@@ -3056,6 +3236,9 @@ function suggestions(inventory) {
 }
 
 const german = {
+    'Wi-Fi': 'WLAN', Cellular: 'Mobilfunk', Battery: 'Akku', Charging: 'Wird geladen',
+    'Zoom in': 'Vergrößern', 'Zoom out': 'Verkleinern', 'Reset zoom': 'Zoom zurücksetzen',
+    Fullscreen: 'Vollbild', 'Exit fullscreen': 'Vollbild verlassen',
     Away: 'Unterwegs',
     'Import Docker containers': 'Docker-Container importieren',
     Columns: 'Spalten', Connection: 'Verbindung', Virtual: 'Virtuell', unknown: 'Unbekannt',
@@ -3713,7 +3896,7 @@ if (!customElements.get('infraboard-editor'))
 
 const settings = { offline: 'Show offline WLAN devices', address: 'Show addresses', connections: 'Show connections', roof: 'Roof summary', animations: 'Animations' };
 class InfraBoardCard extends i$4 {
-    static styles = [styles, networkStyles];
+    static styles = [styles, networkStyles, zoomStyles];
     static getConfigElement() { return document.createElement('infraboard-editor'); }
     static getStubConfig() { return stubConfig(); }
     config;
@@ -3727,6 +3910,48 @@ class InfraBoardCard extends i$4 {
     options = {};
     key = '';
     network = new NetworkTable(() => this.requestUpdate());
+    localZoom = new DiagramZoom(() => this.requestUpdate());
+    globalZoom = new DiagramZoom(() => this.requestUpdate());
+    get zoom() { return this.view === 'table' ? undefined : this.view === 'local' ? this.localZoom : this.globalZoom; }
+    expanded = false;
+    escape = (e) => {
+        if (e.key === 'Escape' && this.expanded)
+            this.closeOverlay();
+    };
+    closeOverlay() {
+        const board = this.renderRoot.querySelector('.board');
+        if (board?.hasAttribute('popover')) {
+            board.hidePopover();
+            board.removeAttribute('popover');
+        }
+        window.removeEventListener('keydown', this.escape);
+        this.expanded = false;
+        this.requestUpdate();
+    }
+    async fullscreen() {
+        const board = this.renderRoot.querySelector('.board');
+        if (this.expanded)
+            return this.closeOverlay();
+        if (this.shadowRoot?.fullscreenElement === board)
+            return document.exitFullscreen();
+        this.menu = false;
+        if (document.fullscreenEnabled) {
+            try {
+                await board.requestFullscreen();
+                return;
+            }
+            catch { /* Embedded dashboards may block fullscreen. */ }
+        }
+        if (!this.isConnected)
+            return;
+        if (typeof board.showPopover === 'function') {
+            board.popover = 'manual';
+            board.showPopover();
+        }
+        this.expanded = true;
+        window.addEventListener('keydown', this.escape);
+        this.requestUpdate();
+    }
     ratio = 1;
     connectedCallback() {
         super.connectedCallback();
@@ -3737,9 +3962,14 @@ class InfraBoardCard extends i$4 {
             this.requestUpdate();
         });
         this.addEventListener('click', this.edit, true);
+        this.requestUpdate();
         this.refresh();
     }
     disconnectedCallback() {
+        if (this.expanded)
+            this.closeOverlay();
+        this.localZoom.attach();
+        this.globalZoom.attach();
         this.removeEventListener('click', this.edit, true);
         this.previewLink?.disconnect();
         this.previewLink = undefined;
@@ -3758,6 +3988,12 @@ class InfraBoardCard extends i$4 {
         this.previewLink?.open({ view: this.view, target: el.getAttribute('data-edit'), metric: metric instanceof Element ? metric.getAttribute('data-metric') : undefined });
     };
     updated() {
+        const zoom = this.zoom;
+        for (const z of [this.localZoom, this.globalZoom])
+            if (z !== zoom)
+                z.attach();
+        if (this.isConnected)
+            zoom?.attach(this.renderRoot.querySelector('.scene ha-card') ?? undefined);
         this.renderRoot.querySelectorAll('[data-edit]').forEach(el => el.toggleAttribute('data-selected', el.getAttribute('data-edit') === this.selection?.target));
     }
     setConfig(input) {
@@ -3826,7 +4062,10 @@ class InfraBoardCard extends i$4 {
         const current = { offline: m.config.offline, address: m.show_address, connections: m.show_connections, roof: !!m.roof.length, animations: m.config.animations };
         const scene = local ? layout(m) : this.view === 'table' ? undefined : topologyDiagram(resolveTopology(m, t), 'Internet', t);
         this.ratio = scene ? scene.height / scene.width : Math.max(.4, m.devices.length * .09);
-        return b `<nav @click=${(e) => e.stopPropagation()}>${['Local', 'Table', 'Global'].map(label => {
+        const full = this.expanded || !!this.shadowRoot?.fullscreenElement;
+        const fullLabel = t(full ? 'Exit fullscreen' : 'Fullscreen');
+        return b `<div class=${this.expanded ? 'board expanded' : 'board'} @fullscreenchange=${() => this.requestUpdate()}>
+    <nav @click=${(e) => e.stopPropagation()}>${['Local', 'Table', 'Global'].map(label => {
             const v = label.toLowerCase();
             return b `<button type="button" aria-pressed=${this.view === v} @click=${() => {
                 this.view = v;
@@ -3836,14 +4075,17 @@ class InfraBoardCard extends i$4 {
             }}>${t(label)}</button>`;
         })}
       <span class="secondary-nav"></span>
+      ${scene || full ? b `<button title=${fullLabel} aria-label=${fullLabel} @click=${this.fullscreen}>
+        <ha-icon .icon=${full ? 'mdi:fullscreen-exit' : 'mdi:fullscreen'}></ha-icon></button>` : A}
       <button title=${t('Display options')} aria-expanded=${this.menu} @click=${() => { this.menu = !this.menu; this.requestUpdate(); }}><ha-icon icon="mdi:tune"></ha-icon></button>
       ${path ? b `<button title=${t('Edit')} @click=${() => this.dispatchEvent(new CustomEvent('ll-edit-card', { detail: { path }, bubbles: true, composed: true }))}><ha-icon icon="mdi:cog"></ha-icon></button>` : A}
       ${this.menu ? b `<div class="options">${Object.keys(settings).map(k => b `<label><input type="checkbox" .checked=${current[k]}
         @change=${() => { this.options[k] = !current[k]; this.save(); }}>${t(settings[k])}</label>`)}
         <button @click=${() => { this.options = {}; this.save(); }}>${t('Reset')}</button></div>` : A}</nav>
-      <div class="scene" ?data-animate=${m.config.animations} ?data-preview=${!!this.selection} style=${o(Object.fromEntries(Object.entries(m.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}>
+      <div class="scene" ?data-diagram=${!!scene} ?data-zoomed=${this.zoom?.zoomed} ?data-animate=${m.config.animations} ?data-preview=${!!this.selection} style=${o(Object.fromEntries(Object.entries(m.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}>
         ${!scene ? this.network.render(m, t) : 'content' in scene ? scene.content : diagram(scene, 'Internet', m.config.animations, this.selection ? m.config.local : undefined)}
-      </div>`;
+        ${this.zoom?.render(t)}
+      </div></div>`;
     }
     save() {
         try {

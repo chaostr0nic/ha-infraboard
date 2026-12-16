@@ -4,9 +4,19 @@ import {icons} from '../render/diagram.js';
 import {dockerGroups} from './docker.js';
 
 export interface GlobalNode {
-  container?:boolean;
+  container?:boolean;running?:boolean;count?:string;
   target?:string;name:string;icon:string;labels:string[];summary:string[];children:GlobalNode[];
   externalIp?:string;subnet?:string;online?:boolean;status?:Status;metricKeys?:string[];
+}
+function mobileLabels(d:LiveDevice,t:(key:string)=>string){
+  const {battery,charging,cellular}=d.out;
+  let connection=d.network;
+  if(connection&&/^(wi-?fi|wlan)$/i.test(connection))connection=t('Wi-Fi');
+  else if(connection&&/^(mobile|cellular|mobile data)$/i.test(connection)){
+    connection=[t('Cellular'),cellular].filter(Boolean).join(' · ');
+  }
+  const power=[battery===undefined?undefined:`${t('Battery')}: ${battery} %`,charging?t('Charging'):undefined];
+  return [zoneLabel(d,t),connection,power.filter(Boolean).join(' · ')];
 }
 export function resolveTopology(model:Resolved,t=(key:string)=>key){
   const {config,reg,inventory,router,show_address}=model;
@@ -23,10 +33,10 @@ export function resolveTopology(model:Resolved,t=(key:string)=>key){
     const mobile=g.placement==='mobile'||(g.placement==='home'&&
       (d.type==='phone'||d.config.sources.some(s=>s.integration==='mobile_app')||
         d.type==='laptop'&&!!d.config.overrides.presence));
-    const labels=mobile?[zoneLabel(d,t),d.home?undefined:d.network]:[d.hostname!==d.name?d.hostname:undefined,d.domain,
+    const labels=mobile?mobileLabels(d,t):[d.hostname!==d.name?d.hostname:undefined,d.domain,
       show_address?d.ip:undefined,...d.readings.map(r=>r.text)];
     const node:GlobalNode={target:`device/${d.id}`,name:d.name,icon:d.icon??icons[d.type]??'mdi:devices',
-      container:d.type==='docker-container',
+      container:d.type==='docker-container',running:d.running,
       labels:labels.filter((s):s is string=>!!s),online:d.online,status:d.status,summary:g.summary,children:[],
       externalIp:show_address?d.external:undefined,subnet:model.show_subnet?g.subnet:undefined};
     if(!mobile)node.metricKeys=d.readings.map(r=>r.key);
@@ -64,7 +74,7 @@ export function resolveTopology(model:Resolved,t=(key:string)=>key){
     if(!containers.length)continue;
     node.children=node.children.filter(n=>!n.container);
     for(const group of dockerGroups(containers)){
-      node.children.push('members' in group?{target:node.target,name:group.name,status:group.status,
+      node.children.push('members' in group?{target:node.target,name:group.name,count:group.count,status:group.status,
         icon:'mdi:layers-triple-outline',labels:[],summary:[],children:group.members}:group);
     }
   }

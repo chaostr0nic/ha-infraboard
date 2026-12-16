@@ -61,6 +61,10 @@ Since 0.9.2, `scope: local`, `scope: global` or `scope: both` controls where a d
 
 **Local | Table | Global** are independent tabs. Local and Table share the same visible devices. Table sorts by numeric IP, with missing addresses last and names breaking ties. Local uses this order within each access point and for unassigned wireless clients. Click a heading to sort, filter or search, and expand a row for readings, diagnostics and fields hidden on narrow screens. **Columns** and display preferences are saved in the browser per user, dashboard path and building title. Switch views in the preview without changing the default dashboard view. The gear uses the native editor for administrators on storage dashboards with a discoverable card path. Otherwise use HA's dashboard editor.
 
+### Diagram navigation
+
+Local and Global each remember their zoom and pan position while the card is mounted. Pinch, double-tap, use Ctrl + mouse wheel or use the lower-right controls to zoom from 100% to 400%. Drag to pan when enlarged. Reset to fit the diagram and restore single-finger dashboard scrolling. The fullscreen button uses browser fullscreen where supported, otherwise an expanded dashboard overlay. Use the exit button or Escape to return.
+
 ## Device identity and cleanup
 
 New and imported devices use the FRITZ!Box Tools hostname as their local InfraBoard ID when available. Provisional IDs (`id_mode: generated`) can be replaced when a source is selected. Conflicts receive numeric suffixes. Established IDs stay stable during dashboard updates.
@@ -89,7 +93,7 @@ For existing configurations, open **General → CleanUp Config...**. Review indi
 | `technitiumdns` | [Atlas-Commons](https://github.com/Atlas-Commons/home-assistant-technitiumdns) Queries and Refused counters. |
 | `hassio` | Core update `installed_version`, not the available version. |
 | `omv` | [SlyBase](https://github.com/SlyBase/homeassistant-openmediavault) connected storage free percentage. Select `drive_id` when multiple devices match. Enabled filesystem sensors take priority over disk sensors. Resolve ties under Manual overrides. |
-| `mobile_app` | Home/away zone and connection type where available. |
+| `mobile_app` | Global displays the HA zone, connection type, cellular technology, battery percentage and charging indication when available. Enable the corresponding Companion App sensors on the phone. A cellular connection alone does not identify LTE or 5G. |
 
 The editor shows automatically linked FRITZ!Box and UniFi devices as read-only entries indented under the source that identified them. Changing that source refreshes the links. Matching uses HA links, hardware identifiers or normalized MACs. Explicit sources take precedence. Set `auto_links: false` in YAML to disable discovery. Connected children are separate devices, never alternate identities.
 
@@ -102,6 +106,8 @@ Open **Devices → Import Docker containers** in Local, Global or Both. Choose a
 Alternatively, select **Docker Host** (`docker`) or add a Portainer endpoint to a server. For a VM or LXC guest, choose **Application → Docker (Portainer)**. Place the host, then select **Import Docker containers** in its editor. Children inherit the host's placements and remain individually editable as **Docker Container** (`docker-container`). The `container` type remains available for Proxmox LXC.
 
 Local and Global group two or more containers on the same host when their names share the same prefix before the first `-` or `_`. The group shows the prefix and combined status; children show the remaining name. Singletons and table rows keep full names. No stack configuration is needed. Older nested stack imports remain readable without rewriting YAML.
+
+Each group shows running containers / displayed containers. A missing status yields `?/total`; a restarting container triggers a warning but does not count as running.
 
 InfraBoard reads the HA device hierarchy and existing states only. Restarting or unhealthy running containers show a warning, paused and stopped containers show offline, and missing status is unknown. The legacy `global.containers` list is independent; avoid listing the same containers twice.
 

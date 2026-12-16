@@ -68,7 +68,7 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link:Connection|undefined,zon
     if(s&&typeof s==='object'&&'entity' in s&&!read(s))out.warnings.push(`${key}: ${s.entity} unavailable`);
   }
   return {config:d,id:d.id,type:d.type,icon:d.icon,name:d.name??automaticName??d.id,automaticName,identityHostname,hostname,mac,ip,address:ip,domain:o.domain,
-    online,status:displayStatus,home,zone,networkOnline,network:o.network?read(o.network):out.network,wireless,
+    online,running:o.status?online:out.running,status:displayStatus,home,zone,networkOnline,network:o.network?read(o.network):out.network,wireless,
     ap,apKey,origins,parent:d.local?.group??d.parent,floor:d.local?.floor,readings:metrics,out,
     internet,external:o.external_ip??(o.external_ip_entity?read(o.external_ip_entity):out.external),
     download:o.download??out.download,upload:o.upload??out.upload};

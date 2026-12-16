@@ -1,4 +1,10 @@
 # Implementation checklist
+## 0.9.9
+- [x] Add per-diagram touch and mouse zoom, pan, reset and fullscreen with an overlay fallback.
+- [x] Show available Mobile App connection, cellular technology, battery and charging details alongside HA zones.
+- [x] Show running/total counts for visual Docker groups in Local and Global.
+- [ ] Verify gestures, fullscreen and Companion App sensor metadata on deployed phones.
+
 ## 0.9.8
 - [x] Add a responsive Table tab with IP sorting, saved column preferences, expandable details and default-view support.
 - [x] Group Docker containers visually per host by prefix, import containers without stack devices and read legacy placements.

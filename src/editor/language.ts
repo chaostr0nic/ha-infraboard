@@ -1,4 +1,7 @@
 const german:Record<string,string>={
+  'Wi-Fi':'WLAN',Cellular:'Mobilfunk',Battery:'Akku',Charging:'Wird geladen',
+  'Zoom in':'Vergrößern','Zoom out':'Verkleinern','Reset zoom':'Zoom zurücksetzen',
+  Fullscreen:'Vollbild','Exit fullscreen':'Vollbild verlassen',
   Away:'Unterwegs',
   'Import Docker containers':'Docker-Container importieren',
   Columns:'Spalten',Connection:'Verbindung',Virtual:'Virtuell',unknown:'Unbekannt',

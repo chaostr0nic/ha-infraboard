@@ -10,6 +10,7 @@ export interface Contribution extends Traffic {
   warning?:boolean;omvChoices?:string[];
   name?:string;status?:boolean;internet?:boolean;external?:string;localIp?:string;hostname?:string;
   mac?:string;fritz?:string;unifi?:string;mobile?:string;network?:string;
+  cellular?:string;battery?:number;charging?:boolean;running?:boolean;
   suggested?:'wlan'|'poe';metrics:DefaultMetric[];warnings:string[];dependencies:Set<string>;
   links:{integration:'fritz'|'unifi';device:HADevice;sourceIndex:number}[];
 }
@@ -106,6 +107,7 @@ export const adapters:Record<Domain,Adapter>={
       const restarting=state==='restarting';
       c.out.status=restarting?true:state&&['created','exited','dead','paused','removing'].includes(state)?
         false:automatic(state)??running;
+      c.out.running=restarting?false:c.out.status;
       if(restarting||health==='unhealthy')c.out.warning=true;
       c.metric('docker.memory','RAM',c.key('memory_usage_percentage','sensor',true),'percent');
       return;
@@ -237,8 +239,25 @@ export const adapters:Record<Domain,Adapter>={
   mobile_app(c){
     const tracker=c.pick('device_tracker');
     if(tracker)c.out.mobile=tracker.entity_id;
-    c.out.network=c.read(c.one('connection type',c.entries.filter(e=>keyOf(e)==='connection_type' ||
-      e.unique_id?.endsWith('_connection_type')),true));
+    const sensor=(...keys:string[])=>{
+      const matches=c.entries.filter(e=>!e.disabled_by&&['sensor','binary_sensor'].includes(domainOf(e))&&
+        keys.some(k=>keyOf(e)===k||e.unique_id===k||e.unique_id?.endsWith('_'+k)&&
+          !(k==='network_type'&&e.unique_id.endsWith('_data_network_type'))));
+      return c.one(keys[0],matches,true);
+    };
+    c.out.network=c.read(sensor('connection_type','network_type'));
+    const radio=c.read(sensor('mobile_data_type','cellular_technology','sim_1_cellular_technology',
+      'sim_2_cellular_technology','sim_1_data_network_type','sim_2_data_network_type'));
+    if(radio&&/^(?:NR(?:_NSA|_SA| \(New Radio\) 5G)?|5G|LTE\+?|[234]G|EDGE|HSPA\+?|UMTS|GPRS)$/i.test(radio)){
+      c.out.cellular=/^NR/i.test(radio)?'5G':radio.toUpperCase();
+    }
+    const level=sensor('battery_level')??c.one('battery',c.entries.filter(e=>!e.disabled_by&&domainOf(e)==='sensor'&&
+      (e.device_class??e.original_device_class??c.read(e,'device_class'))==='battery'),true);
+    const battery=Number(c.read(level));
+    if(battery>=0&&battery<=100)c.out.battery=Math.round(battery);
+    const state=c.read(sensor('battery_state','battery_status'))?.toLowerCase();
+    c.out.charging=automatic(c.read(sensor('is_charging')))??(state==='charging'?true:
+      state==='discharging'||state==='not_charging'?false:undefined);
   }
 };
 

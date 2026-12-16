@@ -1,7 +1,7 @@
 import {statusOf,type Status} from './values.js';
 
-type Container={name:string;status?:Status;online?:boolean};
-interface Stack<T> {name:string;status:Status;members:T[]}
+type Container={name:string;status?:Status;online?:boolean;running?:boolean};
+interface Stack<T> {name:string;count:string;status:Status;members:T[]}
 const compare=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 
 // Called once per host. Only the displayed names change; IDs and targets stay intact.
@@ -21,7 +21,9 @@ export function dockerGroups<T extends Container>(containers:T[]):(T|Stack<T>)[]
       states.includes('unknown')?'unknown':'online';
     const members=list.map(item=>({...item,name:item.name.slice(name.length+1)}));
     members.sort((a,b)=>compare.compare(a.name,b.name));
-    result.push({name,status,members});
+    const running=list.filter(c=>c.running??c.online??(c.status==='online')).length;
+    const count=`${states.includes('unknown')?'?':running}/${list.length}`;
+    result.push({name,count,status,members});
   }
   return result.sort((a,b)=>compare.compare(a.name,b.name));
 }

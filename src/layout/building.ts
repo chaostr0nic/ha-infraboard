@@ -86,8 +86,8 @@ export function layout(model: Resolved) {
   const wirelessLeft = wiredRight + 33;
   const wirelessRight = wirelessLeft + model.wlan_width;
   const width = wirelessRight + 16;
-  function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style']) {
-    const address = model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined;
+  function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style'],count?:string) {
+    const address = count??(model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined);
     const textInset = style==='child' ? 23 : style==='rack' ? 30 : 35;
     const rightInset = 20;
     const available = Math.max(12, w-textInset-rightInset);
@@ -117,7 +117,7 @@ export function layout(model: Resolved) {
       const child='members' in item?{...parent,id:`stack/${parent.id}/${item.name}`,name:item.name,
         type:'docker-stack',icon:'mdi:layers-triple-outline',status:item.status,readings:[],
         address:undefined,domain:undefined,hostname:item.name}:item;
-      const bottom = row(child, x + 20, next, right - x - 20, 20, 'child');
+      const bottom = row(child, x + 20, next, right - x - 20, 20, 'child','members' in item?item.count:undefined);
       addPath(`M${x+10} ${y} V${(next+bottom)/2} H${x+20}`, 'logical');
       next = logical(child, x + 12, bottom, right,'members' in item?item.members:undefined);
     }
