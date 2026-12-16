@@ -19,6 +19,8 @@ export const editorStyles = css`
   .device-heading{display:flex;align-items:center;gap:12px;padding:12px;background:var(--secondary-background-color,#8881);border-radius:12px}
   .device-heading ha-icon{color:var(--primary-color);--mdc-icon-size:26px}
   .device-heading div{flex:1;min-width:0;overflow-wrap:anywhere}
+  .linked-source{margin:4px 0 10px 16px;padding-inline-start:12px;border-inline-start:2px solid var(--edge);overflow-wrap:anywhere}
+  .linked-source small{display:block;color:var(--secondary-text-color)}
   .device-heading small,.suggestion small{display:block;margin-top:3px}
   .device-heading span{font-size:.85em;white-space:nowrap}
   .suggestion{width:100%;margin-top:6px;overflow-wrap:anywhere;text-align:start}

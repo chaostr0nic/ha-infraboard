@@ -661,13 +661,14 @@ function compatible(reg, d, domain) {
 }
 function linkedTrackers(reg, sources, domain) {
     const found = new Map();
-    for (const s of sources) {
+    for (const [sourceIndex, s] of sources.entries()) {
         if (s.role === 'wlan')
             continue;
         const root = reg.devices.get(s.device_id);
         for (const d of [...(root ? [root] : []), ...reg.linked(s.device_id)]) {
-            if (!d.disabled_by && reg.entries(d.id, domain).some(e => domainOf(e) === 'device_tracker'))
-                found.set(d.id, d);
+            if (!found.has(d.id) && !d.disabled_by && reg.entries(d.id, domain).some(e => domainOf(e) === 'device_tracker')) {
+                found.set(d.id, { device: d, sourceIndex });
+            }
         }
     }
     return [...found.values()];
@@ -849,10 +850,18 @@ function discover(config, reg) {
                 continue;
             const candidates = linkedTrackers(reg, sources, integration);
             if (candidates.length > 1)
-                out.warnings.push(`${integration}: select a linked tracker (${candidates.map(deviceName).join(', ')})`);
+                out.warnings.push(`${integration}: select a linked tracker (${candidates.map(x => deviceName(x.device)).join(', ')})`);
             else if (candidates.length === 1) {
-                out.links.push(candidates[0]);
-                sources.push({ integration, device_id: candidates[0].id, role: 'tracker' });
+                const { device, sourceIndex } = candidates[0];
+                const active = reg.entries(device.id, integration).filter(e => !e.disabled_by && domainOf(e) === 'device_tracker');
+                if (active.length !== 1) {
+                    out.warnings.push(`${integration}: device_tracker: ${active.length ? 'ambiguous' : 'disabled'} (${deviceName(device)})`);
+                    continue;
+                }
+                // A second tracker may have been discovered through the first one.
+                const origin = out.links[sourceIndex - config.sources.length]?.sourceIndex ?? sourceIndex;
+                out.links.push({ integration, device, sourceIndex: origin });
+                sources.push({ integration, device_id: device.id, role: 'tracker' });
             }
         }
     }
@@ -2132,27 +2141,31 @@ function sourceFields(c, i, d, live, extra, prepare) {
     const label = (slot) => slot === 'wlan' ? 'UniFi Network · WLAN' : integrations[slot];
     const app = (slot) => Object.hasOwn(applications, slot);
     const current = slots(device, extra).find(app);
-    const linked = new Map();
-    for (const domain of ['fritz', 'unifi']) {
-        const tracker = live?.out[domain], id = tracker && r.entities.get(tracker)?.device_id;
-        if (id && live?.out.links.some(x => x.id === id))
-            linked.set(domain, id);
-    }
-    const fields = slots(device, [...extra, ...linked.keys()]);
+    const links = live?.out.links ?? [];
+    const fields = slots(device, [...extra, ...links.map(x => x.integration)]);
     const other = [...Object.keys(integrations), 'wlan'].filter(s => !fields.includes(s) && !(guest && app(s)));
     const picker = (list) => list.map(x => [x.id, `${deviceName(x)} (${x.id.slice(-6)})`]);
-    return b `<h3>${t('Data sources')}</h3>
+    const entityTypes = { fritz: 'device_tracker', unifi: 'device_tracker', mobile_app: 'device_tracker', alexa_devices: 'media_player', hassio: 'update' };
+    const overrides = sources.map((s, j) => {
+        const slot = slotFor(s), type = entityTypes[slot];
+        if (!type)
+            return A;
+        const entities = r.entries(str(s.device_id), domainFor(slot)).filter(e => !e.disabled_by && e.entity_id.startsWith(type + '.'));
+        if (entities.length < 2 && !s.entity)
+            return A;
+        return c.pick(`${label(slot)} · ${t('Entity')}`, str(record(s.entity).entity ?? s.entity), options(entities.map(e => e.entity_id)), x => set([...p, j, 'entity'], x ? { entity: x, registry_id: r.entities.get(x)?.id } : undefined));
+    });
+    const main = b `<h3>${t('Data sources')}</h3>
     ${guest ? c.pick('Application', current ?? '', [['', t('None')], ...Object.entries(applications)], x => {
         const rest = extra.filter(s => s !== current);
         prepare(x ? [...rest, x] : rest);
         if (current && sources.some(s => slotFor(s) === current))
             set(p, sources.filter(s => slotFor(s) !== current));
     }, false) : A}
-    ${fields.map(slot => {
-        const j = sources.findIndex(s => slotFor(s) === slot), s = sources[j] ?? {}, path = [...p, j], domain = domainFor(slot);
-        const auto = linked.get(slot), id = str(s.device_id) || auto || '';
+    ${fields.filter(slot => !links.some(x => x.integration === slot)).map(slot => {
+        const j = sources.findIndex(s => slotFor(s) === slot), s = sources[j] ?? {}, path = [...p, j];
+        const id = str(s.device_id);
         const devices = [...r.devices.values()].filter(x => matches(r, x, slot, str(d.type)) || x.id === id);
-        const entities = r.entries(id, domain).filter(e => !e.disabled_by && /^(device_tracker|media_player|update)\./.test(e.entity_id));
         const title = slot === 'proxmoxve' && guest ? `${label(slot)} · ${t(str(d.type))}` : label(slot);
         return b `<div>
         ${c.pick(title, id, picker(devices), x => {
@@ -2168,38 +2181,39 @@ function sourceFields(c, i, d, live, extra, prepare) {
                 set(p, [...sources, next]);
             else
                 set(path, next);
-        }, !auto)}
-        ${auto ? b `<small>✓ ${t('Automatic tracker')}</small>` : A}
-        ${j >= 0 && domain === 'omv' ? c.pick('Drive', str(s.drive_id), picker(drives(r, id)), x => set([...path, 'drive_id'], x || undefined)) : A}
-        ${j >= 0 && slot !== 'wlan' && ['alexa_devices', 'unifi', 'fritz', 'mobile_app', 'hassio'].includes(domain) && (entities.length > 1 || s.entity) ?
-            c.pick('Entity', str(record(s.entity).entity ?? s.entity), options(entities.map(e => e.entity_id)), x => set([...path, 'entity'], x ? { entity: x, registry_id: r.entities.get(x)?.id } : undefined)) : A}
-        ${id && domain === 'proxmoxve' ? importList(c, r.children(id, domain).filter(x => childType(x)), d) : A}
+        })}
+        ${links.filter(x => x.sourceIndex === j).map(x => b `<div class="linked-source">
+          <small>${label(x.integration)}</small>${deviceName(x.device)}</div>`)}
+        ${j >= 0 && slot === 'omv' ? c.pick('Drive', str(s.drive_id), picker(drives(r, id)), x => set([...path, 'drive_id'], x || undefined)) : A}
+        ${id && slot === 'proxmoxve' ? importList(c, r.children(id, slot).filter(x => childType(x)), d) : A}
         ${j < 0 && extra.includes(slot) && !app(slot) ? b `<button @click=${() => prepare(extra.filter(x => x !== slot))}>${t('Remove')}</button>` : A}
       </div>`;
-    })}
+    })}`;
+    const manual = b `${overrides}
     ${other.length ? b `<details><summary>+ ${t('Add source')}</summary>
       ${other.map(s => b `<button @click=${() => prepare([...extra, s])}>${label(s)}</button>`)}</details>` : A}`;
+    return { main, manual };
 }
 function devicePanel(c, i, live, extra, prepare) {
     const { data, t, set } = c, p = ['devices', i], d = record(at(data, p));
     const o = [...p, 'overrides'], m = [...p, 'metrics'], metrics = record(d.metrics);
     const exclude = items(metrics.exclude);
     const types = Object.keys(icons);
+    const fields = sourceFields(c, i, d, live, extra, prepare);
     const metricFields = (path) => b `${c.input([...path, 'label'], 'Label')}${c.input([...path, 'unit'], 'Unit')}`;
     const manualKeys = new Set([...live?.out.metrics.map(x => x.key) ?? [], ...Object.keys(record(metrics.overrides)), ...exclude.map(str)]);
     return b `<div class="device-heading"><ha-icon .icon=${live?.icon ?? icons[str(d.type)] ?? 'mdi:devices'}></ha-icon>
     <div>${live?.name ?? d.id}<small>${[live?.hostname, live?.ip, live?.mac, live?.status].filter(Boolean).join(' · ')}</small></div></div>
     <div class="grid">${c.input([...p, 'id'], 'ID')}${c.input([...p, 'name'], 'Name')}
     ${c.pick('Type', str(d.type), options(types, t), x => { prepare([]); set([...p, 'type'], x); }, false)}</div>
-    ${c.pick('Usage', scope(d), options(scopes.filter(x => !(x === 'Local' && d.global || x === 'Global' && d.local)), t), x => set([...p, 'scope'], x.toLowerCase()), false)}
-    ${d.local || d.global ? b `<small>${t('Unplace before restricting usage')}</small>` : A}
-    ${sourceFields(c, i, d, live, extra, prepare)}
+    ${fields.main}
     ${live ? b `<h3>${t('Detected automatically')}</h3>
       ${[live.out.fritz, live.out.unifi, live.out.suggested, live.ap].filter(Boolean).join(' · ')}
       ${live.readings.map(x => b `<div>${x.text} <small>· ${t(x.key.startsWith('custom.') || record(metrics.overrides)[x.key] ? 'Manual' : 'Automatic')}</small></div>`)}
       ${['ip', 'hostname', 'mac'].map(k => live[k] ? b `<div>${live[k]} <small>· ${t(live.origins[k])}</small></div>` : A)}
       ${live.out.warnings.map(x => b `<div class="warning">${x}</div>`)}` : A}
     <details><summary>${t('Manual overrides')}</summary>
+    ${fields.manual}
     <details><summary>${t('Metrics')} · ${live?.readings.length ?? 0}</summary>
       ${c.toggle([...m, 'automatic'], 'Automatic metrics')}
       ${[...manualKeys].map(k => {
@@ -2526,12 +2540,11 @@ class PlacementBoard {
 
 const german = {
     Both: 'Beide', Visibility: 'Sichtbarkeit', Application: 'Anwendung', 'None': 'Keine',
-    'Automatic tracker': 'Automatisch verknüpfter Tracker', 'No placement': 'Ohne Platzierung',
+    'No placement': 'Ohne Platzierung',
     'Network settings': 'Netzwerkeinstellungen',
     General: 'Allgemein', Devices: 'Geräte', Local: 'Lokal', Global: 'Global', Animations: 'Animationen',
     'Card height in rows': 'Kartenhöhe in Zeilen', 'Leave empty for automatic height': 'Für automatische Höhe leer lassen',
-    Usage: 'Verwendung', 'Not placed': 'Noch nicht platziert', 'Move to': 'Verschieben nach', Unplace: 'Platzierung aufheben',
-    'Unplace before restricting usage': 'Entferne zuerst die Platzierung in der Ansicht, die du abwählen möchtest.',
+    'Not placed': 'Noch nicht platziert', 'Move to': 'Verschieben nach', Unplace: 'Platzierung aufheben',
     'Drag or choose a destination': 'Am Griff ziehen oder unter Platzierung ein Ziel wählen.',
     'Removing a placement also detaches children and links in this view.': 'Beim Entfernen einer Platzierung werden auch Untergeräte und Verbindungen in dieser Ansicht gelöst.',
     'Building': 'Gebäude', 'Layout': 'Darstellung',
@@ -2584,6 +2597,8 @@ const editorStyles = i$7 `
   .device-heading{display:flex;align-items:center;gap:12px;padding:12px;background:var(--secondary-background-color,#8881);border-radius:12px}
   .device-heading ha-icon{color:var(--primary-color);--mdc-icon-size:26px}
   .device-heading div{flex:1;min-width:0;overflow-wrap:anywhere}
+  .linked-source{margin:4px 0 10px 16px;padding-inline-start:12px;border-inline-start:2px solid var(--edge);overflow-wrap:anywhere}
+  .linked-source small{display:block;color:var(--secondary-text-color)}
   .device-heading small,.suggestion small{display:block;margin-top:3px}
   .device-heading span{font-size:.85em;white-space:nowrap}
   .suggestion{width:100%;margin-top:6px;overflow-wrap:anywhere;text-align:start}

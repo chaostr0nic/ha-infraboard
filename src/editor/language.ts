@@ -1,11 +1,10 @@
 const german:Record<string,string>={
   Both:'Beide',Visibility:'Sichtbarkeit',Application:'Anwendung','None':'Keine',
-  'Automatic tracker':'Automatisch verknüpfter Tracker','No placement':'Ohne Platzierung',
+  'No placement':'Ohne Platzierung',
   'Network settings':'Netzwerkeinstellungen',
   General:'Allgemein',Devices:'Geräte',Local:'Lokal',Global:'Global',Animations:'Animationen',
   'Card height in rows':'Kartenhöhe in Zeilen','Leave empty for automatic height':'Für automatische Höhe leer lassen',
-  Usage:'Verwendung','Not placed':'Noch nicht platziert','Move to':'Verschieben nach',Unplace:'Platzierung aufheben',
-  'Unplace before restricting usage':'Entferne zuerst die Platzierung in der Ansicht, die du abwählen möchtest.',
+  'Not placed':'Noch nicht platziert','Move to':'Verschieben nach',Unplace:'Platzierung aufheben',
   'Drag or choose a destination':'Am Griff ziehen oder unter Platzierung ein Ziel wählen.',
   'Removing a placement also detaches children and links in this view.':'Beim Entfernen einer Platzierung werden auch Untergeräte und Verbindungen in dieser Ansicht gelöst.',
   'Building':'Gebäude','Layout':'Darstellung',

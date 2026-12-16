@@ -9,7 +9,8 @@ export interface DefaultMetric extends Metric {
 export interface Contribution extends Traffic {
   name?:string;status?:boolean;internet?:boolean;external?:string;localIp?:string;hostname?:string;
   mac?:string;fritz?:string;unifi?:string;mobile?:string;network?:string;
-  suggested?:'wlan'|'poe';metrics:DefaultMetric[];warnings:string[];links:HADevice[];dependencies:Set<string>;
+  suggested?:'wlan'|'poe';metrics:DefaultMetric[];warnings:string[];dependencies:Set<string>;
+  links:{integration:'fritz'|'unifi';device:HADevice;sourceIndex:number}[];
 }
 const domainOf=(e:Entity)=>e.entity_id.split('.')[0];
 const keyOf=(e:Entity)=>e.translation_key??'';
@@ -27,12 +28,14 @@ export function compatible(reg:Registry,d:HADevice,domain:Domain){
     reg.entries(d.id,'hassio').some(e=>e.unique_id?.startsWith('home_assistant_core_'));
 }
 export function linkedTrackers(reg:Registry,sources:IntegrationSource[],domain:'fritz'|'unifi'){
-  const found=new Map<string,HADevice>();
-  for(const s of sources){
+  const found=new Map<string,{device:HADevice;sourceIndex:number}>();
+  for(const [sourceIndex,s] of sources.entries()){
     if(s.role==='wlan')continue;
     const root=reg.devices.get(s.device_id);
     for(const d of [...(root?[root]:[]),...reg.linked(s.device_id)]){
-      if(!d.disabled_by && reg.entries(d.id,domain).some(e=>domainOf(e)==='device_tracker'))found.set(d.id,d);
+      if(!found.has(d.id)&&!d.disabled_by&&reg.entries(d.id,domain).some(e=>domainOf(e)==='device_tracker')){
+        found.set(d.id,{device:d,sourceIndex});
+      }
     }
   }
   return [...found.values()];
@@ -178,9 +181,18 @@ export function discover(config:DeviceConfig,reg:Registry):Contribution {
       if(integration==='fritz'&&sources.some(s=>s.integration==='alexa_devices'))continue;
       if(sources.some(s=>s.integration===integration && s.role!=='wlan'))continue;
       const candidates=linkedTrackers(reg,sources,integration);
-      if(candidates.length>1)out.warnings.push(`${integration}: select a linked tracker (${candidates.map(deviceName).join(', ')})`);
+      if(candidates.length>1)out.warnings.push(`${integration}: select a linked tracker (${candidates.map(x=>deviceName(x.device)).join(', ')})`);
       else if(candidates.length===1){
-        out.links.push(candidates[0]);sources.push({integration,device_id:candidates[0].id,role:'tracker'});
+        const {device,sourceIndex}=candidates[0];
+        const active=reg.entries(device.id,integration).filter(e=>!e.disabled_by&&domainOf(e)==='device_tracker');
+        if(active.length!==1){
+          out.warnings.push(`${integration}: device_tracker: ${active.length?'ambiguous':'disabled'} (${deviceName(device)})`);
+          continue;
+        }
+        // A second tracker may have been discovered through the first one.
+        const origin=out.links[sourceIndex-config.sources.length]?.sourceIndex??sourceIndex;
+        out.links.push({integration,device,sourceIndex:origin});
+        sources.push({integration,device_id:device.id,role:'tracker'});
       }
     }
   }

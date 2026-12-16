@@ -1,7 +1,7 @@
 import {html,nothing} from 'lit';
 import {drives,childType} from '../adapters/index.js';
 import {integrations} from '../config/card.js';
-import {applications,domainFor,isGuest,matches,scope,scopes,slotFor,slots,sourceFor,type Slot} from './presets.js';
+import {applications,domainFor,isGuest,matches,scope,slotFor,slots,sourceFor,type Slot} from './presets.js';
 import {deviceName,type HADevice} from '../registry.js';
 import type {LiveDevice} from '../state/resolve.js';
 import {at,items,nextId,record,str,type Path,type Data} from './model.js';
@@ -81,25 +81,29 @@ function sourceFields(c:Controls,i:number,d:Data,live:LiveDevice|undefined,extra
   const label=(slot:Slot)=>slot==='wlan'?'UniFi Network · WLAN':integrations[slot];
   const app=(slot:Slot)=>Object.hasOwn(applications,slot);
   const current=slots(device,extra).find(app);
-  const linked=new Map<Slot,string>();
-  for(const domain of ['fritz','unifi'] as const){
-    const tracker=live?.out[domain],id=tracker&&r.entities.get(tracker)?.device_id;
-    if(id&&live?.out.links.some(x=>x.id===id))linked.set(domain,id);
-  }
-  const fields=slots(device,[...extra,...linked.keys()]);
+  const links=live?.out.links??[];
+  const fields=slots(device,[...extra,...links.map(x=>x.integration)]);
   const other=([...Object.keys(integrations),'wlan'] as Slot[]).filter(s=>!fields.includes(s)&&!(guest&&app(s)));
   const picker=(list:HADevice[]):Option[]=>list.map(x=>[x.id,`${deviceName(x)} (${x.id.slice(-6)})`]);
-  return html`<h3>${t('Data sources')}</h3>
+  const entityTypes:Partial<Record<Slot,string>>={fritz:'device_tracker',unifi:'device_tracker',mobile_app:'device_tracker',alexa_devices:'media_player',hassio:'update'};
+  const overrides=sources.map((s,j)=>{
+    const slot=slotFor(s),type=entityTypes[slot];
+    if(!type)return nothing;
+    const entities=r.entries(str(s.device_id),domainFor(slot)).filter(e=>!e.disabled_by&&e.entity_id.startsWith(type+'.'));
+    if(entities.length<2&&!s.entity)return nothing;
+    return c.pick(`${label(slot)} · ${t('Entity')}`,str(record(s.entity).entity??s.entity),options(entities.map(e=>e.entity_id)),
+      x=>set([...p,j,'entity'],x?{entity:x,registry_id:r.entities.get(x)?.id}:undefined));
+  });
+  const main=html`<h3>${t('Data sources')}</h3>
     ${guest?c.pick('Application',current??'',[['',t('None')],...Object.entries(applications)],x=>{
       const rest=extra.filter(s=>s!==current);
       prepare(x?[...rest,x as Slot]:rest);
       if(current&&sources.some(s=>slotFor(s)===current))set(p,sources.filter(s=>slotFor(s)!==current));
     },false):nothing}
-    ${fields.map(slot=>{
-      const j=sources.findIndex(s=>slotFor(s)===slot),s=sources[j]??{},path=[...p,j],domain=domainFor(slot);
-      const auto=linked.get(slot),id=str(s.device_id)||auto||'';
+    ${fields.filter(slot=>!links.some(x=>x.integration===slot)).map(slot=>{
+      const j=sources.findIndex(s=>slotFor(s)===slot),s=sources[j]??{},path=[...p,j];
+      const id=str(s.device_id);
       const devices=[...r.devices.values()].filter(x=>matches(r,x,slot,str(d.type))||x.id===id);
-      const entities=r.entries(id,domain).filter(e=>!e.disabled_by&&/^(device_tracker|media_player|update)\./.test(e.entity_id));
       const title=slot==='proxmoxve'&&guest?`${label(slot)} · ${t(str(d.type))}`:label(slot);
       return html`<div>
         ${c.pick(title,id,picker(devices),x=>{
@@ -107,38 +111,39 @@ function sourceFields(c:Controls,i:number,d:Data,live:LiveDevice|undefined,extra
           const next=sourceFor(slot,x);
           if(s.role)next.role=s.role;
           if(j<0)set(p,[...sources,next]);else set(path,next);
-        },!auto)}
-        ${auto?html`<small>✓ ${t('Automatic tracker')}</small>`:nothing}
-        ${j>=0&&domain==='omv'?c.pick('Drive',str(s.drive_id),picker(drives(r,id)),x=>set([...path,'drive_id'],x||undefined)):nothing}
-        ${j>=0&&slot!=='wlan'&&['alexa_devices','unifi','fritz','mobile_app','hassio'].includes(domain)&&(entities.length>1||s.entity)?
-          c.pick('Entity',str(record(s.entity).entity??s.entity),options(entities.map(e=>e.entity_id)),x=>set([...path,'entity'],x?{entity:x,registry_id:r.entities.get(x)?.id}:undefined)):nothing}
-        ${id&&domain==='proxmoxve'?importList(c,r.children(id,domain).filter(x=>childType(x)),d):nothing}
+        })}
+        ${links.filter(x=>x.sourceIndex===j).map(x=>html`<div class="linked-source">
+          <small>${label(x.integration)}</small>${deviceName(x.device)}</div>`)}
+        ${j>=0&&slot==='omv'?c.pick('Drive',str(s.drive_id),picker(drives(r,id)),x=>set([...path,'drive_id'],x||undefined)):nothing}
+        ${id&&slot==='proxmoxve'?importList(c,r.children(id,slot).filter(x=>childType(x)),d):nothing}
         ${j<0&&extra.includes(slot)&&!app(slot)?html`<button @click=${()=>prepare(extra.filter(x=>x!==slot))}>${t('Remove')}</button>`:nothing}
       </div>`;
-    })}
+    })}`;
+  const manual=html`${overrides}
     ${other.length?html`<details><summary>+ ${t('Add source')}</summary>
       ${other.map(s=>html`<button @click=${()=>prepare([...extra,s])}>${label(s)}</button>`)}</details>`:nothing}`;
+  return {main,manual};
 }
 export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:Slot[],prepare:(slots:Slot[])=>void){
   const {data,t,set}=c,p=['devices',i],d=record(at(data,p));
   const o=[...p,'overrides'],m=[...p,'metrics'],metrics=record(d.metrics);
   const exclude=items(metrics.exclude);
   const types=Object.keys(icons);
+  const fields=sourceFields(c,i,d,live,extra,prepare);
   const metricFields=(path:Path)=>html`${c.input([...path,'label'],'Label')}${c.input([...path,'unit'],'Unit')}`;
   const manualKeys=new Set([...live?.out.metrics.map(x=>x.key)??[],...Object.keys(record(metrics.overrides)),...exclude.map(str)]);
   return html`<div class="device-heading"><ha-icon .icon=${live?.icon??icons[str(d.type)]??'mdi:devices'}></ha-icon>
     <div>${live?.name??d.id}<small>${[live?.hostname,live?.ip,live?.mac,live?.status].filter(Boolean).join(' · ')}</small></div></div>
     <div class="grid">${c.input([...p,'id'],'ID')}${c.input([...p,'name'],'Name')}
     ${c.pick('Type',str(d.type),options(types,t),x=>{prepare([]);set([...p,'type'],x);},false)}</div>
-    ${c.pick('Usage',scope(d),options(scopes.filter(x=>!(x==='Local'&&d.global||x==='Global'&&d.local)),t),x=>set([...p,'scope'],x.toLowerCase()),false)}
-    ${d.local||d.global?html`<small>${t('Unplace before restricting usage')}</small>`:nothing}
-    ${sourceFields(c,i,d,live,extra,prepare)}
+    ${fields.main}
     ${live?html`<h3>${t('Detected automatically')}</h3>
       ${[live.out.fritz,live.out.unifi,live.out.suggested,live.ap].filter(Boolean).join(' · ')}
       ${live.readings.map(x=>html`<div>${x.text} <small>· ${t(x.key.startsWith('custom.')||record(metrics.overrides)[x.key]?'Manual':'Automatic')}</small></div>`)}
       ${(['ip','hostname','mac'] as const).map(k=>live[k]?html`<div>${live[k]} <small>· ${t(live.origins[k]!)}</small></div>`:nothing)}
       ${live.out.warnings.map(x=>html`<div class="warning">${x}</div>`)}`:nothing}
     <details><summary>${t('Manual overrides')}</summary>
+    ${fields.manual}
     <details><summary>${t('Metrics')} · ${live?.readings.length??0}</summary>
       ${c.toggle([...m,'automatic'],'Automatic metrics')}
       ${[...manualKeys].map(k=>{

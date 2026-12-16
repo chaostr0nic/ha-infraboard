@@ -1,4 +1,9 @@
 # Implementation checklist
+## 0.9.3
+- [x] Set usage at creation and leave subsequent scope edits to YAML.
+- [x] Show automatic tracker links as read-only entries under the originating source.
+- [x] Filter entity choices by integration and move ambiguous or explicit bindings and Add source to Manual overrides.
+
 ## 0.9.2
 - [x] Follow HA language, default to automatic height and allow direct editing of grid rows.
 - [x] Preserve preview navigation across configuration changes and preview replacement.
