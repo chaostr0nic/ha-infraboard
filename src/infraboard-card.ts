@@ -67,6 +67,15 @@ export class InfraBoardCard extends LitElement {
     this.requestUpdate();
   }
   private ratio=1;
+  private sceneWidth=0;
+  private observedScene?:Element;
+  private resize=new ResizeObserver(([entry])=>{
+    if(entry.target!==this.observedScene)return;
+    const width=Math.floor(entry.contentRect.width);
+    if(!width||width===this.sceneWidth)return;
+    this.sceneWidth=width;
+    if(this.view==='local')this.requestUpdate();
+  });
   connectedCallback(){
     super.connectedCallback();
     this.previewLink=attachPreview(this,s=>{
@@ -79,6 +88,7 @@ export class InfraBoardCard extends LitElement {
     this.refresh();
   }
   disconnectedCallback(){
+    this.resize.disconnect();this.observedScene=undefined;
     if(this.expanded)this.closeOverlay();
     this.localZoom.attach();this.globalZoom.attach();
     this.removeEventListener('click',this.edit,true);
@@ -94,6 +104,12 @@ export class InfraBoardCard extends LitElement {
     this.previewLink?.open({view:this.view,target:el.getAttribute('data-edit')!,metric:metric instanceof Element?metric.getAttribute('data-metric')!:undefined});
   };
   protected updated(){
+    const scene=this.renderRoot.querySelector('.scene');
+    if(this.isConnected&&scene&&scene!==this.observedScene){
+      this.resize.disconnect();
+      this.observedScene=scene;
+      this.resize.observe(scene);
+    }
     const zoom=this.zoom;
     for(const z of [this.localZoom,this.globalZoom])if(z!==zoom)z.attach();
     if(this.isConnected)zoom?.attach(this.renderRoot.querySelector<HTMLElement>('.scene ha-card')??undefined);
@@ -149,7 +165,7 @@ export class InfraBoardCard extends LitElement {
     const t=translator(this.ha.language??this.ha.locale?.language);
     const local=this.view==='local',path=this.editPath();
     const current={offline:m.config.offline,address:m.show_address,connections:m.show_connections,roof:!!m.roof.length,animations:m.config.animations};
-    const scene=local?layout(m):this.view==='table'?undefined:topologyDiagram(resolveTopology(m,t),'Internet',t);
+    const scene=local?layout(m,this.sceneWidth||this.clientWidth):this.view==='table'?undefined:topologyDiagram(resolveTopology(m,t),'Internet',t);
     this.ratio=scene?scene.height/scene.width:Math.max(.4,m.devices.length*.09);
     const full=this.expanded||!!this.shadowRoot?.fullscreenElement;
     const fullLabel=t(full?'Exit fullscreen':'Fullscreen');

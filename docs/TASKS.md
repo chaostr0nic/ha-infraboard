@@ -1,4 +1,10 @@
 # Implementation checklist
+## 1.0.0
+- [x] Adapt Local WLAN columns to the available card width, including fullscreen.
+- [x] Balance clients per AP and unassigned floor group in numeric IP order, preserving nested devices.
+- [x] Provide automatic and fixed column counts (1–4), automatic limit and per-column width in Layout.
+- [ ] Confirm responsive sizing on a deployed Home Assistant dashboard and phone.
+
 ## 0.9.9
 - [x] Add per-diagram touch and mouse zoom, pan, reset and fullscreen with an overlay fallback.
 - [x] Show available Mobile App connection, cellular technology, battery and charging details alongside HA zones.

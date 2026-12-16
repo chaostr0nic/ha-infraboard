@@ -1,5 +1,5 @@
 import {bindings,fail,flag,list,object,optional,text,unique,type Mapping,type Source} from './shared.js';
-import {counters,deviceWidths,normalizeMac,type Building,type Connection,type RateSource} from './building.js';
+import {columnLimits,counters,deviceWidths,normalizeMac,type Building,type Connection,type RateSource} from './building.js';
 
 export const integrations={
   fritz:'FRITZ!Box Tools',nut:'Network UPS Tools',proxmoxve:'Proxmox VE',unifi:'UniFi Network',
@@ -126,7 +126,12 @@ export function parseCard(input:unknown):CardConfig {
   const colors=fields(a.colors??{},'colors',Object.keys(defaultColors).join(' '));
   for(const [key,v] of Object.entries(colors))if(!/^#[a-f0-9]{6}$/i.test(text(v,key)))fail(key,'expected #RRGGBB');
   const l=fields(c.local??{},'local','name subnet floors groups layout roof connections wan');
-  const layout=fields(l.layout??{},'layout','lan_width wlan_width show_subnet');
+  const layout=fields(l.layout??{},'layout','lan_width wlan_width wlan_columns max_wlan_columns show_subnet');
+  function columns(key:string,n:unknown){
+    return typeof n==='number'&&Number.isInteger(n)&&n>=columnLimits.min&&n<=columnLimits.max?
+      n:fail('local.layout.'+key,`expected ${columnLimits.min}-${columnLimits.max}`);
+  }
+  const mode=layout.wlan_columns??'auto';
   function width(k:keyof typeof deviceWidths){
     const {initial,min,max}=deviceWidths[k],v=layout[k]??initial;
     return typeof v==='number' && v>=min && v<=max && v%10===0?v:fail(k,`expected ${min}-${max} in steps of 10`);
@@ -231,6 +236,8 @@ export function parseCard(input:unknown):CardConfig {
     offline:flag(a.show_offline_wlan,'show_offline_wlan'),global:{name:optional(global.name,'global.name')??'Global',home:{enabled,name:optional(home.name,'home.name')??'Home'},connections:vpn},
     local:{title:optional(l.name,'local.name')??'HOME NETWORK',subnet:optional(l.subnet,'subnet'),floors,groups,connections,wan,
       roof:counters.filter(key=>flag(roof[key],'roof.'+key)),lan_width:width('lan_width'),wlan_width:width('wlan_width'),
+      wlan_columns:mode==='auto'?'auto':columns('wlan_columns',mode),
+      max_wlan_columns:columns('max_wlan_columns',layout.max_wlan_columns??columnLimits.initial),
       show_subnet:flag(layout.show_subnet,'show_subnet',true),show_address:flag(a.show_address,'show_address',true),
       show_connections:flag(a.show_connections,'show_connections',true)}};
 }

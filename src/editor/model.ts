@@ -36,7 +36,7 @@ export function simplify(input:Data,defaults=true,empty=true){
       if(v&&typeof v==='object'){
         if(!empty)continue;
       }else if(!defaults||!['automatic','auto_links','auto_place','manual_name','animations','show_connections','show_address','show_subnet','show_offline_wlan','enabled','invert','poe',
-        'default_view','lan_width','wlan_width','placement'].includes(k))continue;
+        'default_view','lan_width','wlan_width','wlan_columns','max_wlan_columns','placement'].includes(k))continue;
       delete obj[k];
       try{if(JSON.stringify(parseCard(copy))===original)continue;}catch{/* Required field. */}
       obj[k]=v;

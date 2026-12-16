@@ -167,6 +167,7 @@ function bindings() {
 }
 
 const deviceWidths = { lan_width: { min: 180, max: 500, initial: 300 }, wlan_width: { min: 140, max: 400, initial: 200 } };
+const columnLimits = { min: 1, max: 4, initial: 3 };
 const counters = ['online', 'offline', 'lan', 'wlan', 'aps'];
 function normalizeMac(input) {
     if (typeof input !== 'string')
@@ -291,7 +292,12 @@ function parseCard(input) {
         if (!/^#[a-f0-9]{6}$/i.test(text(v, key)))
             fail(key, 'expected #RRGGBB');
     const l = fields(c.local ?? {}, 'local', 'name subnet floors groups layout roof connections wan');
-    const layout = fields(l.layout ?? {}, 'layout', 'lan_width wlan_width show_subnet');
+    const layout = fields(l.layout ?? {}, 'layout', 'lan_width wlan_width wlan_columns max_wlan_columns show_subnet');
+    function columns(key, n) {
+        return typeof n === 'number' && Number.isInteger(n) && n >= columnLimits.min && n <= columnLimits.max ?
+            n : fail('local.layout.' + key, `expected ${columnLimits.min}-${columnLimits.max}`);
+    }
+    const mode = layout.wlan_columns ?? 'auto';
     function width(k) {
         const { initial, min, max } = deviceWidths[k], v = layout[k] ?? initial;
         return typeof v === 'number' && v >= min && v <= max && v % 10 === 0 ? v : fail(k, `expected ${min}-${max} in steps of 10`);
@@ -422,6 +428,8 @@ function parseCard(input) {
         offline: flag(a.show_offline_wlan, 'show_offline_wlan'), global: { name: optional(global.name, 'global.name') ?? 'Global', home: { enabled, name: optional(home.name, 'home.name') ?? 'Home' }, connections: vpn },
         local: { title: optional(l.name, 'local.name') ?? 'HOME NETWORK', subnet: optional(l.subnet, 'subnet'), floors, groups, connections, wan,
             roof: counters.filter(key => flag(roof[key], 'roof.' + key)), lan_width: width('lan_width'), wlan_width: width('wlan_width'),
+            wlan_columns: mode === 'auto' ? 'auto' : columns('wlan_columns', mode),
+            max_wlan_columns: columns('max_wlan_columns', layout.max_wlan_columns ?? columnLimits.initial),
             show_subnet: flag(layout.show_subnet, 'show_subnet', true), show_address: flag(a.show_address, 'show_address', true),
             show_connections: flag(a.show_connections, 'show_connections', true) } };
 }
@@ -1405,7 +1413,7 @@ function wrapMetrics(readings, available) {
     }
     return lines;
 }
-function layout(model) {
+function layout(model, availableWidth = 0) {
     const rows = new Map();
     const floors = [], groups = [];
     const paths = [];
@@ -1442,8 +1450,28 @@ function layout(model) {
     const wiredWidth = model.lan_width;
     const wiredRight = left + wiredWidth;
     const wirelessLeft = wiredRight + 33;
-    const wirelessRight = wirelessLeft + model.wlan_width;
-    const width = wirelessRight + 16;
+    const columnGap = 12, stride = model.wlan_width + columnGap;
+    const singleWidth = wirelessLeft + model.wlan_width + 16;
+    const capacity = Math.max(1, 1 + Math.floor((availableWidth - singleWidth) / stride));
+    // Only allocate extra automatic columns when a single AP (or unassigned floor group) needs them.
+    const owners = new Map(wireless.map(c => [c.target, c.source]));
+    const batches = new Map();
+    let busiest = 1;
+    for (const d of devices) {
+        if (d.parent || !d.floor || d.type === 'access-point')
+            continue;
+        const ap = byId.get(owners.get(d.id) ?? '');
+        const owner = ap?.type === 'access-point' && !ap.parent && ap.floor === d.floor ? ap : undefined;
+        if (!owner && !d.wireless)
+            continue;
+        const key = owner ?? d.floor;
+        const batch = batches.get(key) ?? [];
+        batch.push(d);
+        batches.set(key, batch);
+        busiest = Math.max(busiest, batch.length);
+    }
+    const columns = model.wlan_columns === 'auto' ? Math.min(capacity, busiest, model.max_wlan_columns) : model.wlan_columns;
+    const width = singleWidth + (columns - 1) * stride;
     function row(device, x, y, w, headerHeight, style, count) {
         const address = count ?? (model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined);
         const textInset = style === 'child' ? 23 : style === 'rack' ? 30 : 35;
@@ -1505,16 +1533,27 @@ function layout(model) {
     for (const floor of model.floors) {
         let y = top + 25, wirelessY = y;
         const members = devices.filter(d => d.floor === floor.id && !d.parent);
-        const placeWireless = (d) => {
-            const bottom = row(d, wirelessLeft, wirelessY, wirelessRight - wirelessLeft, 28, 'card');
-            wirelessY = logical(d, wirelessLeft, bottom, wirelessRight) + (floor.wlan_gap ?? 8);
+        const placeWireless = (batch) => {
+            const clients = sorted(batch, 'name');
+            const start = wirelessY;
+            let index = 0;
+            for (let col = 0; col < columns && index < clients.length; col++) {
+                const x = wirelessLeft + col * stride;
+                const count = Math.ceil((clients.length - index) / (columns - col));
+                let cursor = start;
+                for (let i = 0; i < count; i++) {
+                    const d = clients[index++];
+                    const bottom = row(d, x, cursor, model.wlan_width, 28, 'card');
+                    cursor = logical(d, x, bottom, x + model.wlan_width) + (floor.wlan_gap ?? 8);
+                }
+                wirelessY = Math.max(wirelessY, cursor);
+            }
         };
         for (const ap of members.filter(d => d.type === 'access-point')) {
             y = Math.max(y, wirelessY);
             wirelessY = y;
-            const clients = members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id));
-            for (const d of sorted(clients, 'name'))
-                placeWireless(d);
+            const clients = batches.get(ap) ?? [];
+            placeWireless(clients);
             const bottom = row(ap, left, y, wiredWidth, 30, 'ap');
             waves.push({ x: left + wiredWidth + 16, y: (y + bottom) / 2, active: clients.some(d => (d.networkOnline ?? d.online) === true) });
             y = logical(ap, left, bottom, wiredRight);
@@ -1530,8 +1569,7 @@ function layout(model) {
             }
             y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
         }
-        for (const d of sorted(members.filter(d => !rows.has(d.id) && d.wireless), 'name'))
-            placeWireless(d);
+        placeWireless((batches.get(floor.id) ?? []).filter(d => !rows.has(d.id)));
         for (const d of members.filter(d => !rows.has(d.id))) {
             const bottom = row(d, left, y, wiredWidth, 30, 'card');
             y = logical(d, left, bottom, wiredRight) + 7;
@@ -2325,7 +2363,7 @@ function simplify(input, defaults = true, empty = true) {
                     continue;
             }
             else if (!defaults || !['automatic', 'auto_links', 'auto_place', 'manual_name', 'animations', 'show_connections', 'show_address', 'show_subnet', 'show_offline_wlan', 'enabled', 'invert', 'poe',
-                'default_view', 'lan_width', 'wlan_width', 'placement'].includes(k))
+                'default_view', 'lan_width', 'wlan_width', 'wlan_columns', 'max_wlan_columns', 'placement'].includes(k))
                 continue;
             delete obj[k];
             try {
@@ -3274,7 +3312,9 @@ const german = {
     'IP address': 'IP-Adresse', Network: 'Netzwerk', Parent: 'Übergeordnetes Gerät', Floor: 'Stockwerk', Floors: 'Stockwerke',
     Group: 'Gruppe', Groups: 'Gruppen / Racks', Connections: 'Verbindungen', From: 'Von', To: 'Nach', Subnet: 'Subnetz',
     Placement: 'Platzierung', 'Access point': 'Access Point',
-    'LAN width': 'LAN-Breite', 'WLAN width': 'WLAN-Breite', 'Minimum height': 'Mindesthöhe', 'LAN gap': 'LAN-Abstand', 'WLAN gap': 'WLAN-Abstand',
+    'WLAN columns': 'WLAN-Spalten', 'Maximum WLAN columns': 'Maximale WLAN-Spalten',
+    'Fits the available card width, including fullscreen.': 'Passt sich der Kartenbreite an, auch im Vollbild.',
+    'LAN width': 'LAN-Breite', 'WLAN width per column': 'WLAN-Breite pro Spalte', 'Minimum height': 'Mindesthöhe', 'LAN gap': 'LAN-Abstand', 'WLAN gap': 'WLAN-Abstand',
     'Data sources': 'Datenquellen', 'Add source': 'Datenquelle hinzufügen', Children: 'Untergeräte',
     'Import WLAN devices': 'WLAN-Geräte importieren', 'Import selection': 'Auswahl übernehmen', 'Select all': 'Alle auswählen',
     'Clear selection': 'Auswahl aufheben', 'Apply changes': 'Änderungen übernehmen', Drive: 'Laufwerk', Manual: 'Manuell',
@@ -3791,12 +3831,13 @@ class InfraBoardEditor extends i$4 {
     }
     locations(c$1, local) {
         const { data, t, set } = c$1, mode = local ? 'local' : 'global', v = record(data[mode]);
-        const widthSlider = (key, label) => {
-            const { min, max, initial } = deviceWidths[key], path = ['local', 'layout', key];
+        const columns = str(record(v.layout).wlan_columns) || 'auto';
+        const layoutSlider = (key, label) => {
+            const { min, max, initial } = key === 'max_wlan_columns' ? columnLimits : deviceWidths[key], path = ['local', 'layout', key];
             const width = at(data, path) ?? initial;
             return b `<div class="width-slider">
         <label><span>${t(label)} <span class="width-value" aria-hidden="true">${width}</span></span>
-          <input type="range" min=${min} max=${max} step="10" .value=${str(width)}
+          <input type="range" min=${min} max=${max} step=${key === 'max_wlan_columns' ? 1 : 10} .value=${str(width)}
             @input=${(e) => set(path, e.target.valueAsNumber)}>
         </label>
         <button type="button" ?disabled=${width === initial} @click=${() => set(path)}>${t('Reset')}</button>
@@ -3853,7 +3894,10 @@ class InfraBoardEditor extends i$4 {
       <details><summary>${t('Layout')}</summary>
       <details><summary>${t('Roof summary')}</summary>${c$1.toggle(['local', 'layout', 'show_subnet'], 'Show subnet')}
       ${counters.map(k => c$1.toggle(['local', 'roof', k], k, false))}</details>
-      ${widthSlider('lan_width', 'LAN width')}${widthSlider('wlan_width', 'WLAN width')}
+      ${c$1.pick('WLAN columns', columns, [['auto', t('Automatic')], ...options(['1', '2', '3', '4'])], x => set(['local', 'layout', 'wlan_columns'], x === 'auto' ? undefined : Number(x)), false)}
+      ${columns === 'auto' ? b `<small>${t('Fits the available card width, including fullscreen.')}</small>
+        ${layoutSlider('max_wlan_columns', 'Maximum WLAN columns')}` : A}
+      ${layoutSlider('lan_width', 'LAN width')}${layoutSlider('wlan_width', 'WLAN width per column')}
       </details>
       <details data-target="wan"><summary>WAN</summary>
       ${c$1.pick('Router', str(record(v.wan).router), ids.filter(([id]) => items(data.devices).some(x => record(x).id === id && record(x).type === 'router')), x => x ? set(['local', 'wan', 'router'], x) : set(['local', 'wan']))}
@@ -3953,6 +3997,18 @@ class InfraBoardCard extends i$4 {
         this.requestUpdate();
     }
     ratio = 1;
+    sceneWidth = 0;
+    observedScene;
+    resize = new ResizeObserver(([entry]) => {
+        if (entry.target !== this.observedScene)
+            return;
+        const width = Math.floor(entry.contentRect.width);
+        if (!width || width === this.sceneWidth)
+            return;
+        this.sceneWidth = width;
+        if (this.view === 'local')
+            this.requestUpdate();
+    });
     connectedCallback() {
         super.connectedCallback();
         this.previewLink = attachPreview(this, s => {
@@ -3966,6 +4022,8 @@ class InfraBoardCard extends i$4 {
         this.refresh();
     }
     disconnectedCallback() {
+        this.resize.disconnect();
+        this.observedScene = undefined;
         if (this.expanded)
             this.closeOverlay();
         this.localZoom.attach();
@@ -3988,6 +4046,12 @@ class InfraBoardCard extends i$4 {
         this.previewLink?.open({ view: this.view, target: el.getAttribute('data-edit'), metric: metric instanceof Element ? metric.getAttribute('data-metric') : undefined });
     };
     updated() {
+        const scene = this.renderRoot.querySelector('.scene');
+        if (this.isConnected && scene && scene !== this.observedScene) {
+            this.resize.disconnect();
+            this.observedScene = scene;
+            this.resize.observe(scene);
+        }
         const zoom = this.zoom;
         for (const z of [this.localZoom, this.globalZoom])
             if (z !== zoom)
@@ -4060,7 +4124,7 @@ class InfraBoardCard extends i$4 {
         const t = translator(this.ha.language ?? this.ha.locale?.language);
         const local = this.view === 'local', path = this.editPath();
         const current = { offline: m.config.offline, address: m.show_address, connections: m.show_connections, roof: !!m.roof.length, animations: m.config.animations };
-        const scene = local ? layout(m) : this.view === 'table' ? undefined : topologyDiagram(resolveTopology(m, t), 'Internet', t);
+        const scene = local ? layout(m, this.sceneWidth || this.clientWidth) : this.view === 'table' ? undefined : topologyDiagram(resolveTopology(m, t), 'Internet', t);
         this.ratio = scene ? scene.height / scene.width : Math.max(.4, m.devices.length * .09);
         const full = this.expanded || !!this.shadowRoot?.fullscreenElement;
         const fullLabel = t(full ? 'Exit fullscreen' : 'Fullscreen');

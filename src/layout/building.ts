@@ -45,7 +45,7 @@ function wrapMetrics(readings:LiveDevice['readings'], available:number) {
   return lines;
 }
 
-export function layout(model: Resolved) {
+export function layout(model: Resolved,availableWidth=0) {
   const rows = new Map<string, Row>();
   const floors: Frame[] = [], groups: Frame[] = [];
   const paths: { d: string; ink: Ink; flow?:'forward'|'reverse'; reversed?:boolean; link?:Resolved['connections'][number] }[] = [];
@@ -84,8 +84,25 @@ export function layout(model: Resolved) {
   const wiredWidth = model.lan_width;
   const wiredRight = left + wiredWidth;
   const wirelessLeft = wiredRight + 33;
-  const wirelessRight = wirelessLeft + model.wlan_width;
-  const width = wirelessRight + 16;
+  const columnGap=12, stride=model.wlan_width+columnGap;
+  const singleWidth=wirelessLeft+model.wlan_width+16;
+  const capacity=Math.max(1,1+Math.floor((availableWidth-singleWidth)/stride));
+  // Only allocate extra automatic columns when a single AP (or unassigned floor group) needs them.
+  const owners=new Map(wireless.map(c=>[c.target,c.source]));
+  const batches=new Map<LiveDevice|string,LiveDevice[]>();
+  let busiest=1;
+  for(const d of devices){
+    if(d.parent||!d.floor||d.type==='access-point')continue;
+    const ap=byId.get(owners.get(d.id)??'');
+    const owner=ap?.type==='access-point'&&!ap.parent&&ap.floor===d.floor?ap:undefined;
+    if(!owner&&!d.wireless)continue;
+    const key=owner??d.floor;
+    const batch=batches.get(key)??[];
+    batch.push(d);batches.set(key,batch);
+    busiest=Math.max(busiest,batch.length);
+  }
+  const columns=model.wlan_columns==='auto'?Math.min(capacity,busiest,model.max_wlan_columns):model.wlan_columns;
+  const width=singleWidth+(columns-1)*stride;
   function row(device: LiveDevice, x: number, y: number, w: number, headerHeight: number, style: Row['style'],count?:string) {
     const address = count??(model.show_address ? device.address ?? (device.wireless ? undefined : device.domain) : undefined);
     const textInset = style==='child' ? 23 : style==='rack' ? 30 : 35;
@@ -148,15 +165,27 @@ export function layout(model: Resolved) {
   for (const floor of model.floors) {
     let y = top+25, wirelessY = y;
     const members = devices.filter(d => d.floor === floor.id && !d.parent);
-    const placeWireless = (d: LiveDevice) => {
-      const bottom = row(d, wirelessLeft, wirelessY, wirelessRight-wirelessLeft, 28, 'card');
-      wirelessY = logical(d, wirelessLeft, bottom, wirelessRight) + (floor.wlan_gap ?? 8);
+    const placeWireless = (batch:LiveDevice[]) => {
+      const clients=sorted(batch,'name');
+      const start=wirelessY;
+      let index=0;
+      for(let col=0;col<columns&&index<clients.length;col++){
+        const x=wirelessLeft+col*stride;
+        const count=Math.ceil((clients.length-index)/(columns-col));
+        let cursor=start;
+        for(let i=0;i<count;i++){
+          const d=clients[index++];
+          const bottom=row(d,x,cursor,model.wlan_width,28,'card');
+          cursor=logical(d,x,bottom,x+model.wlan_width)+(floor.wlan_gap??8);
+        }
+        wirelessY=Math.max(wirelessY,cursor);
+      }
     };
     for (const ap of members.filter(d => d.type === 'access-point')) {
       y = Math.max(y, wirelessY);
       wirelessY = y;
-      const clients = members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id));
-      for (const d of sorted(clients,'name')) placeWireless(d);
+      const clients=batches.get(ap)??[];
+      placeWireless(clients);
       const bottom = row(ap, left, y, wiredWidth, 30, 'ap');
       waves.push({ x: left+wiredWidth+16, y: (y+bottom)/2, active:clients.some(d=>(d.networkOnline??d.online)===true) });
       y = logical(ap, left, bottom, wiredRight);
@@ -171,7 +200,7 @@ export function layout(model: Resolved) {
       }
       y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
     }
-    for (const d of sorted(members.filter(d => !rows.has(d.id) && d.wireless),'name')) placeWireless(d);
+    placeWireless((batches.get(floor.id)??[]).filter(d=>!rows.has(d.id)));
     for (const d of members.filter(d => !rows.has(d.id))) {
       const bottom = row(d, left, y, wiredWidth, 30, 'card');
       y = logical(d, left, bottom, wiredRight) + 7;

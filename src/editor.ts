@@ -2,7 +2,7 @@ import {LitElement,html,nothing,type TemplateResult} from 'lit';
 import {keyed} from 'lit/directives/keyed.js';
 import {repeat} from 'lit/directives/repeat.js';
 import {parseCard,defaultColors,integrations,type Domain} from './config/card.js';
-import {counters,deviceWidths} from './config/building.js';
+import {columnLimits,counters,deviceWidths} from './config/building.js';
 import {Registry,RegistryAccess,type HA} from './registry.js';
 import {resolve,type Resolved} from './state/resolve.js';
 import {Controls} from './editor/controls.js';
@@ -318,12 +318,13 @@ class InfraBoardEditor extends LitElement {
   }
   private locations(c:Controls,local:boolean){
     const {data,t,set}=c,mode=local?'local':'global',v=record(data[mode]);
-    const widthSlider=(key:keyof typeof deviceWidths,label:string)=>{
-      const {min,max,initial}=deviceWidths[key],path=['local','layout',key];
+    const columns=str(record(v.layout).wlan_columns)||'auto';
+    const layoutSlider=(key:keyof typeof deviceWidths|'max_wlan_columns',label:string)=>{
+      const {min,max,initial}=key==='max_wlan_columns'?columnLimits:deviceWidths[key],path=['local','layout',key];
       const width=at(data,path)??initial;
       return html`<div class="width-slider">
         <label><span>${t(label)} <span class="width-value" aria-hidden="true">${width}</span></span>
-          <input type="range" min=${min} max=${max} step="10" .value=${str(width)}
+          <input type="range" min=${min} max=${max} step=${key==='max_wlan_columns'?1:10} .value=${str(width)}
             @input=${(e:Event)=>set(path,(e.target as HTMLInputElement).valueAsNumber)}>
         </label>
         <button type="button" ?disabled=${width===initial} @click=${()=>set(path)}>${t('Reset')}</button>
@@ -370,7 +371,11 @@ class InfraBoardEditor extends LitElement {
       <details><summary>${t('Layout')}</summary>
       <details><summary>${t('Roof summary')}</summary>${c.toggle(['local','layout','show_subnet'],'Show subnet')}
       ${counters.map(k=>c.toggle(['local','roof',k],k,false))}</details>
-      ${widthSlider('lan_width','LAN width')}${widthSlider('wlan_width','WLAN width')}
+      ${c.pick('WLAN columns',columns,[['auto',t('Automatic')],...options(['1','2','3','4'])],
+        x=>set(['local','layout','wlan_columns'],x==='auto'?undefined:Number(x)),false)}
+      ${columns==='auto'?html`<small>${t('Fits the available card width, including fullscreen.')}</small>
+        ${layoutSlider('max_wlan_columns','Maximum WLAN columns')}`:nothing}
+      ${layoutSlider('lan_width','LAN width')}${layoutSlider('wlan_width','WLAN width per column')}
       </details>
       <details data-target="wan"><summary>WAN</summary>
       ${c.pick('Router',str(record(v.wan).router),ids.filter(([id])=>items(data.devices).some(x=>record(x).id===id&&record(x).type==='router')),

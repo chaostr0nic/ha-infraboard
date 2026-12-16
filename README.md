@@ -61,6 +61,21 @@ Since 0.9.2, `scope: local`, `scope: global` or `scope: both` controls where a d
 
 **Local | Table | Global** are independent tabs. Local and Table share the same visible devices. Table sorts by numeric IP, with missing addresses last and names breaking ties. Local uses this order within each access point and for unassigned wireless clients. Click a heading to sort, filter or search, and expand a row for readings, diagnostics and fields hidden on narrow screens. **Columns** and display preferences are saved in the browser per user, dashboard path and building title. Switch views in the preview without changing the default dashboard view. The gear uses the native editor for administrators on storage dashboards with a discoverable card path. Otherwise use HA's dashboard editor.
 
+### Responsive WLAN columns
+
+Under **Local → Layout**, choose **Automatic** (default) or a fixed 1–4 WLAN columns. Automatic uses the actual card width, including fullscreen, with up to three columns by default. It reserves no more columns than the busiest AP or unassigned group needs. If the dashboard leaves empty space beside the card, widen its Home Assistant section or use panel view.
+
+```yaml
+local:
+  layout:
+    wlan_columns: auto
+    max_wlan_columns: 3
+    lan_width: 370
+    wlan_width: 320
+```
+
+`wlan_width` applies to each column. Clients stay grouped by AP, sorted by numeric IP down each column and then across. Unassigned clients form a separate group on their floor. A fixed count also applies on phones; use automatic mode to keep a single column on narrow cards. Existing schema 2 dashboards require no migration.
+
 ### Diagram navigation
 
 Local and Global each remember their zoom and pan position while the card is mounted. Pinch, double-tap, use Ctrl + mouse wheel or use the lower-right controls to zoom from 100% to 400%. Drag to pan when enlarged. Reset to fit the diagram and restore single-finger dashboard scrolling. The fullscreen button uses browser fullscreen where supported, otherwise an expanded dashboard overlay. Use the exit button or Escape to return.
