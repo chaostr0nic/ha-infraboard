@@ -1,4 +1,12 @@
 # Implementation checklist
+## 0.9.1
+- [x] Keep the preview bridge separate from HA's boolean preview property; route metric clicks by key.
+- [x] Add Local, Global and Both filters, inherited visibility and placement-based parent selection.
+- [x] Prepare source selectors by device type and guest application, including automatic tracker selections.
+- [x] Remove icon and linked-device controls. Nest metric configuration under manual overrides.
+- [x] Check navigation with simulated HA data, nested shadow roots and a host-assigned preview flag.
+- [ ] Confirm the native dialog in a deployed Home Assistant dashboard.
+
 ## 0.9.0
 - [x] Replace views and client lists with schema 2; reject legacy input with conversion guidance.
 - [x] Add registry discovery, linked tracker matching and connected storage/guest selection.

@@ -1,4 +1,7 @@
 const german:Record<string,string>={
+  Both:'Beide',Visibility:'Sichtbarkeit',Application:'Anwendung','None':'Keine',
+  'Automatic tracker':'Automatisch verknüpfter Tracker','No placement':'Ohne Platzierung',
+  'Network settings':'Netzwerkeinstellungen',
   General:'Allgemein',Devices:'Geräte',Local:'Lokal',Global:'Global',Language:'Sprache',Animations:'Animationen',
   'Default view':'Standardansicht','Display options':'Anzeigeoptionen','Show addresses':'Adressen anzeigen',
   'Show connections':'Verbindungen anzeigen','Show offline WLAN devices':'Offline-WLAN-Geräte anzeigen',
@@ -9,7 +12,7 @@ const german:Record<string,string>={
   Group:'Gruppe',Groups:'Gruppen / Racks',Connections:'Verbindungen',From:'Von',To:'Nach',Subnet:'Subnetz',
   'Source port':'Quellport','Target port':'Zielport',Placement:'Platzierung','Access point':'Access Point',
   'LAN width':'LAN-Breite','WLAN width':'WLAN-Breite','Minimum height':'Mindesthöhe','LAN gap':'LAN-Abstand','WLAN gap':'WLAN-Abstand',
-  'Data sources':'Datenquellen','Add source':'Datenquelle hinzufügen','Linked devices':'Verknüpfte Geräte',Children:'Untergeräte',
+  'Data sources':'Datenquellen','Add source':'Datenquelle hinzufügen',Children:'Untergeräte',
   'Import WLAN devices':'WLAN-Geräte importieren','Import selection':'Auswahl übernehmen','Select all':'Alle auswählen',
   'Clear selection':'Auswahl aufheben','Apply changes':'Änderungen übernehmen',Drive:'Laufwerk',Manual:'Manuell',
   'Automatic metrics':'Automatische Messwerte',Metrics:'Messwerte','Add metric':'Messwert hinzufügen',Automatic:'Automatisch',

@@ -1,5 +1,8 @@
 import { css } from 'lit';
 export const editorStyles = css`
+  .tabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--secondary-background-color,#8881)}
+  .tabs button{flex:1;background:transparent;border:0;padding:9px 3px}
+  .tabs button[aria-pressed=true]{color:var(--primary-color);background:var(--bg);box-shadow:0 1px 4px #0002}
   :host{display:block;color:var(--primary-text-color);font:inherit;--edge:var(--divider-color,#8885);--bg:var(--card-background-color,#fff)}
   *{box-sizing:border-box}header,.toolbar,.actions,.tile,.check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .check,.panel,code{overflow-wrap:anywhere}

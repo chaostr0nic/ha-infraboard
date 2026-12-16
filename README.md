@@ -51,7 +51,9 @@ Invalid paths, conflicting ports, broken references and cycles produce configura
 ## Editor and dashboard
 
 - **General**: default view, language (`de` or `en`, otherwise HA), animations, shared appearance and Simplify configuration. Simplification checks that the normalized result stays equivalent.
-- **Devices**: add manual or integration-backed devices, combine sources, select Proxmox guests or OMV storage and adjust metrics. Select several devices to move them to one floor. WLAN import offers UniFi trackers with SSID or AP evidence. Only selected devices are added. Click a device or metric in the native card preview to edit it.
+- **Devices**: use Local, Global or Both to filter by configured visibility. New devices inherit the active tab. Devices without a placement remain accessible under Local. Device type sets the default icon and prepares optional integration selectors. Empty selectors do not create sources. For VMs, containers and services, select an application to prepare its additional source. Choose OMV storage or the UniFi controller's WLAN where applicable.
+- In **Placement**, set visibility, floor, rack or parent. Select several devices in the list to move them to one floor. WLAN import offers UniFi trackers with SSID or AP evidence. Only selected devices are added.
+- **Manual overrides → Metrics** lets you adjust, hide or supplement readings supplied by selected sources. In the native visual editor preview, click a device to edit it or click a reading to open that specific metric. Outside the editor, metric clicks still open HA more-info.
 - **Local**: floors, groups, subnet, roof counts, layout, connections, router and placement. LAN width 180–500, WLAN width 140–400, in steps of 10. Floors accept `min_height`, `lan_gap`, `wlan_gap`. LAN connections support `poe`, `source_port`, `target_port`, `download`, `upload`.
 - **Global**: Home, mobile devices, locations, remote servers, nested services and VPNs. A VPN runs from `home` or a location to a server. Optional `status` uses a mapping. A device can read a Portainer list with `global.containers: {entity: "<entity ID>", attribute: "<list attribute>", name_key: name, domain_key: domain}`.
 
@@ -75,7 +77,7 @@ Local's table and diagram use the same visible devices. Sort by column, filter o
 | `omv` | [SlyBase](https://github.com/SlyBase/homeassistant-openmediavault) connected storage free percentage. Select `drive_id` when multiple devices match. |
 | `mobile_app` | Home/away zone and connection type where available. |
 
-Linked trackers are added only for unambiguous HA links, hardware identifiers or normalized MAC matches. Pick a source explicitly to resolve ambiguity or set `auto_links: false`. Connected children are separate devices, never alternate identities. A switch may be fully manual. Docker lists need no dedicated adapter.
+The editor shows automatically linked FRITZ!Box and UniFi trackers directly in their source selectors. They represent the same hardware through another integration, based on unambiguous HA links, hardware identifiers or normalized MAC matches. Select another tracker to override the match or set `auto_links: false` in YAML. Connected children are separate devices, never alternate identities. A switch may be fully manual. Docker lists need no dedicated adapter.
 
 ### Overrides and metrics
 

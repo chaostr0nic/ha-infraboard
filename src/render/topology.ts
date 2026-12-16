@@ -7,10 +7,11 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
   let cursor = top + 28;
   const ipTop = cursor;
   if (n.externalIp) cursor += 30;
-  const labels = n.labels.map(line => {
+  const labels = n.labels.map((line,i) => {
     const baseline = cursor + 8;
     cursor += 14;
-    return svg`<text class="secondary" x="12" y=${baseline-y}>${line}</text>`;
+    const key=n.metricKeys?.[i-n.labels.length+n.metricKeys.length];
+    return svg`<text class="secondary" data-metric=${key??nothing} x="12" y=${baseline-y}>${line}</text>`;
   });
   const summaryTop = cursor;
   cursor += Math.ceil(n.summary.length / 2) * 21;

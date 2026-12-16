@@ -1,5 +1,5 @@
 // HA mounts the editor and preview in separate shadow trees of one edit dialog.
-export interface Selection { view:string; target:string; metric?:boolean }
+export interface Selection { view:string; target:string; metric?:string }
 type Listener = (selection?:Selection)=>void;
 interface Bridge {
   editor?: (selection:Selection)=>void;

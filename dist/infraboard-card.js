@@ -1452,7 +1452,7 @@ function renderRow(r, g, target) {
         <strong>${d.name}</strong>${r.address ? b `<span>${r.address}</span>` : A}
       </div>${r.metricLines.map(line => b `<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
         ${line.map((m, i) => b `${i ? b `<span aria-hidden="true">·</span>` : A}
-          <button type="button" @click=${(e) => e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: m.entity }, bubbles: true, composed: true }))}>${m.text}</button>`)}
+          <button type="button" data-metric=${m.key} @click=${(e) => e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: m.entity }, bubbles: true, composed: true }))}>${m.text}</button>`)}
       </div>`)}</div>`}
     </foreignObject>
     <circle cx=${x + w$1 - 10} cy=${r.headerHeight / 2 + y}
@@ -1543,6 +1543,8 @@ function resolveTopology(model) {
         const node = { target: `device/${d.id}`, name: d.name, icon: d.icon ?? icons[d.type] ?? 'mdi:devices',
             labels: labels.filter((s) => !!s), online: d.online, summary: g.summary, children: [],
             externalIp: show_address ? d.external : undefined, subnet: model.show_subnet ? g.subnet : undefined };
+        if (g.placement !== 'mobile')
+            node.metricKeys = d.readings.map(r => r.key);
         nodes.set(d, node);
         if (g.containers) {
             const c = reg.bind(g.containers), items = rawValue(c, reg.ha.states);
@@ -1587,10 +1589,11 @@ function panel(n, x, y, w$1, house = false) {
     const ipTop = cursor;
     if (n.externalIp)
         cursor += 30;
-    const labels = n.labels.map(line => {
+    const labels = n.labels.map((line, i) => {
         const baseline = cursor + 8;
         cursor += 14;
-        return w `<text class="secondary" x="12" y=${baseline - y}>${line}</text>`;
+        const key = n.metricKeys?.[i - n.labels.length + n.metricKeys.length];
+        return w `<text class="secondary" data-metric=${key ?? A} x="12" y=${baseline - y}>${line}</text>`;
     });
     const summaryTop = cursor;
     cursor += Math.ceil(n.summary.length / 2) * 21;
@@ -1729,7 +1732,7 @@ class NetworkTable {
         <td><svg width="12" height="12"><circle cx="6" cy="6" r="5" class=${`status-dot ${d.status}`}><title>${d.status}</title></circle></svg></td>
         ${fields.slice(2).map((v, i) => b `<td class=${i ? 'extra' : ''}>${v || '—'}</td>`)}</tr>
         ${this.expanded.has(d.id) ? b `<tr><td colspan="11">${fields.slice(3).map((v, i) => v ? b `${t(headers[i + 3])}: ${v} · ` : A)}
-          ${d.readings.map(r => b `<div>${r.text}</div>`)}${d.out.warnings.map(w => b `<div>⚠ ${w}</div>`)}</td></tr>` : A}`)}</tbody></table>
+          ${d.readings.map(r => b `<div data-edit=${`device/${d.id}`} data-metric=${r.key}>${r.text}</div>`)}${d.out.warnings.map(w => b `<div>⚠ ${w}</div>`)}</td></tr>` : A}`)}</tbody></table>
       </div></ha-card>`;
     }
 }
@@ -1908,16 +1911,6 @@ class Controls {
         @change=${(e) => change(e.target.value.trim())}></label>`;
         return b `${picker}${id && !this.ha.states[id] ? b `<small class="warning">${this.t('Entity missing')}: ${id}</small>` : A}`;
     }
-    icon(path) {
-        if (!customElements.get('ha-selector'))
-            return this.input(path, 'Icon');
-        return b `<ha-selector .hass=${this.ha} .selector=${{ icon: {} }} .value=${str(at(this.data, path)) || undefined}
-      .label=${this.t('Icon')} @value-changed=${(e) => {
-            e.stopPropagation();
-            if (str(e.detail.value) !== str(at(this.data, path)))
-                this.set(path, str(e.detail.value) || undefined);
-        }}></ha-selector>`;
-    }
     values(path, label, suggestion) {
         const list = items(at(this.data, path)).map(str);
         const append = (v) => { if (v && !list.includes(v))
@@ -1983,12 +1976,79 @@ class Controls {
     }
 }
 
+const scopes = ['Local', 'Global', 'Both'];
+function scope(d) {
+    return d.global ? d.local ? 'Both' : 'Global' : 'Local';
+}
+function visibility(d, mode, floor) {
+    const next = { ...d };
+    if (mode === 'Global')
+        delete next.local;
+    else
+        next.local ??= d.parent ? { placement: 'parent' } : floor ? { floor } : { placement: 'automatic', connection: 'wlan' };
+    if (mode === 'Local')
+        delete next.global;
+    else
+        next.global ??= { placement: ['phone', 'laptop'].includes(str(d.type)) ? 'mobile' : mode === 'Both' ? 'home' : 'server' };
+    return next;
+}
+const applications = {
+    technitiumdns: 'Technitium DNS', hassio: 'Home Assistant', omv: 'OpenMediaVault', wlan: 'UniFi Controller'
+};
+const clients = ['fritz', 'unifi'];
+const mobile = ['unifi', 'mobile_app', 'fritz'];
+const camera = ['reolink', ...clients];
+const guest = ['proxmoxve', 'fritz'];
+const presets = {
+    router: ['fritz'], switch: ['fritz'], ups: ['nut', 'fritz'], server: guest, nas: ['asustor', 'fritz'],
+    'access-point': ['unifi', 'fritz'], camera, doorbell: camera, speaker: ['alexa_devices', ...clients],
+    phone: mobile, laptop: mobile, desktop: clients, television: clients, 'nintendo-switch': clients,
+    client: clients, vm: guest, container: guest, service: guest
+};
+const domainFor = (slot) => slot === 'wlan' ? 'unifi' : slot;
+const isGuest = (d) => ['vm', 'container', 'service'].includes(str(d.type));
+function slotFor(s) {
+    return s.role === 'wlan' ? 'wlan' : str(s.integration);
+}
+function slots(d, extra = []) {
+    const defaults = Object.hasOwn(presets, str(d.type)) ? presets[str(d.type)] : [];
+    return [...new Set([...defaults, ...items(d.sources).map(s => slotFor(record(s))), ...extra])];
+}
+function sourceFor(slot, id) {
+    return slot === 'wlan' ? { integration: 'unifi', role: 'wlan', device_id: id } : { integration: slot, device_id: id };
+}
+function matches(r, device, slot, type) {
+    const domain = domainFor(slot);
+    if (device.disabled_by || !compatible(r, device, domain))
+        return false;
+    const entries = r.entries(device.id, domain);
+    const has = (key) => entries.some(e => e.translation_key === key);
+    const tracker = entries.some(e => e.entity_id.startsWith('device_tracker.'));
+    if (slot === 'wlan')
+        return has('wlan_clients');
+    if (slot === 'unifi')
+        return type === 'access-point' ? has('device_state') || has('device_clients') || tracker : tracker;
+    if (slot === 'fritz')
+        return type === 'router' ? has('is_connected') || has('external_ip') || !tracker : tracker;
+    if (slot === 'proxmoxve') {
+        const child = childType(device);
+        if (type === 'vm' || type === 'container')
+            return child === type;
+        return device.model !== 'Storage' && (type !== 'server' || !child);
+    }
+    if (slot === 'omv')
+        return !has('disk_free_percent') && !has('filesystem_free_percent');
+    if (slot === 'alexa_devices')
+        return entries.some(e => e.entity_id.startsWith('media_player.'));
+    return true;
+}
+
 const options = (values, t = (v) => v) => values.map(v => [v, t(v)]);
 function refs(data, path, except) {
     return items(at(data, path)).map(x => typeof x === 'string' ? { id: x } : record(x)).filter(x => x.id && x.id !== except)
         .map(x => [str(x.id), str(x.name) || str(x.id)]);
 }
-function importList(c, candidates, parent) {
+function importList(c, candidates, parent, both = false) {
     const { data, t, registry: r } = c;
     const devices = items(data.devices);
     const used = new Set(devices.flatMap(d => items(record(d).sources).map(s => record(s).device_id)));
@@ -2010,8 +2070,11 @@ function importList(c, candidates, parent) {
                 if (parent.global)
                     child.global = { placement: 'parent' };
             }
-            else
+            else {
                 child.local = { connection: 'wlan', placement: 'automatic' };
+                if (both)
+                    child.global = { placement: 'home' };
+            }
             list.push(child);
         }
         e.target.reset();
@@ -2027,20 +2090,34 @@ function importList(c, candidates, parent) {
       <button type="submit">${t('Import selection')}</button>
     </form></details>`;
 }
-function placement(c, i, mode) {
+function placement(c, i, mode, inline = false) {
     const { data, t, set } = c, p = ['devices', i, mode], d = record(items(data.devices)[i]), v = record(d[mode]);
     const local = mode === 'local';
-    const pick = (key, label, opts) => c.pick(label, str(v[key]), opts, x => set([...p, key], x || undefined));
+    const pick = (key, label, opts) => c.pick(label, str(v[key]), opts, x => {
+        if (x && (key === 'floor' || key === 'group')) {
+            const next = { ...v, [key]: x };
+            delete next[key === 'group' ? 'floor' : 'group'];
+            set(p, next);
+        }
+        else
+            set([...p, key], x || undefined);
+    });
+    const parents = refs(data, ['devices'], str(d.id)).filter(([id]) => items(data.devices).some(x => record(x).id === id && record(x)[mode]));
     const pos = str(v.placement) || (local ? d.parent ? 'parent' : 'fixed' : 'home');
-    return b `<label class="check"><input type="checkbox" .checked=${!!d[mode]} @change=${() => {
+    if (inline && !d[mode])
+        return A;
+    return b `${inline ? b `<h3>${t(local ? 'Local' : 'Global')}</h3>` : b `<label class="check"><input type="checkbox" .checked=${!!d[mode]} @change=${() => {
         const floor = refs(data, ['local', 'floors'])[0]?.[0];
         set(p, d[mode] ? undefined : local ? d.parent ? { placement: 'parent' } : floor ? { floor } : { placement: 'automatic', connection: 'wlan' } : { placement: 'home' });
-    }}>${t(local ? 'Local' : 'Global')}</label>
+    }}>${t(local ? 'Local' : 'Global')}</label>`}
   ${d[mode] ? b `${c.pick('Placement', pos, options(local ? ['fixed', 'automatic', 'parent'] : ['home', 'mobile', 'location', 'server', 'parent'], t), x => {
         const next = { ...v, placement: x };
         if (x === 'parent') {
             delete next.floor;
             delete next.group;
+            delete next.ap;
+            delete next.ap_map;
+            delete next.connection;
         }
         else
             delete next.parent;
@@ -2048,9 +2125,20 @@ function placement(c, i, mode) {
             delete next.group;
             next.connection = 'wlan';
         }
-        set(p, next);
+        if (local && x !== 'parent') {
+            const changed = { ...d, local: next };
+            const global = record(d.global);
+            if (global.placement === 'parent' && !global.parent && d.parent)
+                changed.global = { ...global, parent: d.parent };
+            delete changed.parent;
+            if (x === 'fixed' && !next.group && !next.floor)
+                next.floor = refs(data, ['local', 'floors'])[0]?.[0];
+            set(['devices', i], changed);
+        }
+        else
+            set(p, next);
     }, false)}
-  ${local ? b `${pos !== 'parent' ? b `
+  ${local ? b `${pos === 'parent' ? c.pick('Parent', str(d.parent), parents, x => set(['devices', i, 'parent'], x || undefined)) : b `
     ${pick('floor', 'Floor', refs(data, ['local', 'floors']))}
     ${pos === 'fixed' ? pick('group', 'Group', refs(data, ['local', 'groups'])) : A}
     ${pick('connection', 'Connection type', [['lan', 'LAN'], ['wlan', 'WLAN']])}
@@ -2063,13 +2151,71 @@ function placement(c, i, mode) {
         if (ap && el.value.trim())
             set([...p, 'ap_map', el.value.trim()], ap.id);
         el.value = '';
-    }}></label></details>` : A}` : b `
-    ${pos === 'parent' ? pick('parent', 'Parent', refs(data, ['devices'], str(d.id))) : A}
+    }}></label></details>`}` : b `
+    ${pos === 'parent' ? c.pick('Parent', str(v.parent ?? d.parent), parents, x => set([...p, 'parent'], x || undefined)) : A}
     ${c.input([...p, 'subnet'], 'Subnet')}${c.values([...p, 'summary'], 'Summary')}
     ${c.source([...p, 'containers'], 'Containers', 'containers', b `${c.input([...p, 'containers', 'name_key'], 'Name key')}${c.input([...p, 'containers', 'domain_key'], 'Domain key')}`)}`}` : A}`;
 }
-function devicePanel(c, i, live, metric = false) {
-    const { data, t, set, registry: r } = c, p = ['devices', i], d = record(at(data, p)), sources = items(d.sources).map(record);
+function sourceFields(c, i, d, live, extra, prepare) {
+    const { t, set, registry: r } = c, p = ['devices', i, 'sources'];
+    // Match the adapter's implicit WLAN role for existing schema 2 configurations.
+    const sources = items(d.sources).map(record).map(s => s.integration === 'unifi' && !s.role &&
+        r.entries(str(s.device_id), 'unifi').some(e => e.translation_key === 'wlan_clients') ? { ...s, role: 'wlan' } : s);
+    const device = { ...d, sources };
+    const guest = isGuest(d);
+    const label = (slot) => slot === 'wlan' ? 'UniFi Network · WLAN' : integrations[slot];
+    const app = (slot) => Object.hasOwn(applications, slot);
+    const current = slots(device, extra).find(app);
+    const linked = new Map();
+    for (const domain of ['fritz', 'unifi']) {
+        const tracker = live?.out[domain], id = tracker && r.entities.get(tracker)?.device_id;
+        if (id && live?.out.links.some(x => x.id === id))
+            linked.set(domain, id);
+    }
+    const fields = slots(device, [...extra, ...linked.keys()]);
+    const other = [...Object.keys(integrations), 'wlan'].filter(s => !fields.includes(s) && !(guest && app(s)));
+    const picker = (list) => list.map(x => [x.id, `${deviceName(x)} (${x.id.slice(-6)})`]);
+    return b `<h3>${t('Data sources')}</h3>
+    ${guest ? c.pick('Application', current ?? '', [['', t('None')], ...Object.entries(applications)], x => {
+        const rest = extra.filter(s => s !== current);
+        prepare(x ? [...rest, x] : rest);
+        if (current && sources.some(s => slotFor(s) === current))
+            set(p, sources.filter(s => slotFor(s) !== current));
+    }, false) : A}
+    ${fields.map(slot => {
+        const j = sources.findIndex(s => slotFor(s) === slot), s = sources[j] ?? {}, path = [...p, j], domain = domainFor(slot);
+        const auto = linked.get(slot), id = str(s.device_id) || auto || '';
+        const devices = [...r.devices.values()].filter(x => matches(r, x, slot, str(d.type)) || x.id === id);
+        const entities = r.entries(id, domain).filter(e => !e.disabled_by && /^(device_tracker|media_player|update)\./.test(e.entity_id));
+        const title = slot === 'proxmoxve' && guest ? `${label(slot)} · ${t(str(d.type))}` : label(slot);
+        return b `<div>
+        ${c.pick(title, id, picker(devices), x => {
+            if (!x) {
+                if (j >= 0)
+                    set(path);
+                return;
+            }
+            const next = sourceFor(slot, x);
+            if (s.role)
+                next.role = s.role;
+            if (j < 0)
+                set(p, [...sources, next]);
+            else
+                set(path, next);
+        }, !auto)}
+        ${auto ? b `<small>✓ ${t('Automatic tracker')}</small>` : A}
+        ${j >= 0 && domain === 'omv' ? c.pick('Drive', str(s.drive_id), picker(drives(r, id)), x => set([...path, 'drive_id'], x || undefined)) : A}
+        ${j >= 0 && slot !== 'wlan' && ['alexa_devices', 'unifi', 'fritz', 'mobile_app', 'hassio'].includes(domain) && (entities.length > 1 || s.entity) ?
+            c.pick('Entity', str(record(s.entity).entity ?? s.entity), options(entities.map(e => e.entity_id)), x => set([...path, 'entity'], x ? { entity: x, registry_id: r.entities.get(x)?.id } : undefined)) : A}
+        ${id && domain === 'proxmoxve' ? importList(c, r.children(id, domain).filter(x => childType(x)), d) : A}
+        ${j < 0 && extra.includes(slot) && !app(slot) ? b `<button @click=${() => prepare(extra.filter(x => x !== slot))}>${t('Remove')}</button>` : A}
+      </div>`;
+    })}
+    ${other.length ? b `<details><summary>+ ${t('Add source')}</summary>
+      ${other.map(s => b `<button @click=${() => prepare([...extra, s])}>${label(s)}</button>`)}</details>` : A}`;
+}
+function devicePanel(c, i, live, extra, prepare) {
+    const { data, t, set } = c, p = ['devices', i], d = record(at(data, p));
     const o = [...p, 'overrides'], m = [...p, 'metrics'], metrics = record(d.metrics);
     const exclude = items(metrics.exclude);
     const types = Object.keys(icons);
@@ -2078,53 +2224,47 @@ function devicePanel(c, i, live, metric = false) {
     return b `<div class="device-heading"><ha-icon .icon=${live?.icon ?? icons[str(d.type)] ?? 'mdi:devices'}></ha-icon>
     <div>${live?.name ?? d.id}<small>${[live?.hostname, live?.ip, live?.mac, live?.status].filter(Boolean).join(' · ')}</small></div></div>
     <div class="grid">${c.input([...p, 'id'], 'ID')}${c.input([...p, 'name'], 'Name')}
-    ${c.pick('Type', str(d.type), options(types, t), x => set([...p, 'type'], x), false)}${c.icon([...p, 'icon'])}</div>
-    ${c.pick('Parent', str(d.parent), refs(data, ['devices'], str(d.id)), x => set([...p, 'parent'], x || undefined))}
-    <h3>${t('Data sources')}</h3>${c.toggle([...p, 'auto_links'], 'Linked devices')}
-    ${sources.map((s, j) => {
-        const domain = str(s.integration), path = [...p, 'sources', j], id = str(s.device_id);
-        const devices = [...r.devices.values()].filter(x => compatible(r, x, domain) && !x.disabled_by);
-        const entries = r.entries(id, domain);
-        const picker = (list) => list.map(x => [x.id, `${deviceName(x)} · ${x.model ?? ''} (${x.id.slice(-6)})`]);
-        return b `<div class="panel">
-        ${c.pick('Integration', domain, Object.entries(integrations), x => set(path, { integration: x }), false)}
-        ${c.pick('Device', id, picker(devices), x => set(path, { integration: domain, device_id: x }))}
-        ${domain === 'unifi' ? c.pick('Role', str(s.role), options(['tracker', 'wlan']), x => set([...path, 'role'], x || undefined)) : A}
-        ${domain === 'omv' ? c.pick('Drive', str(s.drive_id), picker(drives(r, id)), x => set([...path, 'drive_id'], x || undefined)) : A}
-        ${s.role !== 'wlan' && ['alexa_devices', 'unifi', 'fritz', 'mobile_app', 'hassio'].includes(domain) ? c.pick('Entity', str(record(s.entity).entity ?? s.entity), options(entries.map(e => e.entity_id).filter(e => /^(device_tracker|media_player|update)\./.test(e))), x => set([...path, 'entity'], x ? { entity: x, registry_id: r.entities.get(x)?.id } : undefined)) : A}
-        ${domain === 'proxmoxve' ? importList(c, r.children(id, domain).filter(x => childType(x)), d) : A}
-        <button @click=${() => set(path)}>${t('Remove')}</button></div>`;
-    })}
-    <button @click=${() => set([...p, 'sources'], [...sources, { integration: 'fritz' }])}>+ ${t('Add source')}</button>
-    ${live ? b `<p>${t('Detected automatically')}: ${[live.out.fritz, live.out.unifi, live.out.suggested, live.ap, ...live.readings.map(x => x.text)].filter(Boolean).join(' · ') || '—'}</p>
+    ${c.pick('Type', str(d.type), options(types, t), x => { prepare([]); set([...p, 'type'], x); }, false)}</div>
+    ${sourceFields(c, i, d, live, extra, prepare)}
+    ${live ? b `<h3>${t('Detected automatically')}</h3>
+      ${[live.out.fritz, live.out.unifi, live.out.suggested, live.ap].filter(Boolean).join(' · ')}
+      ${live.readings.map(x => b `<div>${x.text} <small>· ${t(x.key.startsWith('custom.') || record(metrics.overrides)[x.key] ? 'Manual' : 'Automatic')}</small></div>`)}
       ${['ip', 'hostname', 'mac'].map(k => live[k] ? b `<div>${live[k]} <small>· ${t(live.origins[k])}</small></div>` : A)}
-      ${live.out.links.map(x => b `<small>${t('Linked devices')}: ${deviceName(x)}</small>`)}
       ${live.out.warnings.map(x => b `<div class="warning">${x}</div>`)}` : A}
-    <details><summary>${t('Placement')}</summary>${placement(c, i, 'local')}${placement(c, i, 'global')}</details>
-    <details ?open=${metric}><summary>${t('Metrics')} · ${live?.readings.length ?? 0}</summary>
+    <details><summary>${t('Placement')} · ${t(d.local || d.global ? scope(d) : 'No placement')}</summary>
+      ${c.pick('Visibility', d.local || d.global ? scope(d) : '', options([...scopes], t), x => set(p, visibility(d, x, refs(data, ['local', 'floors'])[0]?.[0])), false)}
+      ${placement(c, i, 'local', true)}${placement(c, i, 'global', true)}</details>
+    <details><summary>${t('Manual overrides')}</summary>
+    <details><summary>${t('Metrics')} · ${live?.readings.length ?? 0}</summary>
       ${c.toggle([...m, 'automatic'], 'Automatic metrics')}
       ${[...manualKeys].map(k => {
         const path = [...m, 'overrides', k], automatic = live?.out.metrics.find(x => x.key === k);
-        return b `<details><summary>${automatic?.label ?? k} · ${exclude.includes(k) ? '—' : live?.readings.find(x => x.key === k)?.text ?? k}</summary>
+        return b `<details data-key=${k}><summary>${automatic?.label ?? k} · ${exclude.includes(k) ? '—' : live?.readings.find(x => x.key === k)?.text ?? k}</summary>
         <small>${k} · ${automatic?.entity}</small>
         <label class="check"><input type="checkbox" .checked=${!exclude.includes(k)}
           @change=${() => set([...m, 'exclude'], exclude.includes(k) ? exclude.filter(x => x !== k) : [...exclude, k])}>${t('Show')}</label>
         ${c.source(path, 'Entity', 'metric', metricFields(path), true)}</details>`;
     })}
       ${items(metrics.custom).map((_, j) => {
-        const path = [...m, 'custom', j];
-        return c.source(path, 'Manual', 'metric', metricFields(path));
+        const path = [...m, 'custom', j], key = `custom.${j}`;
+        return b `<details data-key=${key}><summary>${t('Manual')} · ${live?.readings.find(x => x.key === key)?.text ?? j + 1}</summary>
+          ${c.source(path, 'Manual', 'metric', metricFields(path), true)}</details>`;
     })}
       <button @click=${() => set([...m, 'custom'], [...items(metrics.custom), {}])}>+ ${t('Add metric')}</button></details>
-    <details><summary>${t('Manual overrides')}</summary>
+    <details><summary>${t('Network settings')}</summary>
       ${['ip', 'hostname', 'mac', 'domain', 'external_ip'].map(k => c.input([...o, k], k))}
       ${c.values([...o, 'macs'], 'Additional MAC addresses')}
-      ${['status', 'internet', 'presence', 'network_status'].map((k, j) => c.source([...o, k], ['Status', 'Internet', 'Presence', 'Network presence'][j], 'mapping'))}
       ${['ip_entity', 'hostname_entity', 'mac_entity', 'ap_entity', 'external_ip_entity', 'network', 'download', 'upload'].map(k => c.source([...o, k], k, 'source', ['download', 'upload'].includes(k) ? c.input([...o, k, 'unit'], 'Unit') : undefined))}
-    </details>`;
+    </details>
+    <details><summary>Status</summary>
+      ${['status', 'internet', 'presence', 'network_status'].map((k, j) => c.source([...o, k], ['Status', 'Internet', 'Presence', 'Network presence'][j], 'mapping'))}
+    </details></details>`;
 }
 
 const german = {
+    Both: 'Beide', Visibility: 'Sichtbarkeit', Application: 'Anwendung', 'None': 'Keine',
+    'Automatic tracker': 'Automatisch verknüpfter Tracker', 'No placement': 'Ohne Platzierung',
+    'Network settings': 'Netzwerkeinstellungen',
     General: 'Allgemein', Devices: 'Geräte', Local: 'Lokal', Global: 'Global', Language: 'Sprache', Animations: 'Animationen',
     'Default view': 'Standardansicht', 'Display options': 'Anzeigeoptionen', 'Show addresses': 'Adressen anzeigen',
     'Show connections': 'Verbindungen anzeigen', 'Show offline WLAN devices': 'Offline-WLAN-Geräte anzeigen',
@@ -2135,7 +2275,7 @@ const german = {
     Group: 'Gruppe', Groups: 'Gruppen / Racks', Connections: 'Verbindungen', From: 'Von', To: 'Nach', Subnet: 'Subnetz',
     'Source port': 'Quellport', 'Target port': 'Zielport', Placement: 'Platzierung', 'Access point': 'Access Point',
     'LAN width': 'LAN-Breite', 'WLAN width': 'WLAN-Breite', 'Minimum height': 'Mindesthöhe', 'LAN gap': 'LAN-Abstand', 'WLAN gap': 'WLAN-Abstand',
-    'Data sources': 'Datenquellen', 'Add source': 'Datenquelle hinzufügen', 'Linked devices': 'Verknüpfte Geräte', Children: 'Untergeräte',
+    'Data sources': 'Datenquellen', 'Add source': 'Datenquelle hinzufügen', Children: 'Untergeräte',
     'Import WLAN devices': 'WLAN-Geräte importieren', 'Import selection': 'Auswahl übernehmen', 'Select all': 'Alle auswählen',
     'Clear selection': 'Auswahl aufheben', 'Apply changes': 'Änderungen übernehmen', Drive: 'Laufwerk', Manual: 'Manuell',
     'Automatic metrics': 'Automatische Messwerte', Metrics: 'Messwerte', 'Add metric': 'Messwert hinzufügen', Automatic: 'Automatisch',
@@ -2154,6 +2294,9 @@ const german = {
 const translator = (language) => (key) => language?.startsWith('de') ? german[key] ?? key : key;
 
 const editorStyles = i$6 `
+  .tabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--secondary-background-color,#8881)}
+  .tabs button{flex:1;background:transparent;border:0;padding:9px 3px}
+  .tabs button[aria-pressed=true]{color:var(--primary-color);background:var(--bg);box-shadow:0 1px 4px #0002}
   :host{display:block;color:var(--primary-text-color);font:inherit;--edge:var(--divider-color,#8885);--bg:var(--card-background-color,#fff)}
   *{box-sizing:border-box}header,.toolbar,.actions,.tile,.check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .check,.panel,code{overflow-wrap:anywhere}
@@ -2245,7 +2388,8 @@ class InfraBoardEditor extends i$3 {
     selected = -1;
     target = '';
     view = 'local';
-    metric = false;
+    tab = 'Local';
+    extra = [];
     search = '';
     error = '';
     batch = new Set();
@@ -2291,24 +2435,36 @@ class InfraBoardEditor extends i$3 {
     }
     open(s) {
         this.view = s.view;
-        this.metric = !!s.metric;
         const device = s.target.startsWith('device/');
         this.go(device ? 'Devices' : s.target === 'appearance' ? 'General' : s.view === 'global' ? 'Global' : 'Local', device ? items(this.data.devices).findIndex(d => record(d).id === s.target.slice(7)) : -1, s.target);
         this.updateComplete.then(() => {
-            const el = [...this.renderRoot.querySelectorAll('details')].find(x => x.dataset.target === s.target);
+            const el = [...this.renderRoot.querySelectorAll('details')].find(x => s.metric ? x.dataset.key === s.metric : x.dataset.target === s.target);
             if (el) {
-                el.open = true;
+                for (let n = el; n; n = n.parentElement)
+                    if (n instanceof HTMLDetailsElement)
+                        n.open = true;
                 el.scrollIntoView({ block: 'nearest' });
             }
+            else if (device)
+                this.renderRoot.querySelector('header')?.scrollIntoView({ block: 'nearest' });
         });
     }
     go(page, i = -1, target = '') {
+        if (this.selected !== i)
+            this.extra = [];
+        if (this.selected >= 0 && page === 'Devices' && i < 0) {
+            const current = items(this.data.devices)[this.selected];
+            if (current && this.target === `device/${record(current).id}`)
+                this.tab = scope(record(current));
+        }
         this.page = page;
         this.selected = i;
         if (page === 'Global' || page === 'Local')
             this.view = page.toLowerCase();
         if (i >= 0) {
             const d = record(items(this.data.devices)[i]);
+            this.tab = scope(d);
+            this.batch.clear();
             if (!d[this.view])
                 this.view = d.global ? 'global' : 'local';
             target = `device/${d.id}`;
@@ -2383,22 +2539,25 @@ class InfraBoardEditor extends i$3 {
     devices(c) {
         const { registry: r, t, set, data } = c, devices = items(data.devices).map(record), i = this.selected;
         if (i >= 0 && devices[i])
-            return b `${devicePanel(c, i, this.model?.inventory[i], this.metric)}
+            return b `${devicePanel(c, i, this.model?.inventory[i], this.extra, slots => { this.extra = slots; this.requestUpdate(); })}
       <button @click=${() => { this.commit(removeDevice(data, i)); this.go('Devices'); }}>${t('Remove')}</button>`;
         const candidates = [...r.devices.values()].filter(d => r.entries(d.id, 'unifi').some(e => {
             const a = this.ha.states[e.entity_id]?.attributes;
             return e.entity_id.startsWith('device_tracker.') && !e.disabled_by && !!(a?.essid || a?.ap_mac);
         }));
-        return b `<div class="toolbar"><button @click=${() => {
+        return b `<div class="tabs">${scopes.map(tab => b `<button aria-pressed=${this.tab === tab} @click=${() => {
+            this.tab = tab;
+            this.batch.clear();
+            this.search = '';
+            this.requestUpdate();
+        }}>${t(tab)} (${devices.filter(d => scope(d) === tab).length})</button>`)}</div>
+    <div class="toolbar"><button @click=${() => {
             const floor = refs(data, ['local', 'floors'])[0]?.[0];
-            const d = { id: nextId(data, 'device'), type: 'server' };
-            if (floor)
-                d.local = { floor };
+            const d = visibility({ id: nextId(data, 'device'), type: 'server' }, this.tab, floor);
             set(['devices'], [...devices, d]);
-            this.metric = false;
             this.go('Devices', devices.length);
         }}>+ ${t('Add')}</button></div>
-    ${importList(c, candidates)}
+    ${this.tab === 'Global' ? A : importList(c, candidates, undefined, this.tab === 'Both')}
     <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e) => { this.search = e.target.value; this.requestUpdate(); }}>
     ${this.batch.size ? b `<div class="panel">${this.batch.size} · ${c.pick('Floor', '', refs(data, ['local', 'floors']), floor => {
             if (!floor)
@@ -2407,14 +2566,16 @@ class InfraBoardEditor extends i$3 {
             this.batch.clear();
         })}<button @click=${() => { this.batch.clear(); this.requestUpdate(); }}>${t('Clear selection')}</button></div>` : A}
     ${devices.map((d, j) => {
+            if (scope(d) !== this.tab)
+                return A;
             const live = this.model?.inventory[j], name = live?.name ?? str(d.name ?? d.id), id = str(d.id);
             const domains = items(d.sources).map(s => integrations[str(record(s).integration)]);
             if (![name, id, live?.ip, ...domains].join(' ').toLowerCase().includes(this.search.toLowerCase()))
                 return A;
             return b `<div class="row" style=${d.parent ? 'margin-left:18px' : ''}>
-        <input type="checkbox" .checked=${this.batch.has(id)} @change=${() => { if (!this.batch.delete(id))
-                this.batch.add(id); this.requestUpdate(); }}>
-        <button class="entry" @click=${() => { this.metric = false; this.go('Devices', j); }}>
+        ${this.tab === 'Global' ? A : b `<input type="checkbox" .checked=${this.batch.has(id)} @change=${() => { if (!this.batch.delete(id))
+                this.batch.add(id); this.requestUpdate(); }}>`}
+        <button class="entry" @click=${() => this.go('Devices', j)}>
         <span class=${live?.status ?? 'unknown'} style=${live?.online === undefined ? 'color:#8995a5' : ''}>●</span>
         <ha-icon .icon=${live?.icon ?? icons[str(d.type)] ?? 'mdi:devices'}></ha-icon> ${name}
         <small>${domains.join(' · ') || t('Manual')} ${live?.ip ?? ''}</small></button></div>`;
@@ -2499,7 +2660,7 @@ class InfraBoardCard extends i$3 {
     ha = { states: {} };
     registry = new RegistryAccess(() => this.refresh());
     model;
-    preview;
+    previewLink;
     selection;
     view = 'local';
     table = false;
@@ -2510,11 +2671,12 @@ class InfraBoardCard extends i$3 {
     ratio = 1;
     connectedCallback() {
         super.connectedCallback();
-        this.preview = attachPreview(this, s => {
+        this.previewLink = attachPreview(this, s => {
             this.selection = s;
             if (s) {
+                if (s.view !== this.view)
+                    this.table = false;
                 this.view = s.view;
-                this.table = false;
             }
             this.requestUpdate();
         });
@@ -2523,7 +2685,8 @@ class InfraBoardCard extends i$3 {
     }
     disconnectedCallback() {
         this.removeEventListener('click', this.edit, true);
-        this.preview?.disconnect();
+        this.previewLink?.disconnect();
+        this.previewLink = undefined;
         this.registry.disconnect();
         super.disconnectedCallback();
     }
@@ -2535,7 +2698,8 @@ class InfraBoardCard extends i$3 {
         if (!(el instanceof Element))
             return;
         event.stopPropagation();
-        this.preview?.open({ view: this.view, target: el.getAttribute('data-edit'), metric: path.some(e => e instanceof Element && e.classList.contains('metric-line')) });
+        const metric = path.find(e => e instanceof Element && e.hasAttribute('data-metric'));
+        this.previewLink?.open({ view: this.view, target: el.getAttribute('data-edit'), metric: metric instanceof Element ? metric.getAttribute('data-metric') : undefined });
     };
     updated() {
         this.renderRoot.querySelectorAll('[data-edit]').forEach(el => el.toggleAttribute('data-selected', el.getAttribute('data-edit') === this.selection?.target));
@@ -2558,7 +2722,7 @@ class InfraBoardCard extends i$3 {
         const c = this.config;
         if (!c || !this.isConnected)
             return;
-        const key = this.preview ? '' : `infraboard:2:${this.ha.user?.id}:${location.pathname}:${c.local.title}`;
+        const key = this.previewLink ? '' : `infraboard:2:${this.ha.user?.id}:${location.pathname}:${c.local.title}`;
         if (key !== this.key) {
             this.key = key;
             this.options = {};
@@ -2576,7 +2740,7 @@ class InfraBoardCard extends i$3 {
         this.requestUpdate();
     }
     editPath() {
-        if (this.preview || !this.ha.user?.is_admin)
+        if (this.previewLink || !this.ha.user?.is_admin)
             return;
         let card, path;
         for (let n = this; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) {
@@ -2608,7 +2772,7 @@ class InfraBoardCard extends i$3 {
         return b `<nav>${['local', 'global'].map(v => b `<button aria-pressed=${this.view === v} @click=${() => {
             this.view = v;
             this.menu = false;
-            this.preview?.open({ view: v, target: v === 'local' ? 'settings' : 'home' });
+            this.previewLink?.open({ view: v, target: v === 'local' ? 'settings' : 'home' });
             this.requestUpdate();
         }}>${v === 'local' ? 'Local' : 'Global'}</button>`)}
       <span class="secondary-nav">${local ? [false, true].map(v => b `<button title=${t(v ? 'Table' : 'Diagram')} aria-pressed=${this.table === v}

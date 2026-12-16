@@ -7,6 +7,7 @@ import {resolve,type Resolved} from './state/resolve.js';
 import {Controls} from './editor/controls.js';
 import {at,items,record,str,write,simplify,nextId,removeDevice,type Data,type Path,type Value} from './editor/model.js';
 import {devicePanel,importList,options,placement,refs} from './editor/devices.js';
+import {scope,scopes,visibility,type Scope,type Slot} from './editor/presets.js';
 import {translator} from './editor/language.js';
 import {editorStyles} from './editor/styles.js';
 import {attachEditor,type Selection} from './editor/preview.js';
@@ -27,7 +28,8 @@ class InfraBoardEditor extends LitElement {
   private selected=-1;
   private target='';
   private view='local';
-  private metric=false;
+  private tab:Scope='Local';
+  private extra:Slot[]=[];
   private search='';
   private error='';
   private batch=new Set<string>();
@@ -60,20 +62,29 @@ class InfraBoardEditor extends LitElement {
     this.bridge?.publish({view:this.view,target:this.target});
   }
   private open(s:Selection){
-    this.view=s.view;this.metric=!!s.metric;
+    this.view=s.view;
     const device=s.target.startsWith('device/');
     this.go(device?'Devices':s.target==='appearance'?'General':s.view==='global'?'Global':'Local',
       device?items(this.data.devices).findIndex(d=>record(d).id===s.target.slice(7)):-1,s.target);
     this.updateComplete.then(()=>{
-      const el=[...this.renderRoot.querySelectorAll('details')].find(x=>x.dataset.target===s.target);
-      if(el){el.open=true;el.scrollIntoView({block:'nearest'});}
+      const el=[...this.renderRoot.querySelectorAll('details')].find(x=>s.metric?x.dataset.key===s.metric:x.dataset.target===s.target);
+      if(el){
+        for(let n:Element|null=el;n;n=n.parentElement)if(n instanceof HTMLDetailsElement)n.open=true;
+        el.scrollIntoView({block:'nearest'});
+      }else if(device)this.renderRoot.querySelector('header')?.scrollIntoView({block:'nearest'});
     });
   }
   private go(page:string,i=-1,target=''){
+    if(this.selected!==i)this.extra=[];
+    if(this.selected>=0&&page==='Devices'&&i<0){
+      const current=items(this.data.devices)[this.selected];
+      if(current&&this.target===`device/${record(current).id}`)this.tab=scope(record(current));
+    }
     this.page=page;this.selected=i;
     if(page==='Global'||page==='Local')this.view=page.toLowerCase();
     if(i>=0){
       const d=record(items(this.data.devices)[i]);
+      this.tab=scope(d);this.batch.clear();
       if(!d[this.view])this.view=d.global?'global':'local';
       target=`device/${d.id}`;
     }
@@ -122,19 +133,21 @@ class InfraBoardEditor extends LitElement {
   }
   private devices(c:Controls){
     const {registry:r,t,set,data}=c,devices=items(data.devices).map(record),i=this.selected;
-    if(i>=0&&devices[i])return html`${devicePanel(c,i,this.model?.inventory[i],this.metric)}
+    if(i>=0&&devices[i])return html`${devicePanel(c,i,this.model?.inventory[i],this.extra,slots=>{this.extra=slots;this.requestUpdate();})}
       <button @click=${()=>{this.commit(removeDevice(data,i));this.go('Devices');}}>${t('Remove')}</button>`;
     const candidates=[...r.devices.values()].filter(d=>r.entries(d.id,'unifi').some(e=>{
       const a=this.ha.states[e.entity_id]?.attributes;
       return e.entity_id.startsWith('device_tracker.')&&!e.disabled_by&&!!(a?.essid||a?.ap_mac);
     }));
-    return html`<div class="toolbar"><button @click=${()=>{
+    return html`<div class="tabs">${scopes.map(tab=>html`<button aria-pressed=${this.tab===tab} @click=${()=>{
+      this.tab=tab;this.batch.clear();this.search='';this.requestUpdate();
+    }}>${t(tab)} (${devices.filter(d=>scope(d)===tab).length})</button>`)}</div>
+    <div class="toolbar"><button @click=${()=>{
       const floor=refs(data,['local','floors'])[0]?.[0];
-      const d:Data={id:nextId(data,'device'),type:'server'};
-      if(floor)d.local={floor};
-      set(['devices'],[...devices,d]);this.metric=false;this.go('Devices',devices.length);
+      const d=visibility({id:nextId(data,'device'),type:'server'},this.tab,floor);
+      set(['devices'],[...devices,d]);this.go('Devices',devices.length);
     }}>+ ${t('Add')}</button></div>
-    ${importList(c,candidates)}
+    ${this.tab==='Global'?nothing:importList(c,candidates,undefined,this.tab==='Both')}
     <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e:Event)=>{this.search=(e.target as HTMLInputElement).value;this.requestUpdate();}}>
     ${this.batch.size?html`<div class="panel">${this.batch.size} · ${c.pick('Floor','',refs(data,['local','floors']),floor=>{
       if(!floor)return;
@@ -142,12 +155,13 @@ class InfraBoardEditor extends LitElement {
       this.batch.clear();
     })}<button @click=${()=>{this.batch.clear();this.requestUpdate();}}>${t('Clear selection')}</button></div>`:nothing}
     ${devices.map((d,j)=>{
+      if(scope(d)!==this.tab)return nothing;
       const live=this.model?.inventory[j],name=live?.name??str(d.name??d.id),id=str(d.id);
       const domains=items(d.sources).map(s=>integrations[str(record(s).integration) as Domain]);
       if(![name,id,live?.ip,...domains].join(' ').toLowerCase().includes(this.search.toLowerCase()))return nothing;
       return html`<div class="row" style=${d.parent?'margin-left:18px':''}>
-        <input type="checkbox" .checked=${this.batch.has(id)} @change=${()=>{if(!this.batch.delete(id))this.batch.add(id);this.requestUpdate();}}>
-        <button class="entry" @click=${()=>{this.metric=false;this.go('Devices',j);}}>
+        ${this.tab==='Global'?nothing:html`<input type="checkbox" .checked=${this.batch.has(id)} @change=${()=>{if(!this.batch.delete(id))this.batch.add(id);this.requestUpdate();}}>`}
+        <button class="entry" @click=${()=>this.go('Devices',j)}>
         <span class=${live?.status??'unknown'} style=${live?.online===undefined?'color:#8995a5':''}>●</span>
         <ha-icon .icon=${live?.icon??icons[str(d.type)]??'mdi:devices'}></ha-icon> ${name}
         <small>${domains.join(' · ')||t('Manual')} ${live?.ip??''}</small></button></div>`;

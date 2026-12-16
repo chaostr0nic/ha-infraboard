@@ -90,7 +90,7 @@ function renderRow(r: Row, g: Geometry, target?:string) {
         <strong>${d.name}</strong>${r.address ? html`<span>${r.address}</span>` : nothing}
       </div>${r.metricLines.map(line=>html`<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
         ${line.map((m,i)=>html`${i ? html`<span aria-hidden="true">·</span>` : nothing}
-          <button type="button" @click=${(e:Event)=>e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info',
+          <button type="button" data-metric=${m.key} @click=${(e:Event)=>e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info',
             {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.text}</button>`)}
       </div>`)}</div>`}
     </foreignObject>

@@ -22,7 +22,9 @@ export class InfraBoardCard extends LitElement {
   private ha:HA={states:{}};
   private registry=new RegistryAccess(()=>this.refresh());
   private model?:Resolved;
-  private preview?:ReturnType<typeof attachPreview>;
+  // hui-card assigns a boolean to `preview`, including after connectedCallback.
+  declare preview?:boolean;
+  private previewLink?:ReturnType<typeof attachPreview>;
   private selection?:Selection;
   private view='local';
   private table=false;
@@ -33,9 +35,9 @@ export class InfraBoardCard extends LitElement {
   private ratio=1;
   connectedCallback(){
     super.connectedCallback();
-    this.preview=attachPreview(this,s=>{
+    this.previewLink=attachPreview(this,s=>{
       this.selection=s;
-      if(s){this.view=s.view;this.table=false;}
+      if(s){if(s.view!==this.view)this.table=false;this.view=s.view;}
       this.requestUpdate();
     });
     this.addEventListener('click',this.edit,true);
@@ -43,7 +45,7 @@ export class InfraBoardCard extends LitElement {
   }
   disconnectedCallback(){
     this.removeEventListener('click',this.edit,true);
-    this.preview?.disconnect();this.registry.disconnect();super.disconnectedCallback();
+    this.previewLink?.disconnect();this.previewLink=undefined;this.registry.disconnect();super.disconnectedCallback();
   }
   private edit=(event:MouseEvent)=>{
     if(!this.selection)return;
@@ -51,7 +53,8 @@ export class InfraBoardCard extends LitElement {
     const el=path.find(e=>e instanceof Element&&e.hasAttribute('data-edit'));
     if(!(el instanceof Element))return;
     event.stopPropagation();
-    this.preview?.open({view:this.view,target:el.getAttribute('data-edit')!,metric:path.some(e=>e instanceof Element&&e.classList.contains('metric-line'))});
+    const metric=path.find(e=>e instanceof Element&&e.hasAttribute('data-metric'));
+    this.previewLink?.open({view:this.view,target:el.getAttribute('data-edit')!,metric:metric instanceof Element?metric.getAttribute('data-metric')!:undefined});
   };
   protected updated(){
     this.renderRoot.querySelectorAll('[data-edit]').forEach(el=>el.toggleAttribute('data-selected',el.getAttribute('data-edit')===this.selection?.target));
@@ -70,7 +73,7 @@ export class InfraBoardCard extends LitElement {
   private refresh(){
     const c=this.config;
     if(!c||!this.isConnected)return;
-    const key=this.preview?'':`infraboard:2:${this.ha.user?.id}:${location.pathname}:${c.local.title}`;
+    const key=this.previewLink?'':`infraboard:2:${this.ha.user?.id}:${location.pathname}:${c.local.title}`;
     if(key!==this.key){
       this.key=key;this.options={};
       try{if(key)this.options=JSON.parse(localStorage.getItem(key)??'{}')??{};}catch{/* Storage is optional. */}
@@ -84,7 +87,7 @@ export class InfraBoardCard extends LitElement {
     this.requestUpdate();
   }
   private editPath(){
-    if(this.preview||!this.ha.user?.is_admin)return;
+    if(this.previewLink||!this.ha.user?.is_admin)return;
     let card:Node|undefined,path:unknown[]|undefined;
     for(let n:Node|null=this;n;n=n instanceof ShadowRoot?n.host:n.parentNode){
       if(!(n instanceof HTMLElement))continue;
@@ -108,7 +111,7 @@ export class InfraBoardCard extends LitElement {
     const scene=local?this.table?undefined:layout(m):topologyDiagram(resolveTopology(m));
     this.ratio=scene?scene.height/scene.width:Math.max(.4,m.devices.length*.09);
     return html`<nav>${['local','global'].map(v=>html`<button aria-pressed=${this.view===v} @click=${()=>{
-      this.view=v;this.menu=false;this.preview?.open({view:v,target:v==='local'?'settings':'home'});this.requestUpdate();
+      this.view=v;this.menu=false;this.previewLink?.open({view:v,target:v==='local'?'settings':'home'});this.requestUpdate();
     }}>${v==='local'?'Local':'Global'}</button>`)}
       <span class="secondary-nav">${local?[false,true].map(v=>html`<button title=${t(v?'Table':'Diagram')} aria-pressed=${this.table===v}
         @click=${()=>{this.table=v;this.menu=false;this.requestUpdate();}}><ha-icon .icon=${v?'mdi:table':'mdi:home-outline'}></ha-icon></button>`):nothing}</span>

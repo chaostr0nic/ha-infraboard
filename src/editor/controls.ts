@@ -41,12 +41,6 @@ export class Controls {
         @change=${(e:Event)=>change((e.target as HTMLInputElement).value.trim())}></label>`;
     return html`${picker}${id && !this.ha.states[id] ? html`<small class="warning">${this.t('Entity missing')}: ${id}</small>` : nothing}`;
   }
-  icon(path:Path) {
-    if (!customElements.get('ha-selector')) return this.input(path,'Icon');
-    return html`<ha-selector .hass=${this.ha} .selector=${{icon:{}}} .value=${str(at(this.data,path)) || undefined}
-      .label=${this.t('Icon')} @value-changed=${(e:CustomEvent)=>{e.stopPropagation();
-        if (str(e.detail.value)!==str(at(this.data,path))) this.set(path,str(e.detail.value)||undefined);}}></ha-selector>`;
-  }
   values(path:Path,label:string, suggestion?:string) {
     const list = items(at(this.data,path)).map(str);
     const append = (v:string) => {if (v && !list.includes(v)) this.set(path,[...list,v]);};

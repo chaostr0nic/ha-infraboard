@@ -49,7 +49,7 @@ export class NetworkTable {
         <td><svg width="12" height="12"><circle cx="6" cy="6" r="5" class=${`status-dot ${d.status}`}><title>${d.status}</title></circle></svg></td>
         ${fields.slice(2).map((v,i)=>html`<td class=${i?'extra':''}>${v||'—'}</td>`)}</tr>
         ${this.expanded.has(d.id)?html`<tr><td colspan="11">${fields.slice(3).map((v,i)=>v?html`${t(headers[i+3])}: ${v} · `:nothing)}
-          ${d.readings.map(r=>html`<div>${r.text}</div>`)}${d.out.warnings.map(w=>html`<div>⚠ ${w}</div>`)}</td></tr>`:nothing}`)}</tbody></table>
+          ${d.readings.map(r=>html`<div data-edit=${`device/${d.id}`} data-metric=${r.key}>${r.text}</div>`)}${d.out.warnings.map(w=>html`<div>⚠ ${w}</div>`)}</td></tr>`:nothing}`)}</tbody></table>
       </div></ha-card>`;
   }
 }

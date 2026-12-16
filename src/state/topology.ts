@@ -4,7 +4,7 @@ import {icons} from '../render/diagram.js';
 
 export interface GlobalNode {
   target?:string;name:string;icon:string;labels:string[];summary:string[];children:GlobalNode[];
-  externalIp?:string;subnet?:string;online?:boolean;
+  externalIp?:string;subnet?:string;online?:boolean;metricKeys?:string[];
 }
 export function resolveTopology(model:Resolved){
   const {config,reg,inventory,router,show_address}=model;
@@ -23,6 +23,7 @@ export function resolveTopology(model:Resolved){
     const node:GlobalNode={target:`device/${d.id}`,name:d.name,icon:d.icon??icons[d.type]??'mdi:devices',
       labels:labels.filter((s):s is string=>!!s),online:d.online,summary:g.summary,children:[],
       externalIp:show_address?d.external:undefined,subnet:model.show_subnet?g.subnet:undefined};
+    if(g.placement!=='mobile')node.metricKeys=d.readings.map(r=>r.key);
     nodes.set(d,node);
     if(g.containers){
       const c=reg.bind(g.containers),items=rawValue(c,reg.ha.states);
