@@ -1,4 +1,11 @@
 # Implementation checklist
+## 0.9.5
+- [x] Use available FRITZ!Box hostnames for initial device IDs, including imports and linked sources.
+- [x] Resolve names by device-specific integration priority and move editable identity fields to Manual overrides.
+- [x] Preview cleanup with selectable ID and name changes, default removal and empty-entry removal.
+- [x] Allocate collision-free IDs and rewrite references in one pass, preserving manual choices.
+- [ ] Confirm registry-provided names and cleanup in a deployed Home Assistant dashboard.
+
 ## 0.9.4
 - [x] Sort the editor inventory by name and group searchable, collapsible branches by parent ID.
 - [x] Place WLAN imports and eligible unplaced clients via AP. Respect explicit removal and fixed placements.

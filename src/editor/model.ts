@@ -25,7 +25,7 @@ export function write(root:Data,path:Path,value?:Value){
   else if(Array.isArray(parent))parent.splice(Number(key),1);
   else delete parent[key];
 }
-export function simplify(input:Data){
+export function simplify(input:Data,defaults=true,empty=true){
   const copy=structuredClone(input);
   const original=JSON.stringify(parseCard(copy));
   function visit(obj:Data){
@@ -33,8 +33,10 @@ export function simplify(input:Data){
       if(Array.isArray(v))v.forEach(x=>visit(record(x)));
       else if(v&&typeof v==='object')visit(v);
       if(v&&typeof v==='object'&&Object.keys(v).length)continue;
-      if(!['automatic','auto_links','animations','show_connections','show_address','show_subnet','show_offline_wlan','enabled','invert','poe',
-        'default_view','lan_width','wlan_width','placement'].includes(k)&&!(v&&typeof v==='object'))continue;
+      if(v&&typeof v==='object'){
+        if(!empty)continue;
+      }else if(!defaults||!['automatic','auto_links','auto_place','manual_name','animations','show_connections','show_address','show_subnet','show_offline_wlan','enabled','invert','poe',
+        'default_view','lan_width','wlan_width','placement'].includes(k))continue;
       delete obj[k];
       try{if(JSON.stringify(parseCard(copy))===original)continue;}catch{/* Required field. */}
       obj[k]=v;
@@ -43,7 +45,7 @@ export function simplify(input:Data){
   for(const k of ['general','appearance','local','global']){
     const section=record(copy[k]);
     visit(section);
-    if(!Object.keys(section).length)delete copy[k];
+    if(empty&&!Object.keys(section).length)delete copy[k];
   }
   items(copy.devices).forEach(d=>visit(record(d)));
   return copy;

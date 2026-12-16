@@ -45,6 +45,7 @@ export const editorStyles = css`
   button:hover,.tile:focus-within{border-color:var(--primary-color)}button:disabled{opacity:.55}
   .tile{padding:12px;text-align:start;min-height:44px}.tile ha-icon{color:var(--primary-color)}.tile small{margin-inline-start:auto}
   label{display:grid;gap:3px;margin:8px 0;font-size:.92em}input,select{width:100%;min-width:0}input[type=checkbox]{width:auto}
+  input:disabled{color:var(--secondary-text-color);background:var(--secondary-background-color,#8881);cursor:default}
   ha-selector{display:block;margin:8px 0}.check{margin:12px 0}fieldset,details,.panel{min-width:0;margin:10px 0;border:1px solid var(--edge);border-radius:10px;padding:10px}
   summary{font-weight:500;overflow-wrap:anywhere}summary small{font-weight:400}.row{display:flex;align-items:center;gap:4px;padding:3px 0}
   .row .entry{flex:1;min-width:0;text-align:start;overflow-wrap:anywhere}.row button{min-height:36px}.row[draggable=true]{cursor:grab}

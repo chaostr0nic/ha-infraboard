@@ -228,7 +228,7 @@ function metrics(input, path) {
         custom: list(m.custom ?? [], path + '.custom').map((v, i) => parse(v, `${path}.custom[${i}]`)) };
 }
 function device(raw, i) {
-    const p = `devices[${i}]`, d = fields(raw, p, 'id name type icon parent sources auto_links auto_place overrides metrics local global scope');
+    const p = `devices[${i}]`, d = fields(raw, p, 'id id_mode name manual_name type icon parent sources auto_links auto_place overrides metrics local global scope');
     const scope = choice(d.scope ?? (d.global ? d.local ? 'both' : 'global' : 'local'), p + '.scope', ['local', 'global', 'both']);
     if (scope === 'local' && d.global !== undefined || scope === 'global' && d.local !== undefined)
         fail(p + '.scope', 'placement outside device scope');
@@ -253,6 +253,8 @@ function device(raw, i) {
     });
     unique(sources.map(s => `${s.integration}:${s.role ?? 'primary'}`), p + '.sources');
     const result = { scope, id: text(d.id, p + '.id'), auto_place: flag(d.auto_place, p + '.auto_place', true), auto_links: flag(d.auto_links, p + '.auto_links', true), name: optional(d.name, p + '.name'), icon: optional(d.icon, p + '.icon'),
+        id_mode: d.id_mode === undefined ? undefined : choice(d.id_mode, p + '.id_mode', ['manual', 'generated']),
+        manual_name: flag(d.manual_name, p + '.manual_name', false),
         type: text(d.type, p + '.type'), parent: optional(d.parent, p + '.parent'), sources, metrics: metrics(d.metrics, p + '.metrics'),
         overrides: { ip: opt('ip'), mac: o.mac === undefined ? undefined : mac(o.mac, p + '.mac'), macs: strings(o.macs, p + '.macs').map(v => mac(v, p + '.macs')),
             hostname: opt('hostname'), domain: opt('domain'), status: m('status'), internet: m('internet'), presence: m('presence'), network_status: m('network_status'),
@@ -737,6 +739,12 @@ const adapters = {
         const tracker = c.pick('device_tracker', c.config.type === 'router');
         if (tracker)
             c.out.fritz = tracker.entity_id;
+        // FRITZ!Box Tools registers tracked clients with name=device.hostname.
+        // A user-assigned registry alias is only a display name.
+        const original = c.device.name?.trim();
+        if (original && (c.device.model === 'FRITZ!Box Tracked device' || (tracker &&
+            !c.reg.entries(c.device.id).some(e => e.platform && e.platform !== 'fritz'))))
+            c.out.hostname = original;
         if (c.config.type !== 'router')
             return;
         c.out.internet = automatic(c.read(c.key('is_connected', 'binary_sensor')));
@@ -870,13 +878,16 @@ const adapters = {
             e.unique_id?.endsWith('_connection_type')), true));
     }
 };
+const preferredName = {
+    router: 'fritz', switch: 'fritz', desktop: 'fritz', laptop: 'fritz', 'access-point': 'unifi',
+    speaker: 'alexa_devices', camera: 'reolink', doorbell: 'reolink', ups: 'nut', nas: 'asustor',
+    server: 'proxmoxve', vm: 'proxmoxve', container: 'proxmoxve', service: 'proxmoxve', phone: 'mobile_app'
+};
 function discover(config, reg) {
     const out = { metrics: [], warnings: [], links: [], dependencies: new Set() };
     const sources = [...config.sources];
     if (config.auto_links && sources.length) {
         for (const integration of ['fritz', 'unifi']) {
-            if (integration === 'fritz' && sources.some(s => s.integration === 'alexa_devices'))
-                continue;
             if (integration === 'unifi' && (config.type === 'desktop' || sources.some(s => s.integration === 'reolink' &&
                 !hasWifi(reg.entries(s.device_id, 'reolink')))))
                 continue;
@@ -899,14 +910,22 @@ function discover(config, reg) {
             }
         }
     }
+    // Imported WLAN clients may have an application source before a type is chosen.
+    const priority = [preferredName[config.type], 'alexa_devices', 'reolink', 'nut', 'asustor', 'proxmoxve',
+        'mobile_app', 'technitiumdns', 'omv', 'hassio', 'fritz', 'unifi'];
+    let nameRank = Infinity;
     for (const s of sources) {
         const d = reg.devices.get(s.device_id);
         if (!d || d.disabled_by || !compatible(reg, d, s.integration)) {
             out.warnings.push(`${s.integration}: ${d?.disabled_by ? 'disabled' : 'missing or incompatible device'} (${s.device_id})`);
             continue;
         }
-        if (s.role !== 'wlan')
-            out.name ??= d.name_by_user || d.name || d.model;
+        const rank = priority.indexOf(s.integration), name = d.name_by_user?.trim() || d.name?.trim();
+        if (name && rank < nameRank && s.role !== 'wlan' && !(s.integration === 'unifi' && !s.role &&
+            reg.entries(d.id, 'unifi').some(e => keyOf(e) === 'wlan_clients'))) {
+            out.name = name;
+            nameRank = rank;
+        }
         const ctx = new AdapterContext(reg, d, s, config, out);
         for (const entry of ctx.entries) {
             out.dependencies.add(entry.entity_id);
@@ -1048,7 +1067,9 @@ function resolveDevice(d, reg, link) {
     const attr = (entity, attribute) => entity ? value({ entity, attribute }, states) : undefined;
     const network = (key) => attr(out.fritz, key) ?? attr(out.unifi, key);
     const ip = o.ip ?? (o.ip_entity ? read(o.ip_entity) : network('ip') ?? out.localIp);
-    const hostname = o.hostname ?? (o.hostname_entity ? read(o.hostname_entity) : network('host_name') ?? out.hostname);
+    const fritzHostname = [attr(out.fritz, 'host_name'), attr(out.fritz, 'hostname'), out.hostname].find(name => name && /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(name) && !ipv4(name) && !/^(unknown|unavailable)$/i.test(name));
+    const hostname = o.hostname ?? (o.hostname_entity ? read(o.hostname_entity) : fritzHostname ?? attr(out.unifi, 'host_name'));
+    const automaticName = out.name ?? hostname;
     const mac = o.mac ?? (o.mac_entity ? normalizeMac(read(o.mac_entity)) : normalizeMac(network('mac')) ?? out.mac);
     const wlanEvidence = attr(out.unifi, 'ap_mac') || attr(out.unifi, 'essid') || o.ap_entity || out.suggested === 'wlan';
     const autoPlace = d.type === 'speaker' || d.type === 'phone' || out.suggested === 'wlan' ||
@@ -1104,7 +1125,7 @@ function resolveDevice(d, reg, link) {
         if (s && typeof s === 'object' && 'entity' in s && !read(s))
             out.warnings.push(`${key}: ${s.entity} unavailable`);
     }
-    return { config: d, id: d.id, type: d.type, icon: d.icon, name: d.name ?? out.name ?? hostname ?? d.id, hostname, mac, ip, address: ip, domain: o.domain,
+    return { config: d, id: d.id, type: d.type, icon: d.icon, name: d.name ?? automaticName ?? d.id, automaticName, fritzHostname, hostname, mac, ip, address: ip, domain: o.domain,
         online, status: displayStatus, home, networkOnline, network: o.network ? read(o.network) : out.network, wireless,
         ap, apKey, origins, parent: d.local?.group ?? d.parent, floor: d.local?.floor, readings: metrics, out,
         internet, external: o.external_ip ?? (o.external_ip_entity ? read(o.external_ip_entity) : out.external),
@@ -1870,7 +1891,7 @@ function write(root, path, value) {
     else
         delete parent[key];
 }
-function simplify(input) {
+function simplify(input, defaults = true, empty = true) {
     const copy = structuredClone(input);
     const original = JSON.stringify(parseCard(copy));
     function visit(obj) {
@@ -1881,8 +1902,12 @@ function simplify(input) {
                 visit(v);
             if (v && typeof v === 'object' && Object.keys(v).length)
                 continue;
-            if (!['automatic', 'auto_links', 'animations', 'show_connections', 'show_address', 'show_subnet', 'show_offline_wlan', 'enabled', 'invert', 'poe',
-                'default_view', 'lan_width', 'wlan_width', 'placement'].includes(k) && !(v && typeof v === 'object'))
+            if (v && typeof v === 'object') {
+                if (!empty)
+                    continue;
+            }
+            else if (!defaults || !['automatic', 'auto_links', 'auto_place', 'manual_name', 'animations', 'show_connections', 'show_address', 'show_subnet', 'show_offline_wlan', 'enabled', 'invert', 'poe',
+                'default_view', 'lan_width', 'wlan_width', 'placement'].includes(k))
                 continue;
             delete obj[k];
             try {
@@ -1896,7 +1921,7 @@ function simplify(input) {
     for (const k of ['general', 'appearance', 'local', 'global']) {
         const section = record(copy[k]);
         visit(section);
-        if (!Object.keys(section).length)
+        if (empty && !Object.keys(section).length)
             delete copy[k];
     }
     items(copy.devices).forEach(d => visit(record(d)));
@@ -2151,7 +2176,7 @@ function importList(c, candidates, parent, both = false) {
         const list = [...devices];
         for (const d of available.filter(d => selected.includes(d.id))) {
             const type = parent ? childType(d) : 'client';
-            const child = { id: nextId({ ...data, devices: list }, type), type, sources: [{ integration: parent ? 'proxmoxve' : 'unifi', device_id: d.id }] };
+            const child = { id: nextId({ ...data, devices: list }, type), id_mode: 'generated', type, sources: [{ integration: parent ? 'proxmoxve' : 'unifi', device_id: d.id }] };
             if (parent) {
                 child.scope = scope(parent).toLowerCase();
                 if (parent.local) {
@@ -2285,7 +2310,8 @@ function devicePanel(c, i, live, extra, prepare) {
     const manualKeys = new Set([...live?.out.metrics.map(x => x.key) ?? [], ...Object.keys(record(metrics.overrides)), ...exclude.map(str)]);
     return b `<div class="device-heading"><ha-icon .icon=${live?.icon ?? icons[str(d.type)] ?? 'mdi:devices'}></ha-icon>
     <div>${live?.name ?? d.id}<small>${[live?.hostname, live?.ip, live?.mac, live?.status].filter(Boolean).join(' · ')}</small></div></div>
-    <div class="grid">${c.input([...p, 'id'], 'ID')}${c.input([...p, 'name'], 'Name')}
+    <div class="grid"><label>ID<input disabled .value=${str(d.id)}></label>
+    <label>${t('Name')}<input disabled .value=${live?.name ?? str(d.name ?? d.id)}></label>
     ${c.pick('Type', str(d.type), options(types, t), x => { prepare([]); set([...p, 'type'], x); }, false)}</div>
     ${fields.main}
     ${live ? b `<h3>${t('Detected automatically')}</h3>
@@ -2294,6 +2320,25 @@ function devicePanel(c, i, live, extra, prepare) {
       ${['ip', 'hostname', 'mac'].map(k => live[k] ? b `<div>${live[k]} <small>· ${t(live.origins[k])}</small></div>` : A)}
       ${live.out.warnings.map(x => b `<div class="warning">${t(x)}</div>`)}` : A}
     <details><summary>${t('Manual overrides')}</summary>
+    <details><summary>${t('Device identity')}</summary>
+      <label>ID<input .value=${str(d.id)} @input=${(e) => e.target.setCustomValidity('')}
+        @change=${(e) => {
+        const el = e.target, id = el.value.trim();
+        if (id !== d.id && id && (id === 'home' || [...items(data.devices), ...items(record(data.local).groups)].some(x => record(x).id === id))) {
+            el.setCustomValidity(t('ID already in use'));
+            el.reportValidity();
+            el.value = str(d.id);
+            return;
+        }
+        set([...p, 'id'], id || undefined);
+    }}></label>
+      <small>${t('Automatic')}: ${live?.fritzHostname ?? t('Generated ID')}</small>
+      <label>${t('Name')}<input .value=${str(d.name)} placeholder=${live?.automaticName ?? str(d.id)}
+        @change=${(e) => set([...p, 'name'], e.target.value.trim() || undefined)}></label>
+      <small>${t('Automatic')}: ${live?.automaticName ?? d.id}</small>
+      <div><button @click=${() => set([...p, 'id'], undefined)}>${t('Restore automatic ID')}</button>
+      <button @click=${() => set([...p, 'name'], undefined)}>${t('Restore automatic name')}</button></div>
+    </details>
     ${fields.manual}
     ${live?.out.omvChoices ? c.pick('OMV · File system', str(omv.entity), options(live.out.omvChoices), x => {
         const next = { ...omv };
@@ -2577,7 +2622,7 @@ class PlacementBoard {
         const available = eligible.filter(d => !d[mode]);
         const add = (key) => {
             const next = structuredClone(data), list = items(next.devices), id = nextId(next, 'device');
-            list.push({ id, type: key === 'mobile' ? 'phone' : key === 'automatic' ? 'client' : key.startsWith('parent:') ? 'service' : 'server', scope: mode });
+            list.push({ id, id_mode: 'generated', type: key === 'mobile' ? 'phone' : key === 'automatic' ? 'client' : key.startsWith('parent:') ? 'service' : 'server', scope: mode });
             next.devices = list;
             finish(move(next, mode, [id], key));
             open(list.length - 1);
@@ -2641,6 +2686,64 @@ class PlacementBoard {
     }
 }
 
+// Allocate the entire batch before rewriting references, including ID swaps.
+function allocateIds(data, requested) {
+    const local = record(data.local);
+    const used = new Set(['home', ...items(local.groups).map(x => str(record(x).id)),
+        ...items(local.floors).map(x => str(record(x).id ?? x))].map(x => x.toLowerCase()));
+    const ids = items(data.devices).map(x => str(record(x).id));
+    for (const id of ids)
+        if (!requested.has(id) || requested.get(id) === id)
+            used.add(id.toLowerCase());
+    const changes = new Map();
+    for (const id of ids) {
+        const base = requested.get(id);
+        if (!base || base === id)
+            continue;
+        let next = base;
+        for (let n = 2; used.has(next.toLowerCase()); n++)
+            next = `${base}-${n}`;
+        used.add(next.toLowerCase());
+        if (next !== id)
+            changes.set(id, next);
+    }
+    return changes;
+}
+function renameDevices(data, changes) {
+    const replace = (obj, key) => {
+        const next = changes.get(str(obj[key]));
+        if (next)
+            obj[key] = next;
+    };
+    for (const d of items(data.devices).map(record)) {
+        const local = record(d.local), map = record(local.ap_map);
+        replace(d, 'id');
+        replace(d, 'parent');
+        replace(record(d.global), 'parent');
+        replace(local, 'ap');
+        for (const key of Object.keys(map))
+            replace(map, key);
+    }
+    const local = record(data.local);
+    replace(record(local.wan), 'router');
+    for (const view of [local, record(data.global)])
+        for (const link of items(view.connections).map(record)) {
+            if (view === local || link.from !== 'home')
+                replace(link, 'from');
+            replace(link, 'to');
+        }
+}
+function suggestions(inventory) {
+    const ids = new Map(), names = new Map();
+    for (const d of inventory) {
+        if (d.fritzHostname && d.config.id_mode !== 'manual' && d.fritzHostname !== d.id)
+            ids.set(d.id, d.fritzHostname);
+        if (d.config.name && !d.config.manual_name && d.automaticName)
+            names.set(d.id, d.automaticName);
+    }
+    return { ids, names };
+}
+
 const german = {
     warning: 'Warnung', 'Warning values': 'Warnwerte', 'Unresolved AP': 'Access Point nicht erkannt',
     'OMV · File system': 'OMV · Dateisystem', 'Expand': 'Aufklappen', 'Collapse': 'Zuklappen',
@@ -2657,7 +2760,13 @@ const german = {
     Locations: 'Standorte', 'External servers': 'Externe Server', 'Create device': 'Neues Gerät erstellen', 'Fallback floor': 'Ersatzstockwerk',
     'Default view': 'Standardansicht', 'Display options': 'Anzeigeoptionen', 'Show addresses': 'Adressen anzeigen',
     'Show connections': 'Verbindungen anzeigen', 'Show offline WLAN devices': 'Offline-WLAN-Geräte anzeigen',
-    'Roof summary': 'Dachübersicht', 'Simplify configuration': 'Konfiguration vereinfachen', Colors: 'Farben',
+    'Roof summary': 'Dachübersicht', Colors: 'Farben',
+    'Device identity': 'Geräteidentifikation', 'Generated ID': 'Generierte ID',
+    'Restore automatic ID': 'ID automatisch vergeben', 'Restore automatic name': 'Namen automatisch übernehmen',
+    'ID already in use': 'ID bereits vergeben', 'Device IDs': 'Geräte-IDs', 'Display names': 'Anzeigenamen',
+    'Review changes. Selected names will follow their integration.': 'Änderungen prüfen. Ausgewählte Namen folgen künftig der Integration.',
+    'References are updated automatically.': 'Zugehörige Verweise werden automatisch aktualisiert.',
+    'Remove redundant settings': 'Redundante Einstellungen entfernen', 'Remove empty entries': 'Leere Einträge entfernen', Cancel: 'Abbrechen',
     'Show subnet': 'Subnetz anzeigen', Table: 'Tabelle', Diagram: 'Grafik', Reset: 'Zurücksetzen', Edit: 'Bearbeiten',
     All: 'Alle', Search: 'Suchen', Back: 'Zurück', Remove: 'Entfernen', Add: 'Hinzufügen', Device: 'Gerät', Type: 'Typ',
     'IP address': 'IP-Adresse', Network: 'Netzwerk', Parent: 'Übergeordnetes Gerät', Floor: 'Stockwerk', Floors: 'Stockwerke',
@@ -2728,6 +2837,7 @@ const editorStyles = i$7 `
   button:hover,.tile:focus-within{border-color:var(--primary-color)}button:disabled{opacity:.55}
   .tile{padding:12px;text-align:start;min-height:44px}.tile ha-icon{color:var(--primary-color)}.tile small{margin-inline-start:auto}
   label{display:grid;gap:3px;margin:8px 0;font-size:.92em}input,select{width:100%;min-width:0}input[type=checkbox]{width:auto}
+  input:disabled{color:var(--secondary-text-color);background:var(--secondary-background-color,#8881);cursor:default}
   ha-selector{display:block;margin:8px 0}.check{margin:12px 0}fieldset,details,.panel{min-width:0;margin:10px 0;border:1px solid var(--edge);border-radius:10px;padding:10px}
   summary{font-weight:500;overflow-wrap:anywhere}summary small{font-weight:400}.row{display:flex;align-items:center;gap:4px;padding:3px 0}
   .row .entry{flex:1;min-width:0;text-align:start;overflow-wrap:anywhere}.row button{min-height:36px}.row[draggable=true]{cursor:grab}
@@ -2807,6 +2917,8 @@ class InfraBoardEditor extends i$4 {
     initialized = false;
     returnPage = '';
     model;
+    pendingIds = new Set();
+    cleanup;
     connectedCallback() {
         super.connectedCallback();
         this.bridge = attachEditor(this, s => this.open(s));
@@ -2830,6 +2942,10 @@ class InfraBoardEditor extends i$4 {
     setConfig(config) {
         if (JSON.stringify(config) === JSON.stringify(this.saved) && this.error)
             return;
+        if (JSON.stringify(config) !== JSON.stringify(this.saved)) {
+            this.cleanup = undefined;
+            this.pendingIds.clear();
+        }
         this.saved = config;
         this.data = structuredClone(config);
         this.error = '';
@@ -2872,6 +2988,7 @@ class InfraBoardEditor extends i$4 {
         });
     }
     go(page, i = -1, target = '') {
+        this.cleanup = undefined;
         if (page !== this.page)
             this.board.reset();
         if (i >= 0 && this.selected < 0)
@@ -2911,7 +3028,44 @@ class InfraBoardEditor extends i$4 {
             }
         }
         const previous = at(next, path);
+        if (path[0] === 'devices' && path.length === 3 && path[2] === 'id') {
+            const d = record(items(next.devices)[Number(path[1])]), id = str(d.id);
+            this.pendingIds.delete(id);
+            let replacement = str(value).trim();
+            if (replacement)
+                d.id_mode = 'manual';
+            else {
+                const host = this.model?.byId.get(id)?.fritzHostname;
+                if (host) {
+                    replacement = allocateIds(next, new Map([[id, host]])).get(id) ?? id;
+                    delete d.id_mode;
+                }
+                else {
+                    replacement = d.id_mode === 'generated' ? id : nextId(next, 'device');
+                    d.id_mode = 'generated';
+                }
+            }
+            renameDevices(next, new Map([[id, replacement]]));
+            this.target = `device/${replacement}`;
+            this.publish();
+            this.commit(next);
+            return;
+        }
         write(next, path, value === undefined ? undefined : structuredClone(value));
+        if (path[0] === 'devices' && path[2] === 'name') {
+            const d = record(items(next.devices)[Number(path[1])]);
+            if (value)
+                d.manual_name = true;
+            else
+                delete d.manual_name;
+        }
+        if (path[0] === 'devices' && (path.length === 1 || path[2] === 'sources')) {
+            items(next.devices).map(record).forEach((d, i) => {
+                if (d.id_mode === 'generated' && items(d.sources).length && (path[1] === i || i >= items(this.data.devices).length)) {
+                    this.pendingIds.add(str(d.id));
+                }
+            });
+        }
         if (path[0] === 'devices' && path[2] === 'type' && value === 'desktop') {
             const d = record(items(next.devices)[Number(path[1])]), p = record(d.local);
             if (d.local && !d.parent) {
@@ -2936,37 +3090,59 @@ class InfraBoardEditor extends i$4 {
                 if (obj[key] === previous)
                     obj[key] = value; };
             const l = record(next.local);
-            for (const d of items(next.devices).map(record)) {
-                const p = record(d.local);
-                if (kind === 'devices') {
-                    replace(d, ['parent']);
-                    replace(record(d.global), ['parent']);
-                    replace(p, ['ap']);
-                    replace(record(p.ap_map), Object.keys(record(p.ap_map)));
-                }
-                else
-                    replace(p, [kind === 'groups' ? 'group' : 'floor']);
-            }
-            if (kind === 'devices') {
-                for (const v of [l, record(next.global)])
-                    for (const link of items(v.connections))
-                        replace(record(link), ['from', 'to']);
-                replace(record(l.wan), ['router']);
-                this.target = `device/${value}`;
-                this.publish();
-            }
-            else
-                for (const group of items(l.groups))
-                    replace(record(group), [kind === 'groups' ? 'parent' : 'floor']);
+            for (const d of items(next.devices).map(record))
+                replace(record(d.local), [kind === 'groups' ? 'group' : 'floor']);
+            for (const group of items(l.groups))
+                replace(record(group), [kind === 'groups' ? 'parent' : 'floor']);
         }
         this.commit(next);
     };
+    // Only newly selected sources may replace a provisional ID. HA may deliver
+    // the linked registry entry after the initial config-changed event.
+    assignIds(next, model) {
+        const requested = new Map();
+        for (const id of this.pendingIds) {
+            const live = model.byId.get(id);
+            if (live?.config.id_mode !== 'generated') {
+                this.pendingIds.delete(id);
+                continue;
+            }
+            if (!live.fritzHostname)
+                continue;
+            requested.set(id, live.fritzHostname);
+            delete record(items(next.devices)[model.inventory.indexOf(live)]).id_mode;
+            this.pendingIds.delete(id);
+        }
+        if (!requested.size)
+            return false;
+        const changes = allocateIds(next, requested);
+        renameDevices(next, changes);
+        for (const [id, replacement] of changes)
+            if (this.target === `device/${id}`) {
+                this.target = `device/${replacement}`;
+                this.publish();
+                break;
+            }
+        return true;
+    }
+    updated() {
+        if (!this.model || this.error || this.cleanup || !this.pendingIds.size)
+            return;
+        if ([...this.pendingIds].some(id => this.model?.byId.get(id)?.fritzHostname)) {
+            const next = structuredClone(this.data);
+            if (this.assignIds(next, this.model))
+                this.commit(next);
+        }
+    }
     commit(next) {
+        this.cleanup = undefined;
         this.data = next;
         this.watch();
         this.requestUpdate();
         try {
-            parseCard(next);
+            const parsed = parseCard(next);
+            if (this.pendingIds.size && this.assignIds(next, resolve(parsed, new Registry(this.ha, this.registry.snapshot()))))
+                parseCard(next);
         }
         catch (e) {
             this.error = String(e);
@@ -2994,7 +3170,50 @@ class InfraBoardEditor extends i$4 {
             const p = ['appearance', 'colors', k];
             return b `<label>${k}<input type="color" .value=${str(at(this.data, p)) || v} @change=${(e) => set(p, e.target.value)}></label>`;
         })}</div></details>
-      <button ?disabled=${!!this.error} @click=${() => this.commit(simplify(this.data))}>${t('Simplify configuration')}</button>`;
+      ${this.cleanupPanel(c)}`;
+    }
+    cleanupPanel(c) {
+        const { t, data } = c, plan = this.cleanup;
+        if (!plan)
+            return b `<button ?disabled=${!!this.error || !this.model} @click=${() => {
+                this.pendingIds.clear();
+                this.cleanup = { ...suggestions(this.model.inventory), skip: new Set() };
+                this.requestUpdate();
+            }}>CleanUp Config...</button>`;
+        const requested = new Map([...plan.ids].filter(([id]) => !plan.skip.has('id:' + id)));
+        const changes = allocateIds(data, requested);
+        const option = (key, label) => b `<label class="check">
+      <input type="checkbox" .checked=${!plan.skip.has(key)} @change=${() => {
+            if (!plan.skip.delete(key))
+                plan.skip.add(key);
+            this.requestUpdate();
+        }}>${label}</label>`;
+        return b `<div class="panel"><h3>CleanUp Config...</h3>
+      <small>${t('Review changes. Selected names will follow their integration.')}</small>
+      ${plan.ids.size ? b `<h4>${t('Device IDs')}</h4>${[...plan.ids].map(([id, host]) => {
+            const proposed = changes.get(id) ?? (plan.skip.has('id:' + id) ?
+                allocateIds(data, new Map([...requested, [id, host]])).get(id) : undefined);
+            return proposed ? option('id:' + id, `${id} → ${proposed}`) : A;
+        })}<small>${t('References are updated automatically.')}</small>` : A}
+      ${plan.names.size ? b `<h4>${t('Display names')}</h4>${[...plan.names].map(([id, name]) => {
+            const old = this.model?.byId.get(id)?.config.name;
+            return option('name:' + id, `${id}: ${old} → ${name} (${t('Automatic')})`);
+        })}` : A}
+      ${option('defaults', t('Remove redundant settings'))}
+      ${option('empty', t('Remove empty entries'))}
+      <button @click=${() => { this.cleanup = undefined; this.requestUpdate(); }}>${t('Cancel')}</button>
+      <button @click=${() => {
+            const next = structuredClone(data);
+            for (const d of items(next.devices).map(record)) {
+                const id = str(d.id);
+                if (changes.has(id))
+                    delete d.id_mode;
+                if (plan.names.has(id) && !plan.skip.has('name:' + id))
+                    delete d.name;
+            }
+            renameDevices(next, changes);
+            this.commit(simplify(next, !plan.skip.has('defaults'), !plan.skip.has('empty')));
+        }}>${t('Apply changes')}</button></div>`;
     }
     collapsed = new Set();
     devices(c) {
@@ -3056,7 +3275,7 @@ class InfraBoardEditor extends i$4 {
             this.requestUpdate();
         }}>${t(tab)} (${devices.filter(d => scope(d) === tab).length})</button>`)}</div>
     <div class="toolbar"><button @click=${() => {
-            const d = { id: nextId(data, 'device'), type: 'server', scope: this.tab.toLowerCase() };
+            const d = { id: nextId(data, 'device'), id_mode: 'generated', type: 'server', scope: this.tab.toLowerCase() };
             set(['devices'], [...devices, d]);
             this.go('Devices', devices.length);
         }}>+ ${t('Add')}</button></div>

@@ -10,6 +10,7 @@ import {at,items,record,str,write,simplify,nextId,removeDevice,type Data,type Pa
 import {devicePanel,importList,options,refs} from './editor/devices.js';
 import {allowed,scope,scopes,type Scope,type Slot} from './editor/presets.js';
 import {PlacementBoard} from './editor/placement.js';
+import {allocateIds,renameDevices,suggestions} from './editor/identity.js';
 import {translator} from './editor/language.js';
 import {editorStyles} from './editor/styles.js';
 import {attachEditor,type Selection} from './editor/preview.js';
@@ -39,6 +40,8 @@ class InfraBoardEditor extends LitElement {
   private initialized=false;
   private returnPage='';
   private model?:Resolved;
+  private pendingIds=new Set<string>();
+  private cleanup?:ReturnType<typeof suggestions>&{skip:Set<string>};
   connectedCallback(){
     super.connectedCallback();
     this.bridge=attachEditor(this,s=>this.open(s));
@@ -56,6 +59,7 @@ class InfraBoardEditor extends LitElement {
   }
   setConfig(config:Data){
     if(JSON.stringify(config)===JSON.stringify(this.saved)&&this.error)return;
+    if(JSON.stringify(config)!==JSON.stringify(this.saved)){this.cleanup=undefined;this.pendingIds.clear();}
     this.saved=config;this.data=structuredClone(config);this.error='';
     if(!this.initialized){this.view=str(record(config.general).default_view)||'local';this.initialized=true;}
     this.watch();this.publish();this.requestUpdate();
@@ -84,6 +88,7 @@ class InfraBoardEditor extends LitElement {
     });
   }
   private go(page:string,i=-1,target=''){
+    this.cleanup=undefined;
     if(page!==this.page)this.board.reset();
     if(i>=0&&this.selected<0)this.returnPage=this.page==='Local'||this.page==='Global'?this.page:'Devices';
     if(this.selected!==i)this.extra=[];
@@ -112,7 +117,37 @@ class InfraBoardEditor extends LitElement {
       }
     }
     const previous=at(next,path);
+    if(path[0]==='devices'&&path.length===3&&path[2]==='id'){
+      const d=record(items(next.devices)[Number(path[1])]),id=str(d.id);
+      this.pendingIds.delete(id);
+      let replacement=str(value).trim();
+      if(replacement)d.id_mode='manual';
+      else{
+        const host=this.model?.byId.get(id)?.fritzHostname;
+        if(host){
+          replacement=allocateIds(next,new Map([[id,host]])).get(id)??id;
+          delete d.id_mode;
+        }else{
+          replacement=d.id_mode==='generated'?id:nextId(next,'device');
+          d.id_mode='generated';
+        }
+      }
+      renameDevices(next,new Map([[id,replacement]]));
+      this.target=`device/${replacement}`;this.publish();
+      this.commit(next);return;
+    }
     write(next,path,value===undefined?undefined:structuredClone(value));
+    if(path[0]==='devices'&&path[2]==='name'){
+      const d=record(items(next.devices)[Number(path[1])]);
+      if(value)d.manual_name=true;else delete d.manual_name;
+    }
+    if(path[0]==='devices'&&(path.length===1||path[2]==='sources')){
+      items(next.devices).map(record).forEach((d,i)=>{
+        if(d.id_mode==='generated'&&items(d.sources).length&&(path[1]===i||i>=items(this.data.devices).length)){
+          this.pendingIds.add(str(d.id));
+        }
+      });
+    }
     if(path[0]==='devices'&&path[2]==='type'&&value==='desktop'){
       const d=record(items(next.devices)[Number(path[1])]),p=record(d.local);
       if(d.local&&!d.parent){
@@ -127,23 +162,45 @@ class InfraBoardEditor extends LitElement {
       const kind=path.at(-3);
       const replace=(obj:Data,keys:string[])=>{for(const key of keys)if(obj[key]===previous)obj[key]=value;};
       const l=record(next.local);
-      for(const d of items(next.devices).map(record)){
-        const p=record(d.local);
-        if(kind==='devices'){
-          replace(d,['parent']);replace(record(d.global),['parent']);replace(p,['ap']);
-          replace(record(p.ap_map),Object.keys(record(p.ap_map)));
-        }else replace(p,[kind==='groups'?'group':'floor']);
-      }
-      if(kind==='devices'){
-        for(const v of [l,record(next.global)])for(const link of items(v.connections))replace(record(link),['from','to']);
-        replace(record(l.wan),['router']);this.target=`device/${value}`;this.publish();
-      }else for(const group of items(l.groups))replace(record(group),[kind==='groups'?'parent':'floor']);
+      for(const d of items(next.devices).map(record))replace(record(d.local),[kind==='groups'?'group':'floor']);
+      for(const group of items(l.groups))replace(record(group),[kind==='groups'?'parent':'floor']);
     }
     this.commit(next);
   };
+  // Only newly selected sources may replace a provisional ID. HA may deliver
+  // the linked registry entry after the initial config-changed event.
+  private assignIds(next:Data,model:Resolved){
+    const requested=new Map<string,string>();
+    for(const id of this.pendingIds){
+      const live=model.byId.get(id);
+      if(live?.config.id_mode!=='generated'){this.pendingIds.delete(id);continue;}
+      if(!live.fritzHostname)continue;
+      requested.set(id,live.fritzHostname);
+      delete record(items(next.devices)[model.inventory.indexOf(live)]).id_mode;
+      this.pendingIds.delete(id);
+    }
+    if(!requested.size)return false;
+    const changes=allocateIds(next,requested);
+    renameDevices(next,changes);
+    for(const [id,replacement] of changes)if(this.target===`device/${id}`){
+      this.target=`device/${replacement}`;this.publish();break;
+    }
+    return true;
+  }
+  protected updated(){
+    if(!this.model||this.error||this.cleanup||!this.pendingIds.size)return;
+    if([...this.pendingIds].some(id=>this.model?.byId.get(id)?.fritzHostname)){
+      const next=structuredClone(this.data);
+      if(this.assignIds(next,this.model))this.commit(next);
+    }
+  }
   private commit(next:Data){
+    this.cleanup=undefined;
     this.data=next;this.watch();this.requestUpdate();
-    try{parseCard(next);}catch(e){this.error=String(e);return;}
+    try{
+      const parsed=parseCard(next);
+      if(this.pendingIds.size&&this.assignIds(next,resolve(parsed,new Registry(this.ha,this.registry.snapshot()))))parseCard(next);
+    }catch(e){this.error=String(e);return;}
     this.error='';this.saved=next;
     this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:next},bubbles:true,composed:true}));
   }
@@ -164,7 +221,45 @@ class InfraBoardEditor extends LitElement {
         const p=['appearance','colors',k];
         return html`<label>${k}<input type="color" .value=${str(at(this.data,p))||v} @change=${(e:Event)=>set(p,(e.target as HTMLInputElement).value)}></label>`;
       })}</div></details>
-      <button ?disabled=${!!this.error} @click=${()=>this.commit(simplify(this.data))}>${t('Simplify configuration')}</button>`;
+      ${this.cleanupPanel(c)}`;
+  }
+  private cleanupPanel(c:Controls){
+    const {t,data}=c,plan=this.cleanup;
+    if(!plan)return html`<button ?disabled=${!!this.error||!this.model} @click=${()=>{
+      this.pendingIds.clear();
+      this.cleanup={...suggestions(this.model!.inventory),skip:new Set()};
+      this.requestUpdate();
+    }}>CleanUp Config...</button>`;
+    const requested=new Map([...plan.ids].filter(([id])=>!plan.skip.has('id:'+id)));
+    const changes=allocateIds(data,requested);
+    const option=(key:string,label:string)=>html`<label class="check">
+      <input type="checkbox" .checked=${!plan.skip.has(key)} @change=${()=>{
+        if(!plan.skip.delete(key))plan.skip.add(key);this.requestUpdate();
+      }}>${label}</label>`;
+    return html`<div class="panel"><h3>CleanUp Config...</h3>
+      <small>${t('Review changes. Selected names will follow their integration.')}</small>
+      ${plan.ids.size?html`<h4>${t('Device IDs')}</h4>${[...plan.ids].map(([id,host])=>{
+        const proposed=changes.get(id)??(plan.skip.has('id:'+id)?
+          allocateIds(data,new Map([...requested,[id,host]])).get(id):undefined);
+        return proposed?option('id:'+id,`${id} → ${proposed}`):nothing;
+      })}<small>${t('References are updated automatically.')}</small>`:nothing}
+      ${plan.names.size?html`<h4>${t('Display names')}</h4>${[...plan.names].map(([id,name])=>{
+        const old=this.model?.byId.get(id)?.config.name;
+        return option('name:'+id,`${id}: ${old} → ${name} (${t('Automatic')})`);
+      })}`:nothing}
+      ${option('defaults',t('Remove redundant settings'))}
+      ${option('empty',t('Remove empty entries'))}
+      <button @click=${()=>{this.cleanup=undefined;this.requestUpdate();}}>${t('Cancel')}</button>
+      <button @click=${()=>{
+        const next=structuredClone(data);
+        for(const d of items(next.devices).map(record)){
+          const id=str(d.id);
+          if(changes.has(id))delete d.id_mode;
+          if(plan.names.has(id)&&!plan.skip.has('name:'+id))delete d.name;
+        }
+        renameDevices(next,changes);
+        this.commit(simplify(next,!plan.skip.has('defaults'),!plan.skip.has('empty')));
+      }}>${t('Apply changes')}</button></div>`;
   }
   private collapsed=new Set<string>();
   private devices(c:Controls){
@@ -214,7 +309,7 @@ class InfraBoardEditor extends LitElement {
       this.tab=tab;this.search='';this.requestUpdate();
     }}>${t(tab)} (${devices.filter(d=>scope(d)===tab).length})</button>`)}</div>
     <div class="toolbar"><button @click=${()=>{
-      const d:Data={id:nextId(data,'device'),type:'server',scope:this.tab.toLowerCase()};
+      const d:Data={id:nextId(data,'device'),id_mode:'generated',type:'server',scope:this.tab.toLowerCase()};
       set(['devices'],[...devices,d]);this.go('Devices',devices.length);
     }}>+ ${t('Add')}</button></div>
     ${this.tab==='Global'?nothing:importList(c,candidates,undefined,this.tab==='Both')}

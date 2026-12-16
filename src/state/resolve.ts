@@ -14,7 +14,10 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link?:Connection){
   const attr=(entity?:string,attribute?:string)=>entity?value({entity,attribute},states):undefined;
   const network=(key:string)=>attr(out.fritz,key)??attr(out.unifi,key);
   const ip=o.ip??(o.ip_entity?read(o.ip_entity):network('ip')??out.localIp);
-  const hostname=o.hostname??(o.hostname_entity?read(o.hostname_entity):network('host_name')??out.hostname);
+  const fritzHostname=[attr(out.fritz,'host_name'),attr(out.fritz,'hostname'),out.hostname].find(name=>
+    name&&/^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(name)&&!ipv4(name)&&!/^(unknown|unavailable)$/i.test(name));
+  const hostname=o.hostname??(o.hostname_entity?read(o.hostname_entity):fritzHostname??attr(out.unifi,'host_name'));
+  const automaticName=out.name??hostname;
   const mac=o.mac??(o.mac_entity?normalizeMac(read(o.mac_entity)):normalizeMac(network('mac'))??out.mac);
   const wlanEvidence=attr(out.unifi,'ap_mac')||attr(out.unifi,'essid')||o.ap_entity||out.suggested==='wlan';
   const autoPlace=d.type==='speaker'||d.type==='phone'||out.suggested==='wlan'||
@@ -59,7 +62,7 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link?:Connection){
   for(const [key,s] of Object.entries(o)){
     if(s&&typeof s==='object'&&'entity' in s&&!read(s))out.warnings.push(`${key}: ${s.entity} unavailable`);
   }
-  return {config:d,id:d.id,type:d.type,icon:d.icon,name:d.name??out.name??hostname??d.id,hostname,mac,ip,address:ip,domain:o.domain,
+  return {config:d,id:d.id,type:d.type,icon:d.icon,name:d.name??automaticName??d.id,automaticName,fritzHostname,hostname,mac,ip,address:ip,domain:o.domain,
     online,status:displayStatus,home,networkOnline,network:o.network?read(o.network):out.network,wireless,
     ap,apKey,origins,parent:d.local?.group??d.parent,floor:d.local?.floor,readings:metrics,out,
     internet,external:o.external_ip??(o.external_ip_entity?read(o.external_ip_entity):out.external),

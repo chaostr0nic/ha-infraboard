@@ -50,7 +50,7 @@ Invalid paths, conflicting ports, broken references and cycles produce configura
 
 ## Editor and dashboard
 
-- **General**: default view, dashboard height, animations, shared appearance and Simplify configuration. InfraBoard follows the current HA user's language (German or English fallback); legacy `general.language` is ignored. In Sections dashboards, clear the height for automatic sizing or enter a row count, e.g. 22. This writes `grid_options.rows` without changing the configured column count.
+- **General**: default view, dashboard height, animations, shared appearance and **CleanUp Config...**. InfraBoard follows the current HA user's language (German or English fallback); legacy `general.language` is ignored. In Sections dashboards, clear the height for automatic sizing or enter a row count, e.g. 22. This writes `grid_options.rows` without changing the configured column count.
 - **Devices**: Local, Global and Both filter by permitted usage. New devices inherit the active tab. The alphabetized list nests guests under their actual parent. Search expands matching branches without reordering YAML. Device type sets the default icon and prepares optional integration selectors. Empty selectors do not create sources. For VMs, containers and services, select an application to prepare its additional source. Choose OMV storage or the UniFi controller's WLAN where applicable. WLAN imports follow the current AP.
 - **Local / Global → Placement**: drag a device by its handle, choose a destination in the row, or check several devices to move them together. Use **+** to add eligible unplaced devices or create a new device at that destination. Moving a parent moves its children. Removing a placement detaches the branch and clears its connections in that view, including affected WAN, AP and VPN references. Devices remain in the inventory. To change permitted usage after creation, edit `scope` in YAML and remove any incompatible placements.
 - **Manual overrides → Metrics** lets you adjust, hide or supplement readings supplied by selected sources. In the native visual editor preview, click a device to edit it or click a reading to open that specific metric. Outside the editor, metric clicks still open HA more-info.
@@ -60,6 +60,14 @@ Invalid paths, conflicting ports, broken references and cycles produce configura
 Since 0.9.2, `scope: local`, `scope: global` or `scope: both` controls where a device may be placed. Without `scope`, usage is inferred from the existing `local` and `global` blocks (Local if neither exists). For example, `{id: laptop, type: laptop, scope: both, local: {placement: automatic}}` follows the current AP in Local and is available for placement in Global. No schema 2 migration is needed.
 
 Local's table and diagram use the same visible devices. Switch views in the preview without changing the default dashboard view. Sort by column, filter or search, and select a row's name for details and diagnostics. The display menu saves browser preferences per user, dashboard path and building title. Reset restores YAML defaults. The gear uses the native editor for administrators on storage dashboards with a discoverable card path. Otherwise use HA's dashboard editor.
+
+## Device identity and cleanup
+
+New and imported devices use the FRITZ!Box Tools hostname as their local InfraBoard ID when available. Provisional IDs (`id_mode: generated`) can be replaced when a source is selected. Conflicts receive numeric suffixes. Established IDs stay stable during dashboard updates.
+
+Automatic names follow the device's primary integration, independently of source order. Examples include Alexa Devices for speakers, UniFi Network for APs, Proxmox VE for guests and Mobile App for phones. A hostname or ID provides the fallback. The device header is read-only. Edit or restore each field under **Manual overrides → Device identity**. Explicit editor choices are protected from cleanup by `id_mode: manual` and `manual_name: true`.
+
+For existing configurations, open **General → CleanUp Config...**. Review individual ID and name changes, especially older names without manual flags. Applying a name suggestion removes the stored name so it follows HA. Applying an ID change rewrites parent, AP, WAN, local connection and VPN references together. HA registry and entity IDs stay unchanged. Removing defaults and empty entries is optional and requires equivalent parsed settings. Cancel discards the preview.
 
 ## Sources and automatic readings
 
@@ -73,7 +81,7 @@ Local's table and diagram use the same visible devices. Switch views in the prev
 | `unifi` | AP state, clients, tracker MAC, current AP and band. Use `role: wlan` on an actual WLAN device for SSID and total clients, `role: tracker` for tracker selection. |
 | `reolink` | Motion and connectivity if present. A registered Wi-Fi signal sensor, even if disabled, allows automatic UniFi linking. Without it the camera is treated as wired. Configure PoE explicitly. |
 | `asustor` | [kedube](https://github.com/kedube/ha-asustor-nas) volume free GB, volume and disk status. Storage health never determines network status. |
-| `alexa_devices` | Playback and volume percent. Add the FRITZ!Box tracker manually; UniFi can link through it. Idle is not offline. |
+| `alexa_devices` | Device name, playback and volume percent. Unique FRITZ!Box and UniFi trackers can link automatically. Idle is not offline. |
 | `technitiumdns` | [Atlas-Commons](https://github.com/Atlas-Commons/home-assistant-technitiumdns) Queries and Refused counters. |
 | `hassio` | Core update `installed_version`, not the available version. |
 | `omv` | [SlyBase](https://github.com/SlyBase/homeassistant-openmediavault) connected storage free percentage. Select `drive_id` when multiple devices match. Enabled filesystem sensors take priority over disk sensors. Resolve ties under Manual overrides. |

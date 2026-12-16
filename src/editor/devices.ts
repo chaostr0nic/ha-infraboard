@@ -26,7 +26,7 @@ export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=fa
       const list=[...devices];
       for(const d of available.filter(d=>selected.includes(d.id))){
         const type=parent?childType(d)!:'client';
-        const child:Data={id:nextId({...data,devices:list},type),type,sources:[{integration:parent?'proxmoxve':'unifi',device_id:d.id}]};
+        const child:Data={id:nextId({...data,devices:list},type),id_mode:'generated',type,sources:[{integration:parent?'proxmoxve':'unifi',device_id:d.id}]};
         if(parent){
           child.scope=scope(parent).toLowerCase();
           if(parent.local){child.parent=parent.id;child.local={placement:'parent'};}
@@ -138,7 +138,8 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
   const manualKeys=new Set([...live?.out.metrics.map(x=>x.key)??[],...Object.keys(record(metrics.overrides)),...exclude.map(str)]);
   return html`<div class="device-heading"><ha-icon .icon=${live?.icon??icons[str(d.type)]??'mdi:devices'}></ha-icon>
     <div>${live?.name??d.id}<small>${[live?.hostname,live?.ip,live?.mac,live?.status].filter(Boolean).join(' · ')}</small></div></div>
-    <div class="grid">${c.input([...p,'id'],'ID')}${c.input([...p,'name'],'Name')}
+    <div class="grid"><label>ID<input disabled .value=${str(d.id)}></label>
+    <label>${t('Name')}<input disabled .value=${live?.name??str(d.name??d.id)}></label>
     ${c.pick('Type',str(d.type),options(types,t),x=>{prepare([]);set([...p,'type'],x);},false)}</div>
     ${fields.main}
     ${live?html`<h3>${t('Detected automatically')}</h3>
@@ -147,6 +148,22 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
       ${(['ip','hostname','mac'] as const).map(k=>live[k]?html`<div>${live[k]} <small>· ${t(live.origins[k]!)}</small></div>`:nothing)}
       ${live.out.warnings.map(x=>html`<div class="warning">${t(x)}</div>`)}`:nothing}
     <details><summary>${t('Manual overrides')}</summary>
+    <details><summary>${t('Device identity')}</summary>
+      <label>ID<input .value=${str(d.id)} @input=${(e:Event)=>(e.target as HTMLInputElement).setCustomValidity('')}
+        @change=${(e:Event)=>{
+          const el=e.target as HTMLInputElement,id=el.value.trim();
+          if(id!==d.id&&id&&(id==='home'||[...items(data.devices),...items(record(data.local).groups)].some(x=>record(x).id===id))){
+            el.setCustomValidity(t('ID already in use'));el.reportValidity();el.value=str(d.id);return;
+          }
+          set([...p,'id'],id||undefined);
+        }}></label>
+      <small>${t('Automatic')}: ${live?.fritzHostname??t('Generated ID')}</small>
+      <label>${t('Name')}<input .value=${str(d.name)} placeholder=${live?.automaticName??str(d.id)}
+        @change=${(e:Event)=>set([...p,'name'],(e.target as HTMLInputElement).value.trim()||undefined)}></label>
+      <small>${t('Automatic')}: ${live?.automaticName??d.id}</small>
+      <div><button @click=${()=>set([...p,'id'],undefined)}>${t('Restore automatic ID')}</button>
+      <button @click=${()=>set([...p,'name'],undefined)}>${t('Restore automatic name')}</button></div>
+    </details>
     ${fields.manual}
     ${live?.out.omvChoices?c.pick('OMV · File system',str(omv.entity),options(live.out.omvChoices),x=>{
       const next={...omv};

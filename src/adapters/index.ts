@@ -78,6 +78,11 @@ export const adapters:Record<Domain,Adapter>={
   fritz(c){
     const tracker=c.pick('device_tracker',c.config.type==='router');
     if(tracker)c.out.fritz=tracker.entity_id;
+    // FRITZ!Box Tools registers tracked clients with name=device.hostname.
+    // A user-assigned registry alias is only a display name.
+    const original=c.device.name?.trim();
+    if(original&&(c.device.model==='FRITZ!Box Tracked device'||(tracker&&
+      !c.reg.entries(c.device.id).some(e=>e.platform&&e.platform!=='fritz'))))c.out.hostname=original;
     if(c.config.type!=='router')return;
     c.out.internet=automatic(c.read(c.key('is_connected','binary_sensor')));
     c.metric('router.link','DSL',c.key('is_linked','binary_sensor',true));
@@ -191,12 +196,16 @@ export const adapters:Record<Domain,Adapter>={
   }
 };
 
+const preferredName:Record<string,Domain>={
+  router:'fritz',switch:'fritz',desktop:'fritz',laptop:'fritz','access-point':'unifi',
+  speaker:'alexa_devices',camera:'reolink',doorbell:'reolink',ups:'nut',nas:'asustor',
+  server:'proxmoxve',vm:'proxmoxve',container:'proxmoxve',service:'proxmoxve',phone:'mobile_app'
+};
 export function discover(config:DeviceConfig,reg:Registry):Contribution {
   const out:Contribution={metrics:[],warnings:[],links:[],dependencies:new Set()};
   const sources=[...config.sources];
   if(config.auto_links&&sources.length){
     for(const integration of ['fritz','unifi'] as const){
-      if(integration==='fritz'&&sources.some(s=>s.integration==='alexa_devices'))continue;
       if(integration==='unifi'&&(config.type==='desktop'||sources.some(s=>s.integration==='reolink'&&
         !hasWifi(reg.entries(s.device_id,'reolink')))))continue;
       if(sources.some(s=>s.integration===integration && s.role!=='wlan'))continue;
@@ -216,12 +225,20 @@ export function discover(config:DeviceConfig,reg:Registry):Contribution {
       }
     }
   }
+  // Imported WLAN clients may have an application source before a type is chosen.
+  const priority=[preferredName[config.type],'alexa_devices','reolink','nut','asustor','proxmoxve',
+    'mobile_app','technitiumdns','omv','hassio','fritz','unifi'];
+  let nameRank=Infinity;
   for(const s of sources){
     const d=reg.devices.get(s.device_id);
     if(!d || d.disabled_by || !compatible(reg,d,s.integration)){
       out.warnings.push(`${s.integration}: ${d?.disabled_by?'disabled':'missing or incompatible device'} (${s.device_id})`);continue;
     }
-    if(s.role!=='wlan')out.name??=d.name_by_user||d.name||d.model;
+    const rank=priority.indexOf(s.integration),name=d.name_by_user?.trim()||d.name?.trim();
+    if(name&&rank<nameRank&&s.role!=='wlan'&&!(s.integration==='unifi'&&!s.role&&
+      reg.entries(d.id,'unifi').some(e=>keyOf(e)==='wlan_clients'))){
+      out.name=name;nameRank=rank;
+    }
     const ctx=new AdapterContext(reg,d,s,config,out);
     for(const entry of ctx.entries){
       out.dependencies.add(entry.entity_id);

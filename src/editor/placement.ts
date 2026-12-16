@@ -88,7 +88,7 @@ export class PlacementBoard {
     const available=eligible.filter(d=>!d[mode]);
     const add=(key:string)=>{
       const next=structuredClone(data),list=items(next.devices),id=nextId(next,'device');
-      list.push({id,type:key==='mobile'?'phone':key==='automatic'?'client':key.startsWith('parent:')?'service':'server',scope:mode});
+      list.push({id,id_mode:'generated',type:key==='mobile'?'phone':key==='automatic'?'client':key.startsWith('parent:')?'service':'server',scope:mode});
       next.devices=list;
       finish(move(next,mode,[id],key));
       open(list.length-1);
