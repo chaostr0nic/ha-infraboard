@@ -1,4 +1,11 @@
 # Implementation checklist
+## 1.0.3
+- [x] Route rack WAN links below the outer rack to the LAN shaft, preserving rates and direction.
+- [x] Select a television media player and display the active source with optional volume and title.
+- [x] Expire stale FRITZ!Box reachability using a configurable 30–300 second deadline.
+- [x] Remember automatic WLAN associations locally and omit the synthetic Unassigned floor.
+- [ ] Confirm deployed tracker timestamps, media attributes and WLAN roaming after reload.
+
 ## 1.0.2
 - [x] Limit automatic Global magnification on wide cards and adapt panels, links and VPN lanes to card width.
 - [x] Arrange Docker groups side by side where space permits, keeping stack members together.

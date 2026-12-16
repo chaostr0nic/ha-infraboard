@@ -6,8 +6,10 @@ import {Registry} from '../registry.js';
 import {readings} from './metrics.js';
 import {automatic,mapped,statusOf,upsStatus,value,type Status} from './values.js';
 import {bandText,rate} from './telemetry.js';
+import type {LastWlan} from './wlan.js';
 
-function resolveDevice(d:DeviceConfig,reg:Registry,link:Connection|undefined,zones:Map<string,string>){
+function resolveDevice(d:DeviceConfig,reg:Registry,link:Connection|undefined,zones:Map<string,string>,
+  now:number,timeout:number,previous?:LastWlan){
   const out=discover(d,reg),o=d.overrides,states=reg.ha.states;
   const read=(s?:Source)=>s?value(reg.bind(s),states):undefined;
   const status=(s:Mapping)=>mapped(reg.bind(s),states);
@@ -24,13 +26,18 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link:Connection|undefined,zon
   const mac=o.mac??(o.mac_entity?normalizeMac(read(o.mac_entity)):normalizeMac(network('mac'))??out.mac);
   const wlanEvidence=attr(out.unifi,'ap_mac')||attr(out.unifi,'essid')||o.ap_entity||out.suggested==='wlan';
   const autoPlace=d.type==='speaker'||d.type==='phone'||out.suggested==='wlan'||
-    (['client','laptop'].includes(d.type)&&!!(wlanEvidence||d.sources.some(s=>s.integration==='alexa_devices')));
+    (['client','laptop'].includes(d.type)&&!!(wlanEvidence||previous||d.sources.some(s=>s.integration==='alexa_devices')));
   if(!d.local&&d.scope!=='global'&&d.auto_place&&!d.parent&&autoPlace){
     d={...d,local:{connection:'wlan',placement:'automatic',ap_map:{}}};
   }
   const wireless=d.scope!=='global'&&d.type!=='desktop'&&(d.local?.connection?d.local.connection==='wlan':
     !!(link||d.local?.ap||d.local?.placement==='automatic'||(out.suggested!=='poe'&&wlanEvidence)));
-  const networkOnline=o.network_status?status(o.network_status):automatic(attr(wireless?out.unifi:out.fritz))??automatic(attr(wireless?out.fritz:out.unifi));
+  const fritz=automatic(attr(out.fritz)),unifi=automatic(attr(out.unifi));
+  const last=attr(out.fritz,'last_time_reachable');
+  const expiry=fritz===true&&last&&!o.network_status?Date.parse(last)+timeout*1000:NaN;
+  const fritzOffline=!o.network_status&&(expiry<=now||fritz===false);
+  const networkOnline=o.network_status?status(o.network_status):fritzOffline?false:
+    wireless?unifi??fritz:fritz??unifi;
   const location=attr(out.mobile);
   const home=o.presence?status(o.presence):location?location==='home':undefined;
   // Only expose a registered HA zone, never arbitrary location text or GPS attributes.
@@ -44,8 +51,9 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link:Connection|undefined,zon
   let online=o.status?status(o.status):operational?out.status:out.status??(mobile&&networkOnline===false?undefined:networkOnline);
   if(ups&&ups!=='unknown')online=(ups!=='offline')!==!!o.status?.invert;
   if(manualWarning)online=true;
+  if(!o.status&&!mobile&&fritzOffline)online=false;
   if(d.type==='router'){
-    if(!o.status&&internet!==undefined)online=internet||networkOnline!==false;
+    if(!o.status&&internet!==undefined&&!fritzOffline)online=internet||networkOnline!==false;
     if(online===false)internet=false;
   }
   const warning=manualWarning||ups==='warning'||out.warning||(d.type==='router'&&online&&internet===false);
@@ -55,6 +63,18 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link:Connection|undefined,zon
   const apKey=normalizeMac(current)??current;
   const ap=wireless?d.local?.ap??link?.source??(apKey&&d.local && Object.hasOwn(d.local.ap_map,apKey)?d.local.ap_map[apKey]:undefined):undefined;
   if(wireless&&out.unifi&&bandText(attr(out.unifi,'radio')))out.metrics.push({key:'wifi.band',entity:out.unifi,attribute:'radio',label:'Band',literal:bandText(attr(out.unifi,'radio'))});
+  if(d.type==='television'&&d.media_player){
+    const {entity,volume,title}=reg.bind(d.media_player);
+    const state=attr(entity);
+    if(state&&!['off','standby','turning_off'].includes(state)){
+      const german=(reg.ha.language??reg.ha.locale?.language)?.startsWith('de');
+      const source=attr(entity,'source')?'source':'app_name';
+      if(attr(entity,source))out.metrics.push({key:'tv.source',entity,attribute:source,label:german?'Quelle':'Source'});
+      if(volume&&attr(entity,'volume_level'))out.metrics.push({key:'tv.volume',entity,attribute:'volume_level',
+        label:german?'Lautstärke':'Volume',format:'volume'});
+      if(title&&attr(entity,'media_title'))out.metrics.push({key:'tv.title',entity,attribute:'media_title',label:german?'Titel':'Title'});
+    }
+  }
   const metrics=readings(d.metrics,out,reg);
   const origin=(field:string,staticValue?:string,manual?:Source)=>{
     if(staticValue)return 'Manual';
@@ -69,7 +89,8 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link:Connection|undefined,zon
   }
   return {config:d,id:d.id,type:d.type,icon:d.icon,name:d.name??automaticName??d.id,automaticName,identityHostname,hostname,mac,ip,address:ip,domain:o.domain,
     online,running:o.status?online:out.running,status:displayStatus,home,zone,networkOnline,network:o.network?read(o.network):out.network,wireless,
-    ap,apKey,origins,parent:d.local?.group??d.parent,floor:d.local?.floor,readings:metrics,out,
+    ap,apKey,observedAp:false,origins,parent:d.local?.group??d.parent,floor:d.local?.floor,readings:metrics,out,
+    expiresAt:expiry>now?expiry:undefined,
     internet,external:o.external_ip??(o.external_ip_entity?read(o.external_ip_entity):out.external),
     download:o.download??out.download,upload:o.upload??out.upload};
 }
@@ -81,7 +102,7 @@ function ipv4(address:string){
   const parts=address.split('.');
   if(parts.length===4&&parts.every(p=>/^\d{1,3}$/.test(p)&&Number(p)<256))return parts.reduce((v,p)=>v*256+Number(p),0);
 }
-export function resolve(config:CardConfig,reg:Registry){
+export function resolve(config:CardConfig,reg:Registry,history:ReadonlyMap<string,LastWlan>=new Map()){
   const l=config.local,states=reg.ha.states;
   const dependencies=new Set<string>();
   if(config.devices.some(d=>d.scope!=='global'&&d.sources.length&&d.auto_links))for(const e of reg.entities.values()){
@@ -103,7 +124,10 @@ export function resolve(config:CardConfig,reg:Registry){
       for(const key of [id,id.slice(5),label])zones.set(key.toLowerCase(),label);
     }
   }
-  const inventory=config.devices.map(d=>resolveDevice(d,reg,l.connections.find(c=>c.type==='wlan'&&c.target===d.id),zones));
+  const now=Date.now();
+  const inventory=config.devices.map(d=>resolveDevice(d,reg,l.connections.find(c=>c.type==='wlan'&&c.target===d.id),
+    zones,now,config.fritzTimeout,history.get(d.id)));
+  let nextExpiry=Infinity;
   const byId=new Map(inventory.map(d=>[d.id,d]));
   // Flatten legacy Portainer imports in the view, retaining their original YAML and IDs.
   const legacy=new Set(inventory.filter(d=>d.type==='docker-stack'&&d.config.local&&d.config.parent).map(d=>d.id));
@@ -117,6 +141,7 @@ export function resolve(config:CardConfig,reg:Registry){
   const [base,bits]=l.subnet?.split('/')??[];
   const subnet=base&&ipv4(base);
   for(const d of inventory){
+    if(d.expiresAt)nextExpiry=Math.min(nextExpiry,d.expiresAt);
     d.out.dependencies.forEach(id=>dependencies.add(id));
     if(!d.config.local||legacy.has(d.id))continue;
     if(d.ip&&local.some(x=>x!==d&&x.ip===d.ip))d.out.warnings.push('Duplicate IP');
@@ -131,11 +156,21 @@ export function resolve(config:CardConfig,reg:Registry){
       if(matches.length===1)d.ap=matches[0].id;
       else if(matches.length>1)d.out.warnings.push('Ambiguous AP');
     }
-    if(d.ap&&!connections.some(c=>c.type==='wlan'&&c.target===d.id))connections.push({source:d.ap,target:d.id,type:'wlan'});
-    if(!d.ap)d.out.warnings.push('Unresolved AP');
   }
   for(const d of local){
-    if(d.config.local?.placement==='automatic'&&d.ap)d.floor=byId.get(d.ap)?.floor??d.floor;
+    if(!d.wireless)continue;
+    const previous=history.get(d.id);
+    if(d.config.local?.placement==='automatic'){
+      d.observedAp=!!d.ap&&!!d.apKey;
+      if(!d.ap&&previous&&(d.networkOnline!==true||!d.apKey)){
+        d.ap=aps.find(a=>a.id===previous.ap)?.id;
+        if(!d.ap&&l.floors.some(f=>f.id===previous.floor))d.floor=previous.floor;
+      }
+      if(d.ap)d.floor=byId.get(d.ap)?.floor??d.floor;
+      if(!d.address&&d.networkOnline!==true&&!d.config.overrides.ip_entity)d.address=previous?.ip;
+    }
+    if(d.ap&&!connections.some(c=>c.type==='wlan'&&c.target===d.id))connections.push({source:d.ap,target:d.id,type:'wlan'});
+    if(!d.ap)d.out.warnings.push('Unresolved AP');
   }
   const hidden=new Set(local.filter(d=>d.wireless&&!config.offline&&(d.networkOnline??d.online)===false).map(d=>d.id));
   for(const d of local){
@@ -147,13 +182,6 @@ export function resolve(config:CardConfig,reg:Registry){
     d.floor=node.floor;
   }
   const devices=local.filter(d=>!hidden.has(d.id));
-  const floors=[...l.floors];
-  if(devices.some(d=>!d.floor)){
-    let id='unassigned';
-    while(floors.some(f=>f.id===id))id+='_';
-    floors.push({id,label:'Unassigned'});
-    for(const d of devices)if(!d.floor)d.floor=id;
-  }
   const counts={online:local.filter(d=>d.online===true).length,offline:local.filter(d=>d.online===false).length,
     aps:aps.length,wlan:local.filter(d=>d.wireless).length,lan:local.filter(d=>!d.wireless&&!d.config.parent).length};
   function measure(source?:RateSource){
@@ -164,7 +192,17 @@ export function resolve(config:CardConfig,reg:Registry){
   const router=l.wan?byId.get(l.wan.source):undefined;
   const wan=l.wan&&{...l.wan,download:router?.download,upload:router?.upload};
   const visible=new Set(devices.map(d=>d.id));
-  return {...l,config,reg,dependencies,inventory,byId,devices,floors,counts,router,wan,wanOnline:router?.internet,wanRates:wan&&rates(wan),
+  return {...l,config,reg,dependencies,inventory,byId,devices,nextExpiry,counts,router,wan,wanOnline:router?.internet,wanRates:wan&&rates(wan),
     connections:connections.filter(c=>visible.has(c.source)&&visible.has(c.target)),traffic:new Map(connections.map(c=>[c,rates(c)]))};
 }
 export type Resolved=ReturnType<typeof resolve>;
+
+// A single deadline per card replaces polling and is rescheduled on fresh HA data.
+export class ReachabilityTimer {
+  private timer?:number;
+  constructor(private refresh:()=>void){}
+  schedule(deadline=Infinity){
+    window.clearTimeout(this.timer);
+    if(Number.isFinite(deadline))this.timer=window.setTimeout(this.refresh,Math.min(2147483647,Math.max(0,deadline-Date.now())));
+  }
+}

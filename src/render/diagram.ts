@@ -164,7 +164,7 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
       <rect x="-13" y="-13" width="26" height="26" rx="5" fill="transparent"/>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <circle cx="10" cy="-9" r="3" class=${`status-dot ${g.wan.online===undefined?'unknown':g.wan.online?'online':'offline'}`}/>
-      <text y="-16" font-size=${10*g.scale} text-anchor="middle">${internetLabel}</text>
+      <text x=${g.wan.underRack?Math.max(0,8+19*g.scale-g.wan.x):0} y="-16" font-size=${10*g.scale} text-anchor="middle">${internetLabel}</text>
       ${g.wan.online===false ? nothing : [g.wanRates?.download,g.wanRates?.upload].map((r,i)=>r ?
         svg`<text x=${g.wan!.middle-g.wan!.x} y=${i?-6:-19-13*g.extra} font-size=${10*g.scale} text-anchor="middle">${i?'↑':'↓'} ${r.text}</text>` : nothing)}
       <text x=${g.wan.middle-g.wan.x} y=${16+9*g.extra} style="fill:var(--infraboard-wan,#d97706)" font-size=${9*g.scale} text-anchor="middle">${g.wan.label}</text></g>` : nothing}

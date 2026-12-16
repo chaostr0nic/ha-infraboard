@@ -59,7 +59,17 @@ Invalid paths, conflicting ports, broken references and cycles produce configura
 
 Since 0.9.2, `scope: local`, `scope: global` or `scope: both` controls where a device may be placed. Without `scope`, usage is inferred from the existing `local` and `global` blocks (Local if neither exists). For example, `{id: laptop, type: laptop, scope: both, local: {placement: automatic}}` follows the current AP in Local and is available for placement in Global. No schema 2 migration is needed.
 
-**Local | Table | Global** are independent tabs. Local and Table share the same visible devices. Table sorts by numeric IP, with missing addresses last and names breaking ties. Local uses this order within each access point and for unassigned wireless clients. Click a heading to sort, filter or search, and expand a row for readings, diagnostics and fields hidden on narrow screens. **Columns** and display preferences are saved in the browser per user, dashboard path and building title. Switch views in the preview without changing the default dashboard view. The gear uses the native editor for administrators on storage dashboards with a discoverable card path. Otherwise use HA's dashboard editor.
+**Local | Table | Global** are independent tabs. Table includes local clients without a known floor and sorts by numeric IP, with missing addresses last and names breaking ties. Local uses this order within each access point and for unassigned wireless clients. Click a heading to sort, filter or search, and expand a row for readings, diagnostics and fields hidden on narrow screens. **Columns** and display preferences are saved in the browser per user, dashboard path and building title. Switch views in the preview without changing the default dashboard view. The gear uses the native editor for administrators on storage dashboards with a discoverable card path. Otherwise use HA's dashboard editor.
+
+When the router is inside a rack, its WAN link runs around the outer rack and below it to the Internet globe aligned with the LAN cable bundle.
+
+### FRITZ!Box reachability
+
+**General → Network settings** sets `general.fritz_timeout` in seconds (30–300, default 60). For selected or automatically linked FRITZ!Box trackers, `not_home` or a `home` state with an expired `last_time_reachable` means offline. A missing or unreadable timestamp leaves the tracker state in effect. The browser schedules the next expiry without polling. Manual status mappings take precedence. Mobile location is independent of network presence.
+
+### Television sources
+
+On a **Television**, select a **Media player** from Home Assistant. The active `source` (or `app_name` when absent) appears as `tv.source`. Volume and media title are opt-in. Media readings disappear when the player is off, on standby or unavailable. The player does not determine network status. In YAML, set `media_player` on the device to an entity ID or a mapping with `entity` and optional `volume: true` and `title: true`.
 
 ### Font size
 
@@ -162,7 +172,9 @@ Unavailable or missing readings never become zero. An explicit status list may m
 
 The editor shows stable metric keys. Override labels, display units, attributes or the entire source. A replacement entity supplies its own values; changing a unit label alone does not convert it. A custom reading for the same entity and attribute replaces a duplicate.
 
-Use `local: {placement: automatic, connection: wlan}` to follow `ap_mac`, optionally with a fallback `floor`. Set AP `overrides.mac` or `overrides.macs` for additional BSSIDs, `overrides.ap_entity` on the client for a custom binding, and `local.ap_map` for manual mapping to AP IDs. A fixed `floor` can still show the live AP. Unmatched devices without a fallback appear under Unassigned. With `global: {placement: mobile}`, Home contains the device only while home. Away and unknown locations have separate groups. Local WLAN absence alone does not make a mobile device offline.
+Use `local: {placement: automatic, connection: wlan}` to follow `ap_mac`, optionally with a fallback `floor`. Set AP `overrides.mac` or `overrides.macs` for additional BSSIDs, `overrides.ap_entity` on the client for a custom binding, and `local.ap_map` for manual mapping to AP IDs. A fixed `floor` can still show the live AP. With `global: {placement: mobile}`, Home contains the device only while home. Away and unknown locations have separate groups. Local WLAN absence alone does not make a mobile device offline.
+
+Enable **Show offline WLAN devices** to keep disconnected clients visible. The browser remembers the last observed AP, floor and IP for automatic clients per HA user, dashboard path and building. If the current AP is missing while disconnected or unknown, the diagram uses the remembered AP, then the last valid floor or configured fallback. Clients with no known floor remain in Table instead of creating an extra floor. Each browser needs to observe the connection first.
 
 Since 0.9.4, locally eligible speakers, phones, Wi-Fi cameras and clients or laptops with WLAN evidence can follow the AP without an explicit placement. Removing a local placement sets `auto_place: false` to keep it unplaced. Desktops always use LAN and skip automatic UniFi linking. Explicit integration sources remain available.
 

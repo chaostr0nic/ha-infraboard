@@ -2,7 +2,8 @@ import {LitElement,html,nothing} from 'lit';
 import {styleMap} from 'lit/directives/style-map.js';
 import {parseCard,type CardConfig} from './config/card.js';
 import {Registry,RegistryAccess,type HA} from './registry.js';
-import {resolve,type Resolved} from './state/resolve.js';
+import {ReachabilityTimer,resolve,type Resolved} from './state/resolve.js';
+import {WlanHistory} from './state/wlan.js';
 import {layout} from './layout/building.js';
 import {diagram,styles} from './render/diagram.js';
 import {resolveTopology} from './state/topology.js';
@@ -23,6 +24,8 @@ export class InfraBoardCard extends LitElement {
   private ha:HA={states:{}};
   private registry=new RegistryAccess(()=>this.refresh());
   private model?:Resolved;
+  private wlanHistory=new WlanHistory();
+  private reachability=new ReachabilityTimer(()=>this.refresh());
   // hui-card assigns a boolean to `preview`, including after connectedCallback.
   declare preview?:boolean;
   private previewLink?:ReturnType<typeof attachPreview>;
@@ -88,6 +91,7 @@ export class InfraBoardCard extends LitElement {
     this.refresh();
   }
   disconnectedCallback(){
+    this.reachability.schedule();
     this.resize.disconnect();this.observedScene=undefined;
     if(this.expanded)this.closeOverlay();
     this.localZoom.attach();this.globalZoom.attach();
@@ -140,7 +144,9 @@ export class InfraBoardCard extends LitElement {
     this.model=resolve({...c,offline:o.offline??c.offline,animations:o.animations??c.animations,
       local:{...c.local,show_address:o.address??c.local.show_address,show_connections:o.connections??c.local.show_connections,
         roof:o.roof===false?[]:o.roof&&!c.local.roof.length?['online','offline','lan','wlan','aps']:c.local.roof}},
-      new Registry(this.ha,this.registry.snapshot()));
+      new Registry(this.ha,this.registry.snapshot()),this.wlanHistory.read(c,this.ha.user?.id));
+    this.wlanHistory.remember(this.model,!!this.previewLink);
+    this.reachability.schedule(this.model.nextExpiry);
     this.requestUpdate();
   }
   private editPath(){

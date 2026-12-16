@@ -189,6 +189,9 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
   const collator=new Intl.Collator(c.ha.language??c.ha.locale?.language??'en',{sensitivity:'base'});
   const types=Object.keys(icons).filter(x=>x!=='docker-stack').sort((a,b)=>collator.compare(t(a),t(b)));
   const fields=sourceFields(c,i,d,live,extra,prepare);
+  const player=typeof d.media_player==='string'?{entity:d.media_player}:record(d.media_player);
+  const playerPath=[...p,'media_player'];
+  const playerId=c.registry.bind({entity:str(player.entity),registry_id:str(player.registry_id)}).entity||str(player.entity);
   const omv=record(record(metrics.overrides)['omv.free']);
   const metricFields=(path:Path)=>html`${c.input([...path,'label'],'Label')}${c.input([...path,'unit'],'Unit')}`;
   const manualKeys=new Set([...live?.out.metrics.map(x=>x.key)??[],...Object.keys(record(metrics.overrides)),...exclude.map(str)]);
@@ -198,6 +201,16 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
     <label>${t('Name')}<input disabled .value=${live?.name??str(d.name??d.id)}></label>
     ${c.pick('Type',str(d.type),options(types,t),x=>{prepare([]);set([...p,'type'],x);},false)}</div>
     ${fields.main}
+    ${d.type==='television'?html`
+      ${c.entity(playerId,'Media player',id=>{
+        if(!id){set(playerPath);return;}
+        const next:Data={...player,entity:id};
+        const stable=c.registry.entities.get(id)?.id;
+        if(stable)next.registry_id=stable;else delete next.registry_id;
+        set(playerPath,next);
+      },'media_player')}
+      ${playerId?html`${c.toggle([...playerPath,'volume'],'Show volume',false)}
+        ${c.toggle([...playerPath,'title'],'Show media title',false)}`:nothing}`:nothing}
     ${live?html`<h3>${t('Detected automatically')}</h3>
       ${live.out.mobile||live.config.global?.placement==='mobile'?html`<div>${zoneLabel(live,t)}</div>`:nothing}
       ${[live.out.fritz,live.out.unifi,live.out.suggested,live.ap].filter(Boolean).join(' · ')}

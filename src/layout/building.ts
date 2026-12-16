@@ -36,10 +36,10 @@ export function layout(model: Resolved,availableWidth=0) {
   const floors: Frame[] = [], groups: Frame[] = [];
   const paths: { d: string; ink: Ink; flow?:'forward'|'reverse'; reversed?:boolean; link?:Resolved['connections'][number] }[] = [];
   const addPath = (d: string, ink: Ink = 'lan') => paths.push({ d, ink });
-  const devices = model.devices;
+  const devices = model.devices.filter(d=>d.floor);
   const byId = new Map(devices.map(d => [d.id, d]));
   const priority = (type?: string) => type === 'switch' ? 2 : type === 'access-point' ? 1 : 0;
-  const connections = model.connections.map(c => {
+  const connections = model.connections.filter(c=>byId.has(c.source)&&byId.has(c.target)).map(c => {
     if (c.type === 'lan' && priority(byId.get(c.target)?.type) > priority(byId.get(c.source)?.type)) {
       return { ...c, link:c, source: c.target, target: c.source, reversed:true };
     }
@@ -148,6 +148,8 @@ export function layout(model: Resolved,availableWidth=0) {
   const roofHeight=(model.roof.length ? 91 : 65)+40*extra;
   let top = roofHeight;
   const waves: { x: number; y: number; active:boolean }[] = [];
+  let wanRack:Frame|undefined;
+  const wanClearance=38+24*extra;
   for (const floor of model.floors) {
     let y = top+25+14*extra, wirelessY = y;
     const members = devices.filter(d => d.floor === floor.id && !d.parent);
@@ -195,7 +197,13 @@ export function layout(model: Resolved,availableWidth=0) {
     let end = Math.max(y+3, wirelessY+8, top+(floor.min_height ?? 80));
     for (const rack of racks) {
       const rackTop = Math.max(y, wirelessY) + 10;
-      y = rackTop + group(rack.id, rack.name, left, rackTop, wiredRight).h + 5;
+      const frame=group(rack.id, rack.name, left, rackTop, wiredRight);
+      y=rackTop+frame.h+5;
+      const router=model.show_connections&&model.wan&&rows.get(model.wan.source);
+      if(router&&router.y>=rackTop&&router.y+router.h<=rackTop+frame.h){
+        wanRack=frame;
+        y+=wanClearance+22+10*extra;
+      }
       end = Math.max(end, y+6);
     }
     if (model.show_connections && (model.wan?.download || model.wan?.upload) &&
@@ -234,25 +242,22 @@ export function layout(model: Resolved,availableWidth=0) {
   }
   const router = model.wan && rows.get(model.wan.source);
   function routeWan(source:Row, label:string) {
-    // Outer frames are added first, so nested sources also clear the whole rack.
-    const rack = groups.find(f=>source.y>=f.y && source.y+source.h<=f.y+f.h && source.x>=f.x && source.x<f.x+f.w);
-    const x=width-30, startY=center(source)-4;
-    let y=startY;
-    if (rack) {
-      for (const r of rows.values()) {
-        if (r.y>=rack.y && r.y+r.h<=rack.y+rack.h && r.x>=rack.x && r.x<rack.x+rack.w) y=Math.max(y,center(r));
-      }
-    }
+    const rack=wanRack;
+    const shaftCenter=shaftLinks.length?17+(shaftLinks.length-1)*2.5:left/2;
+    const x=rack?shaftCenter:width-30, startY=center(source)-4;
+    let y=rack?rack.y+rack.h+wanClearance:startY;
     const floor=floors.find(f=>source.y>=f.y && source.y<f.y+f.h);
     const detour=!rack && floor && (model.wan?.download || model.wan?.upload);
     if (detour && floor) y=floor.y+floor.h-22;
     const bend=rack ? rack.x+rack.w+14 : detour ? wiredRight+14 : source.x+source.w;
-    const middle=(bend+x-13)/2;
+    const direction=rack?-1:1;
+    const finish=x-direction*13;
+    const middle=(bend+finish)/2;
     const start=`M${source.x+source.w} ${startY}` + (rack || detour ? ` H${bend} V${y}` : '');
-    const gap=model.wanOnline===false ? ` H${middle-10} M${middle+10} ${y}` : '';
-    const d=`${start}${gap} H${x-13}`;
+    const gap=model.wanOnline===false ? ` H${middle-direction*10} M${middle+direction*10} ${y}` : '';
+    const d=`${start}${gap} H${finish}`;
     addPath(d,'wan');
-    return {x,y,label,middle,d,online:model.wanOnline};
+    return {x,y,label,middle,d,online:model.wanOnline,underRack:!!rack};
   }
   const wan = router && model.wan ? routeWan(router,model.wan.label) : undefined;
   return { width, height: top+8, labelX: left-4, title: model.title, floors, groups, rows: [...rows.values()],

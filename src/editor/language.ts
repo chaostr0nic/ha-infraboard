@@ -1,4 +1,6 @@
 const german:Record<string,string>={
+  'FRITZ!Box reachability timeout':'FRITZ!Box-Erreichbarkeits-Timeout',
+  'Media player':'Mediaplayer','Show volume':'Lautstärke anzeigen','Show media title':'Medientitel anzeigen',
   Appearance:'Darstellung','Font size':'Schriftgröße',
   'Wi-Fi':'WLAN',Cellular:'Mobilfunk',Battery:'Akku',Charging:'Wird geladen',
   'Zoom in':'Vergrößern','Zoom out':'Verkleinern','Reset zoom':'Zoom zurücksetzen',

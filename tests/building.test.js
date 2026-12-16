@@ -25,14 +25,17 @@ test('approved home fixture preserves floor, rack, cable and WAN geometry', () =
     const r=scene.rows.find(r=>r.device.id===id);
     return Math.floor(r.y+r.h/2);
   };
-  assert.deepEqual([scene.wan.x,scene.wan.y,scene.wan.label], [581,center('unifi'),'Kupfer / DSL']);
+  const basement=scene.floors.at(-1);
+  assert.equal(scene.wan.label,'Kupfer / DSL');
+  assert.equal(scene.wan.x,32); // Center of the seven LAN lanes in this fixture.
+  assert.ok(scene.wan.y>rack.y+rack.h && scene.wan.y+16<basement.y+basement.h);
   const cables = scene.paths.filter(p => p.d.startsWith('M75 ')).map(p => p.d);
   const switchY=center('switch');
   assert.deepEqual(cables,['ap-dg','nas','ap-og','ho-og','ap-eg','doorbell','ap-kg'].map((id,i)=>
     `M75 ${switchY-6+2*i} H${17+5*i} V${center(id)} H62`));
   assert.deepEqual(scene.paths.filter(p => p.d.startsWith('M339 ')).map(p => p.d), [
     `M339 ${switchY-5} H344 V${center('router')+5} H339`, `M339 ${switchY+5} H344 V${center('ups')} H339`,
-    `M339 ${switchY} H349 V${center('proxmox')} H339`, `M339 ${center('router')-4} H376 V${scene.wan.y} H568`
+    `M339 ${switchY} H349 V${center('proxmox')} H339`, `M339 ${center('router')-4} H376 V${scene.wan.y} H45`
   ]);
   assert.equal(scene.rows.length, home().devices.length);
   assert.ok(scene.rows.every(r => r.device.online === undefined));
@@ -47,7 +50,10 @@ test('roaming, unresolved APs, normalized aliases and fixed overrides',()=>{
   const run=()=>resolve(parseCard(config),new Registry({states:{'sensor.ap':state('aabbccddeeff'),'binary_sensor.wifi':state('on')}}));
   assert.equal(run().byId.get('mobile').floor,'DG');
   config.devices.find(d=>d.id==='ap-og').overrides.macs=['aa-bb-cc-dd-ee-ff'];
-  assert.equal(run().byId.get('mobile').floor,'unassigned');
+  const unresolved=run();
+  assert.equal(unresolved.byId.get('mobile').floor,undefined);
+  assert.ok(unresolved.devices.some(d=>d.id==='mobile'));
+  assert.ok(!layout(unresolved).rows.some(r=>r.device.id==='mobile'));
   phone.local.ap_map={'aa-bb-cc-dd-ee-ff':'ap-og'};
   assert.equal(run().byId.get('mobile').floor,'OG');
   phone.local={placement:'fixed',floor:'EG',connection:'wlan'};

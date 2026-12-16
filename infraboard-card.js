@@ -185,6 +185,7 @@ const integrations = {
 };
 const defaultColors = { lan: '#3788d8', poe: '#facc15', wlan: '#8995a5', wan: '#d97706', online: '#42e58b', offline: '#ff6363', unknown: '#8995a5' };
 const fontScaleRange = { min: 80, max: 150, step: 5, initial: 100 };
+const fritzTimeoutRange = { min: 30, max: 300, initial: 60 };
 function fields(input, path, keys) {
     const obj = object(input, path);
     for (const key of Object.keys(obj))
@@ -231,7 +232,7 @@ function metrics(input, path) {
         custom: list(m.custom ?? [], path + '.custom').map((v, i) => parse(v, `${path}.custom[${i}]`)) };
 }
 function device(raw, i) {
-    const p = `devices[${i}]`, d = fields(raw, p, 'id id_mode name manual_name type icon parent sources auto_links auto_place overrides metrics local global scope');
+    const p = `devices[${i}]`, d = fields(raw, p, 'id id_mode name manual_name type icon parent sources media_player auto_links auto_place overrides metrics local global scope');
     const scope = choice(d.scope ?? (d.global ? d.local ? 'both' : 'global' : 'local'), p + '.scope', ['local', 'global', 'both']);
     if (scope === 'local' && d.global !== undefined || scope === 'global' && d.local !== undefined)
         fail(p + '.scope', 'placement outside device scope');
@@ -263,6 +264,14 @@ function device(raw, i) {
             hostname: opt('hostname'), domain: opt('domain'), status: m('status'), internet: m('internet'), presence: m('presence'), network_status: m('network_status'),
             ip_entity: source('ip_entity'), hostname_entity: source('hostname_entity'), mac_entity: source('mac_entity'), ap_entity: source('ap_entity'), external_ip: opt('external_ip'),
             external_ip_entity: source('external_ip_entity'), network: source('network'), download: rate$1(o.download, p + '.download'), upload: rate$1(o.upload, p + '.upload') } };
+    if (d.media_player !== undefined) {
+        const path = p + '.media_player';
+        const player = typeof d.media_player === 'string' ? { entity: d.media_player } : fields(d.media_player, path, 'entity registry_id volume title');
+        const ref = bindings().source(player, path);
+        if (!/^media_player\.[a-z0-9_]+$/.test(ref.entity))
+            fail(path, 'expected media_player entity');
+        result.media_player = { ...ref, volume: flag(player.volume, path + '.volume'), title: flag(player.title, path + '.title') };
+    }
     if (d.local !== undefined) {
         const l = fields(d.local, p + '.local', 'floor group placement connection ap ap_map');
         const ap_map = Object.fromEntries(Object.entries(object(l.ap_map ?? {}, p + '.ap_map')).map(([k, v]) => [normalizeMac(k) ?? k, text(v, p + '.ap_map')]));
@@ -286,7 +295,10 @@ function parseCard(input) {
     if (raw.views !== undefined || raw.schema !== 2)
         fail('schema', 'InfraBoard 0.9 requires schema: 2 and a central devices list. Convert 0.8 views manually; see README.');
     const c = fields(raw, 'config', 'type schema devices general appearance local global grid_options layout_options visibility card_mod view_layout');
-    const general = fields(c.general ?? {}, 'general', 'default_view language animations');
+    const general = fields(c.general ?? {}, 'general', 'default_view language animations fritz_timeout');
+    const fritzTimeout = general.fritz_timeout ?? fritzTimeoutRange.initial;
+    if (typeof fritzTimeout !== 'number' || !Number.isInteger(fritzTimeout) || fritzTimeout < fritzTimeoutRange.min || fritzTimeout > fritzTimeoutRange.max)
+        fail('general.fritz_timeout', 'expected 30–300 seconds');
     const a = fields(c.appearance ?? {}, 'appearance', 'colors font_scale show_address show_connections show_offline_wlan');
     const { min, max, step, initial } = fontScaleRange;
     const percent = a.font_scale ?? initial;
@@ -429,7 +441,7 @@ function parseCard(input) {
         return { source, target, name: optional(v.name, p + '.name') ?? 'VPN', status: status(v.status, p + '.status') };
     });
     return { devices, colors, defaultView: choice(general.default_view ?? 'local', 'default_view', ['local', 'table', 'global']),
-        animations: flag(general.animations, 'animations', true), fontScale: percent / 100,
+        animations: flag(general.animations, 'animations', true), fontScale: percent / 100, fritzTimeout,
         offline: flag(a.show_offline_wlan, 'show_offline_wlan'), global: { name: optional(global.name, 'global.name') ?? 'Global', home: { enabled, name: optional(home.name, 'home.name') ?? 'Home' }, connections: vpn },
         local: { title: optional(l.name, 'local.name') ?? 'HOME NETWORK', subnet: optional(l.subnet, 'subnet'), floors, groups, connections, wan,
             roof: counters.filter(key => flag(roof[key], 'roof.' + key)), lan_width: width('lan_width'), wlan_width: width('wlan_width'),
@@ -1154,7 +1166,7 @@ function bandText(raw) {
         return '6 GHz';
 }
 
-function resolveDevice(d, reg, link, zones) {
+function resolveDevice(d, reg, link, zones, now, timeout, previous) {
     const out = discover(d, reg), o = d.overrides, states = reg.ha.states;
     const read = (s) => s ? value(reg.bind(s), states) : undefined;
     const status = (s) => mapped(reg.bind(s), states);
@@ -1170,13 +1182,18 @@ function resolveDevice(d, reg, link, zones) {
     const mac = o.mac ?? (o.mac_entity ? normalizeMac(read(o.mac_entity)) : normalizeMac(network('mac')) ?? out.mac);
     const wlanEvidence = attr(out.unifi, 'ap_mac') || attr(out.unifi, 'essid') || o.ap_entity || out.suggested === 'wlan';
     const autoPlace = d.type === 'speaker' || d.type === 'phone' || out.suggested === 'wlan' ||
-        (['client', 'laptop'].includes(d.type) && !!(wlanEvidence || d.sources.some(s => s.integration === 'alexa_devices')));
+        (['client', 'laptop'].includes(d.type) && !!(wlanEvidence || previous || d.sources.some(s => s.integration === 'alexa_devices')));
     if (!d.local && d.scope !== 'global' && d.auto_place && !d.parent && autoPlace) {
         d = { ...d, local: { connection: 'wlan', placement: 'automatic', ap_map: {} } };
     }
     const wireless = d.scope !== 'global' && d.type !== 'desktop' && (d.local?.connection ? d.local.connection === 'wlan' :
         !!(link || d.local?.ap || d.local?.placement === 'automatic' || (out.suggested !== 'poe' && wlanEvidence)));
-    const networkOnline = o.network_status ? status(o.network_status) : automatic(attr(wireless ? out.unifi : out.fritz)) ?? automatic(attr(wireless ? out.fritz : out.unifi));
+    const fritz = automatic(attr(out.fritz)), unifi = automatic(attr(out.unifi));
+    const last = attr(out.fritz, 'last_time_reachable');
+    const expiry = fritz === true && last && !o.network_status ? Date.parse(last) + timeout * 1000 : NaN;
+    const fritzOffline = !o.network_status && (expiry <= now || fritz === false);
+    const networkOnline = o.network_status ? status(o.network_status) : fritzOffline ? false :
+        wireless ? unifi ?? fritz : fritz ?? unifi;
     const location = attr(out.mobile);
     const home = o.presence ? status(o.presence) : location ? location === 'home' : undefined;
     // Only expose a registered HA zone, never arbitrary location text or GPS attributes.
@@ -1192,8 +1209,10 @@ function resolveDevice(d, reg, link, zones) {
         online = (ups !== 'offline') !== !!o.status?.invert;
     if (manualWarning)
         online = true;
+    if (!o.status && !mobile && fritzOffline)
+        online = false;
     if (d.type === 'router') {
-        if (!o.status && internet !== undefined)
+        if (!o.status && internet !== undefined && !fritzOffline)
             online = internet || networkOnline !== false;
         if (online === false)
             internet = false;
@@ -1207,6 +1226,21 @@ function resolveDevice(d, reg, link, zones) {
     const ap = wireless ? d.local?.ap ?? link?.source ?? (apKey && d.local && Object.hasOwn(d.local.ap_map, apKey) ? d.local.ap_map[apKey] : undefined) : undefined;
     if (wireless && out.unifi && bandText(attr(out.unifi, 'radio')))
         out.metrics.push({ key: 'wifi.band', entity: out.unifi, attribute: 'radio', label: 'Band', literal: bandText(attr(out.unifi, 'radio')) });
+    if (d.type === 'television' && d.media_player) {
+        const { entity, volume, title } = reg.bind(d.media_player);
+        const state = attr(entity);
+        if (state && !['off', 'standby', 'turning_off'].includes(state)) {
+            const german = (reg.ha.language ?? reg.ha.locale?.language)?.startsWith('de');
+            const source = attr(entity, 'source') ? 'source' : 'app_name';
+            if (attr(entity, source))
+                out.metrics.push({ key: 'tv.source', entity, attribute: source, label: german ? 'Quelle' : 'Source' });
+            if (volume && attr(entity, 'volume_level'))
+                out.metrics.push({ key: 'tv.volume', entity, attribute: 'volume_level',
+                    label: german ? 'Lautstärke' : 'Volume', format: 'volume' });
+            if (title && attr(entity, 'media_title'))
+                out.metrics.push({ key: 'tv.title', entity, attribute: 'media_title', label: german ? 'Titel' : 'Title' });
+        }
+    }
     const metrics = readings(d.metrics, out, reg);
     const origin = (field, staticValue, manual) => {
         if (staticValue)
@@ -1226,7 +1260,8 @@ function resolveDevice(d, reg, link, zones) {
     }
     return { config: d, id: d.id, type: d.type, icon: d.icon, name: d.name ?? automaticName ?? d.id, automaticName, identityHostname, hostname, mac, ip, address: ip, domain: o.domain,
         online, running: o.status ? online : out.running, status: displayStatus, home, zone, networkOnline, network: o.network ? read(o.network) : out.network, wireless,
-        ap, apKey, origins, parent: d.local?.group ?? d.parent, floor: d.local?.floor, readings: metrics, out,
+        ap, apKey, observedAp: false, origins, parent: d.local?.group ?? d.parent, floor: d.local?.floor, readings: metrics, out,
+        expiresAt: expiry > now ? expiry : undefined,
         internet, external: o.external_ip ?? (o.external_ip_entity ? read(o.external_ip_entity) : out.external),
         download: o.download ?? out.download, upload: o.upload ?? out.upload };
 }
@@ -1238,7 +1273,7 @@ function ipv4(address) {
     if (parts.length === 4 && parts.every(p => /^\d{1,3}$/.test(p) && Number(p) < 256))
         return parts.reduce((v, p) => v * 256 + Number(p), 0);
 }
-function resolve(config, reg) {
+function resolve(config, reg, history = new Map()) {
     const l = config.local, states = reg.ha.states;
     const dependencies = new Set();
     if (config.devices.some(d => d.scope !== 'global' && d.sources.length && d.auto_links))
@@ -1266,7 +1301,9 @@ function resolve(config, reg) {
                 zones.set(key.toLowerCase(), label);
         }
     }
-    const inventory = config.devices.map(d => resolveDevice(d, reg, l.connections.find(c => c.type === 'wlan' && c.target === d.id), zones));
+    const now = Date.now();
+    const inventory = config.devices.map(d => resolveDevice(d, reg, l.connections.find(c => c.type === 'wlan' && c.target === d.id), zones, now, config.fritzTimeout, history.get(d.id)));
+    let nextExpiry = Infinity;
     const byId = new Map(inventory.map(d => [d.id, d]));
     // Flatten legacy Portainer imports in the view, retaining their original YAML and IDs.
     const legacy = new Set(inventory.filter(d => d.type === 'docker-stack' && d.config.local && d.config.parent).map(d => d.id));
@@ -1281,6 +1318,8 @@ function resolve(config, reg) {
     const [base, bits] = l.subnet?.split('/') ?? [];
     const subnet = base && ipv4(base);
     for (const d of inventory) {
+        if (d.expiresAt)
+            nextExpiry = Math.min(nextExpiry, d.expiresAt);
         d.out.dependencies.forEach(id => dependencies.add(id));
         if (!d.config.local || legacy.has(d.id))
             continue;
@@ -1302,14 +1341,27 @@ function resolve(config, reg) {
             else if (matches.length > 1)
                 d.out.warnings.push('Ambiguous AP');
         }
+    }
+    for (const d of local) {
+        if (!d.wireless)
+            continue;
+        const previous = history.get(d.id);
+        if (d.config.local?.placement === 'automatic') {
+            d.observedAp = !!d.ap && !!d.apKey;
+            if (!d.ap && previous && (d.networkOnline !== true || !d.apKey)) {
+                d.ap = aps.find(a => a.id === previous.ap)?.id;
+                if (!d.ap && l.floors.some(f => f.id === previous.floor))
+                    d.floor = previous.floor;
+            }
+            if (d.ap)
+                d.floor = byId.get(d.ap)?.floor ?? d.floor;
+            if (!d.address && d.networkOnline !== true && !d.config.overrides.ip_entity)
+                d.address = previous?.ip;
+        }
         if (d.ap && !connections.some(c => c.type === 'wlan' && c.target === d.id))
             connections.push({ source: d.ap, target: d.id, type: 'wlan' });
         if (!d.ap)
             d.out.warnings.push('Unresolved AP');
-    }
-    for (const d of local) {
-        if (d.config.local?.placement === 'automatic' && d.ap)
-            d.floor = byId.get(d.ap)?.floor ?? d.floor;
     }
     const hidden = new Set(local.filter(d => d.wireless && !config.offline && (d.networkOnline ?? d.online) === false).map(d => d.id));
     for (const d of local) {
@@ -1322,16 +1374,6 @@ function resolve(config, reg) {
         d.floor = node.floor;
     }
     const devices = local.filter(d => !hidden.has(d.id));
-    const floors = [...l.floors];
-    if (devices.some(d => !d.floor)) {
-        let id = 'unassigned';
-        while (floors.some(f => f.id === id))
-            id += '_';
-        floors.push({ id, label: 'Unassigned' });
-        for (const d of devices)
-            if (!d.floor)
-                d.floor = id;
-    }
     const counts = { online: local.filter(d => d.online === true).length, offline: local.filter(d => d.online === false).length,
         aps: aps.length, wlan: local.filter(d => d.wireless).length, lan: local.filter(d => !d.wireless && !d.config.parent).length };
     function measure(source) {
@@ -1342,8 +1384,73 @@ function resolve(config, reg) {
     const router = l.wan ? byId.get(l.wan.source) : undefined;
     const wan = l.wan && { ...l.wan, download: router?.download, upload: router?.upload };
     const visible = new Set(devices.map(d => d.id));
-    return { ...l, config, reg, dependencies, inventory, byId, devices, floors, counts, router, wan, wanOnline: router?.internet, wanRates: wan && rates(wan),
+    return { ...l, config, reg, dependencies, inventory, byId, devices, nextExpiry, counts, router, wan, wanOnline: router?.internet, wanRates: wan && rates(wan),
         connections: connections.filter(c => visible.has(c.source) && visible.has(c.target)), traffic: new Map(connections.map(c => [c, rates(c)])) };
+}
+// A single deadline per card replaces polling and is rescheduled on fresh HA data.
+class ReachabilityTimer {
+    refresh;
+    timer;
+    constructor(refresh) {
+        this.refresh = refresh;
+    }
+    schedule(deadline = Infinity) {
+        window.clearTimeout(this.timer);
+        if (Number.isFinite(deadline))
+            this.timer = window.setTimeout(this.refresh, Math.min(2147483647, Math.max(0, deadline - Date.now())));
+    }
+}
+
+function identity(device) {
+    const source = device.sources.find(s => s.integration === 'unifi' && s.role !== 'wlan');
+    return source ? `unifi:${source.device_id}` : `device:${device.id}`;
+}
+// Keep the last observed association out of dashboard YAML and separate across HA users.
+class WlanHistory {
+    key = '';
+    saved = new Map();
+    read(config, user) {
+        const key = user ? `infraboard:2:${user}:${location.pathname}:${config.local.title}:wlan` : '';
+        if (key !== this.key) {
+            this.key = key;
+            this.saved.clear();
+            try {
+                if (key)
+                    for (const [id, item] of JSON.parse(localStorage.getItem(key) ?? '[]')) {
+                        if (typeof id === 'string' && typeof item?.ap === 'string' && typeof item.floor === 'string' &&
+                            (item.ip === undefined || typeof item.ip === 'string'))
+                            this.saved.set(id, item);
+                    }
+            }
+            catch { /* Storage is optional. */ }
+        }
+        const history = new Map();
+        for (const device of config.devices) {
+            const last = this.saved.get(identity(device));
+            if (last)
+                history.set(device.id, last);
+        }
+        return history;
+    }
+    remember(model, preview) {
+        let changed = false;
+        for (const d of model.inventory) {
+            if (!d.wireless || d.config.local?.placement !== 'automatic' || !d.ap || !d.floor || !d.observedAp)
+                continue;
+            const id = identity(d.config), last = this.saved.get(id);
+            const ip = d.ip ?? last?.ip;
+            if (last?.ap === d.ap && last.floor === d.floor && last.ip === ip)
+                continue;
+            this.saved.set(id, { ap: d.ap, floor: d.floor, ip });
+            changed = true;
+        }
+        if (changed && this.key && !preview) {
+            try {
+                localStorage.setItem(this.key, JSON.stringify([...this.saved]));
+            }
+            catch { /* Session only. */ }
+        }
+    }
 }
 
 const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -1431,10 +1538,10 @@ function layout(model, availableWidth = 0) {
     const floors = [], groups = [];
     const paths = [];
     const addPath = (d, ink = 'lan') => paths.push({ d, ink });
-    const devices = model.devices;
+    const devices = model.devices.filter(d => d.floor);
     const byId = new Map(devices.map(d => [d.id, d]));
     const priority = (type) => type === 'switch' ? 2 : type === 'access-point' ? 1 : 0;
-    const connections = model.connections.map(c => {
+    const connections = model.connections.filter(c => byId.has(c.source) && byId.has(c.target)).map(c => {
         if (c.type === 'lan' && priority(byId.get(c.target)?.type) > priority(byId.get(c.source)?.type)) {
             return { ...c, link: c, source: c.target, target: c.source, reversed: true };
         }
@@ -1543,6 +1650,8 @@ function layout(model, availableWidth = 0) {
     const roofHeight = (model.roof.length ? 91 : 65) + 40 * extra;
     let top = roofHeight;
     const waves = [];
+    let wanRack;
+    const wanClearance = 38 + 24 * extra;
     for (const floor of model.floors) {
         let y = top + 25 + 14 * extra, wirelessY = y;
         const members = devices.filter(d => d.floor === floor.id && !d.parent);
@@ -1591,7 +1700,13 @@ function layout(model, availableWidth = 0) {
         let end = Math.max(y + 3, wirelessY + 8, top + (floor.min_height ?? 80));
         for (const rack of racks) {
             const rackTop = Math.max(y, wirelessY) + 10;
-            y = rackTop + group(rack.id, rack.name, left, rackTop, wiredRight).h + 5;
+            const frame = group(rack.id, rack.name, left, rackTop, wiredRight);
+            y = rackTop + frame.h + 5;
+            const router = model.show_connections && model.wan && rows.get(model.wan.source);
+            if (router && router.y >= rackTop && router.y + router.h <= rackTop + frame.h) {
+                wanRack = frame;
+                y += wanClearance + 22 + 10 * extra;
+            }
             end = Math.max(end, y + 6);
         }
         if (model.show_connections && (model.wan?.download || model.wan?.upload) &&
@@ -1632,27 +1747,23 @@ function layout(model, availableWidth = 0) {
     }
     const router = model.wan && rows.get(model.wan.source);
     function routeWan(source, label) {
-        // Outer frames are added first, so nested sources also clear the whole rack.
-        const rack = groups.find(f => source.y >= f.y && source.y + source.h <= f.y + f.h && source.x >= f.x && source.x < f.x + f.w);
-        const x = width - 30, startY = center(source) - 4;
-        let y = startY;
-        if (rack) {
-            for (const r of rows.values()) {
-                if (r.y >= rack.y && r.y + r.h <= rack.y + rack.h && r.x >= rack.x && r.x < rack.x + rack.w)
-                    y = Math.max(y, center(r));
-            }
-        }
+        const rack = wanRack;
+        const shaftCenter = shaftLinks.length ? 17 + (shaftLinks.length - 1) * 2.5 : left / 2;
+        const x = rack ? shaftCenter : width - 30, startY = center(source) - 4;
+        let y = rack ? rack.y + rack.h + wanClearance : startY;
         const floor = floors.find(f => source.y >= f.y && source.y < f.y + f.h);
         const detour = !rack && floor && (model.wan?.download || model.wan?.upload);
         if (detour && floor)
             y = floor.y + floor.h - 22;
         const bend = rack ? rack.x + rack.w + 14 : detour ? wiredRight + 14 : source.x + source.w;
-        const middle = (bend + x - 13) / 2;
+        const direction = rack ? -1 : 1;
+        const finish = x - direction * 13;
+        const middle = (bend + finish) / 2;
         const start = `M${source.x + source.w} ${startY}` + (rack || detour ? ` H${bend} V${y}` : '');
-        const gap = model.wanOnline === false ? ` H${middle - 10} M${middle + 10} ${y}` : '';
-        const d = `${start}${gap} H${x - 13}`;
+        const gap = model.wanOnline === false ? ` H${middle - direction * 10} M${middle + direction * 10} ${y}` : '';
+        const d = `${start}${gap} H${finish}`;
         addPath(d, 'wan');
-        return { x, y, label, middle, d, online: model.wanOnline };
+        return { x, y, label, middle, d, online: model.wanOnline, underRack: !!rack };
     }
     const wan = router && model.wan ? routeWan(router, model.wan.label) : undefined;
     return { width, height: top + 8, labelX: left - 4, title: model.title, floors, groups, rows: [...rows.values()],
@@ -1824,7 +1935,7 @@ function diagram(g, internetLabel = 'Internet', animations = true, config) {
       <rect x="-13" y="-13" width="26" height="26" rx="5" fill="transparent"/>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <circle cx="10" cy="-9" r="3" class=${`status-dot ${g.wan.online === undefined ? 'unknown' : g.wan.online ? 'online' : 'offline'}`}/>
-      <text y="-16" font-size=${10 * g.scale} text-anchor="middle">${internetLabel}</text>
+      <text x=${g.wan.underRack ? Math.max(0, 8 + 19 * g.scale - g.wan.x) : 0} y="-16" font-size=${10 * g.scale} text-anchor="middle">${internetLabel}</text>
       ${g.wan.online === false ? A : [g.wanRates?.download, g.wanRates?.upload].map((r, i) => r ?
         w `<text x=${g.wan.middle - g.wan.x} y=${i ? -6 : -19 - 13 * g.extra} font-size=${10 * g.scale} text-anchor="middle">${i ? '↑' : '↓'} ${r.text}</text>` : A)}
       <text x=${g.wan.middle - g.wan.x} y=${16 + 9 * g.extra} style="fill:var(--infraboard-wan,#d97706)" font-size=${9 * g.scale} text-anchor="middle">${g.wan.label}</text></g>` : A}
@@ -2405,7 +2516,7 @@ function simplify(input, defaults = true, empty = true) {
                     continue;
             }
             else if (!defaults || !['automatic', 'auto_links', 'auto_place', 'manual_name', 'animations', 'show_connections', 'show_address', 'show_subnet', 'show_offline_wlan', 'enabled', 'invert', 'poe',
-                'default_view', 'font_scale', 'lan_width', 'wlan_width', 'wlan_columns', 'max_wlan_columns', 'placement'].includes(k))
+                'default_view', 'font_scale', 'fritz_timeout', 'lan_width', 'wlan_width', 'wlan_columns', 'max_wlan_columns', 'placement'].includes(k))
                 continue;
             delete obj[k];
             try {
@@ -2875,6 +2986,9 @@ function devicePanel(c, i, live, extra, prepare) {
     const collator = new Intl.Collator(c.ha.language ?? c.ha.locale?.language ?? 'en', { sensitivity: 'base' });
     const types = Object.keys(icons).filter(x => x !== 'docker-stack').sort((a, b) => collator.compare(t(a), t(b)));
     const fields = sourceFields(c, i, d, live, extra, prepare);
+    const player = typeof d.media_player === 'string' ? { entity: d.media_player } : record(d.media_player);
+    const playerPath = [...p, 'media_player'];
+    const playerId = c.registry.bind({ entity: str(player.entity), registry_id: str(player.registry_id) }).entity || str(player.entity);
     const omv = record(record(metrics.overrides)['omv.free']);
     const metricFields = (path) => b `${c.input([...path, 'label'], 'Label')}${c.input([...path, 'unit'], 'Unit')}`;
     const manualKeys = new Set([...live?.out.metrics.map(x => x.key) ?? [], ...Object.keys(record(metrics.overrides)), ...exclude.map(str)]);
@@ -2884,6 +2998,22 @@ function devicePanel(c, i, live, extra, prepare) {
     <label>${t('Name')}<input disabled .value=${live?.name ?? str(d.name ?? d.id)}></label>
     ${c.pick('Type', str(d.type), options(types, t), x => { prepare([]); set([...p, 'type'], x); }, false)}</div>
     ${fields.main}
+    ${d.type === 'television' ? b `
+      ${c.entity(playerId, 'Media player', id => {
+        if (!id) {
+            set(playerPath);
+            return;
+        }
+        const next = { ...player, entity: id };
+        const stable = c.registry.entities.get(id)?.id;
+        if (stable)
+            next.registry_id = stable;
+        else
+            delete next.registry_id;
+        set(playerPath, next);
+    }, 'media_player')}
+      ${playerId ? b `${c.toggle([...playerPath, 'volume'], 'Show volume', false)}
+        ${c.toggle([...playerPath, 'title'], 'Show media title', false)}` : A}` : A}
     ${live ? b `<h3>${t('Detected automatically')}</h3>
       ${live.out.mobile || live.config.global?.placement === 'mobile' ? b `<div>${zoneLabel(live, t)}</div>` : A}
       ${[live.out.fritz, live.out.unifi, live.out.suggested, live.ap].filter(Boolean).join(' · ')}
@@ -3316,6 +3446,8 @@ function suggestions(inventory) {
 }
 
 const german = {
+    'FRITZ!Box reachability timeout': 'FRITZ!Box-Erreichbarkeits-Timeout',
+    'Media player': 'Mediaplayer', 'Show volume': 'Lautstärke anzeigen', 'Show media title': 'Medientitel anzeigen',
     Appearance: 'Darstellung', 'Font size': 'Schriftgröße',
     'Wi-Fi': 'WLAN', Cellular: 'Mobilfunk', Battery: 'Akku', Charging: 'Wird geladen',
     'Zoom in': 'Vergrößern', 'Zoom out': 'Verkleinern', 'Reset zoom': 'Zoom zurücksetzen',
@@ -3506,6 +3638,8 @@ class InfraBoardEditor extends i$4 {
     initialized = false;
     returnPage = '';
     model;
+    wlanHistory = new WlanHistory();
+    reachability = new ReachabilityTimer(() => this.requestUpdate());
     pendingIds = new Set();
     cleanup;
     connectedCallback() {
@@ -3515,6 +3649,7 @@ class InfraBoardEditor extends i$4 {
         this.watch();
     }
     disconnectedCallback() {
+        this.reachability.schedule();
         this.bridge?.disconnect();
         this.registry.disconnect();
         super.disconnectedCallback();
@@ -3744,6 +3879,7 @@ class InfraBoardEditor extends i$4 {
         const { t, set } = c, g = record(this.data.general);
         const { min, max, step, initial } = fontScaleRange;
         const path = ['appearance', 'font_scale'], size = at(this.data, path) ?? initial;
+        const timeout = g.fritz_timeout ?? fritzTimeoutRange.initial;
         const rows = record(this.data.grid_options).rows;
         return b `${c.pick('Default view', str(g.default_view) || 'local', [['local', t('Local')], ['table', t('Table')], ['global', t('Global')]], x => set(['general', 'default_view'], x), false)}
       <label>${t('Card height in rows')}<input type="number" step="1" min="4" placeholder=${t('Automatic')}
@@ -3764,6 +3900,13 @@ class InfraBoardEditor extends i$4 {
       </div>
       ${c.toggle(['appearance', 'show_address'], 'Show addresses')}${c.toggle(['appearance', 'show_connections'], 'Show connections')}
       ${c.toggle(['appearance', 'show_offline_wlan'], 'Show offline WLAN devices', false)}
+      <details><summary>${t('Network settings')}</summary>
+        <div class="width-slider"><label><span>${t('FRITZ!Box reachability timeout')} <span class="width-value">${timeout} s</span></span>
+          <input type="range" min=${fritzTimeoutRange.min} max=${fritzTimeoutRange.max} step="1" .value=${str(timeout)}
+            @input=${(e) => set(['general', 'fritz_timeout'], e.target.valueAsNumber)}>
+        </label><button type="button" ?disabled=${timeout === fritzTimeoutRange.initial}
+          @click=${() => set(['general', 'fritz_timeout'])}>${t('Reset')}</button></div>
+      </details>
       <details><summary>${t('Colors')}</summary><div class="grid">${Object.entries(defaultColors).map(([k, v]) => {
             const p = ['appearance', 'colors', k];
             return b `<label>${k}<input type="color" .value=${str(at(this.data, p)) || v} @change=${(e) => set(p, e.target.value)}></label>`;
@@ -3963,12 +4106,16 @@ class InfraBoardEditor extends i$4 {
         const t = translator(this.ha.language ?? this.ha.locale?.language);
         const reg = new Registry(this.ha, this.registry.snapshot());
         try {
-            this.model = resolve(parseCard(this.data), reg);
+            const config = parseCard(this.data);
+            this.model = resolve(config, reg, this.wlanHistory.read(config, this.ha.user?.id));
+            this.wlanHistory.remember(this.model, true);
         }
         catch (e) {
             this.model = undefined;
             this.error = String(e);
         }
+        if (this.isConnected)
+            this.reachability.schedule(this.model?.nextExpiry);
         let data = this.data;
         if (this.page === 'Local' && this.model) {
             const devices = items(data.devices).map(record);
@@ -4000,6 +4147,8 @@ class InfraBoardCard extends i$4 {
     ha = { states: {} };
     registry = new RegistryAccess(() => this.refresh());
     model;
+    wlanHistory = new WlanHistory();
+    reachability = new ReachabilityTimer(() => this.refresh());
     previewLink;
     selection;
     view = 'local';
@@ -4075,6 +4224,7 @@ class InfraBoardCard extends i$4 {
         this.refresh();
     }
     disconnectedCallback() {
+        this.reachability.schedule();
         this.resize.disconnect();
         this.observedScene = undefined;
         if (this.expanded)
@@ -4146,7 +4296,9 @@ class InfraBoardCard extends i$4 {
         const o = this.options;
         this.model = resolve({ ...c, offline: o.offline ?? c.offline, animations: o.animations ?? c.animations,
             local: { ...c.local, show_address: o.address ?? c.local.show_address, show_connections: o.connections ?? c.local.show_connections,
-                roof: o.roof === false ? [] : o.roof && !c.local.roof.length ? ['online', 'offline', 'lan', 'wlan', 'aps'] : c.local.roof } }, new Registry(this.ha, this.registry.snapshot()));
+                roof: o.roof === false ? [] : o.roof && !c.local.roof.length ? ['online', 'offline', 'lan', 'wlan', 'aps'] : c.local.roof } }, new Registry(this.ha, this.registry.snapshot()), this.wlanHistory.read(c, this.ha.user?.id));
+        this.wlanHistory.remember(this.model, !!this.previewLink);
+        this.reachability.schedule(this.model.nextExpiry);
         this.requestUpdate();
     }
     editPath() {

@@ -1,10 +1,11 @@
 import {LitElement,html,nothing,type TemplateResult} from 'lit';
 import {keyed} from 'lit/directives/keyed.js';
 import {repeat} from 'lit/directives/repeat.js';
-import {parseCard,defaultColors,fontScaleRange,integrations,type Domain} from './config/card.js';
+import {parseCard,defaultColors,fontScaleRange,fritzTimeoutRange,integrations,type Domain} from './config/card.js';
 import {columnLimits,counters,deviceWidths} from './config/building.js';
 import {Registry,RegistryAccess,type HA} from './registry.js';
-import {resolve,type Resolved} from './state/resolve.js';
+import {ReachabilityTimer,resolve,type Resolved} from './state/resolve.js';
+import {WlanHistory} from './state/wlan.js';
 import {Controls} from './editor/controls.js';
 import {at,items,record,str,write,simplify,nextId,removeDevice,type Data,type Path,type Value} from './editor/model.js';
 import {devicePanel,dockerImports,importList,options,refs} from './editor/devices.js';
@@ -39,6 +40,8 @@ class InfraBoardEditor extends LitElement {
   private initialized=false;
   private returnPage='';
   private model?:Resolved;
+  private wlanHistory=new WlanHistory();
+  private reachability=new ReachabilityTimer(()=>this.requestUpdate());
   private pendingIds=new Set<string>();
   private cleanup?:ReturnType<typeof suggestions>&{skip:Set<string>};
   connectedCallback(){
@@ -47,6 +50,7 @@ class InfraBoardEditor extends LitElement {
     this.publish();this.watch();
   }
   disconnectedCallback(){
+    this.reachability.schedule();
     this.bridge?.disconnect();this.registry.disconnect();super.disconnectedCallback();
   }
   set hass(ha:HA){
@@ -207,6 +211,7 @@ class InfraBoardEditor extends LitElement {
     const {t,set}=c,g=record(this.data.general);
     const {min,max,step,initial}=fontScaleRange;
     const path=['appearance','font_scale'],size=at(this.data,path)??initial;
+    const timeout=g.fritz_timeout??fritzTimeoutRange.initial;
     const rows=record(this.data.grid_options).rows;
     return html`${c.pick('Default view',str(g.default_view)||'local',[['local',t('Local')],['table',t('Table')],['global',t('Global')]],x=>set(['general','default_view'],x),false)}
       <label>${t('Card height in rows')}<input type="number" step="1" min="4" placeholder=${t('Automatic')}
@@ -226,6 +231,13 @@ class InfraBoardEditor extends LitElement {
       </div>
       ${c.toggle(['appearance','show_address'],'Show addresses')}${c.toggle(['appearance','show_connections'],'Show connections')}
       ${c.toggle(['appearance','show_offline_wlan'],'Show offline WLAN devices',false)}
+      <details><summary>${t('Network settings')}</summary>
+        <div class="width-slider"><label><span>${t('FRITZ!Box reachability timeout')} <span class="width-value">${timeout} s</span></span>
+          <input type="range" min=${fritzTimeoutRange.min} max=${fritzTimeoutRange.max} step="1" .value=${str(timeout)}
+            @input=${(e:Event)=>set(['general','fritz_timeout'],(e.target as HTMLInputElement).valueAsNumber)}>
+        </label><button type="button" ?disabled=${timeout===fritzTimeoutRange.initial}
+          @click=${()=>set(['general','fritz_timeout'])}>${t('Reset')}</button></div>
+      </details>
       <details><summary>${t('Colors')}</summary><div class="grid">${Object.entries(defaultColors).map(([k,v])=>{
         const p=['appearance','colors',k];
         return html`<label>${k}<input type="color" .value=${str(at(this.data,p))||v} @change=${(e:Event)=>set(p,(e.target as HTMLInputElement).value)}></label>`;
@@ -398,7 +410,12 @@ class InfraBoardEditor extends LitElement {
   protected render(){
     const t=translator(this.ha.language??this.ha.locale?.language);
     const reg=new Registry(this.ha,this.registry.snapshot());
-    try{this.model=resolve(parseCard(this.data),reg);}catch(e){this.model=undefined;this.error=String(e);}
+    try{
+      const config=parseCard(this.data);
+      this.model=resolve(config,reg,this.wlanHistory.read(config,this.ha.user?.id));
+      this.wlanHistory.remember(this.model,true);
+    }catch(e){this.model=undefined;this.error=String(e);}
+    if(this.isConnected)this.reachability.schedule(this.model?.nextExpiry);
     let data=this.data;
     if(this.page==='Local'&&this.model){
       const devices=items(data.devices).map(record);

@@ -8,6 +8,6 @@
 
 Adapters in `src/adapters` contribute readings, status, tracker references, warnings and dependencies. Prefer platform, domain, translation key and device class; use integration-specific unique ID patterns only when necessary. Do not serialize discovered entities or raw unique IDs into the dashboard. The source picker can store a registry entry ID for an explicit binding.
 
-`resolve` computes one inventory per relevant update. It applies manual precedence, resolves metrics and rates, maps APs and floors, and filters Local visibility. The table and building layout consume the same rows. Global projects the full inventory into mutually exclusive branches. Renderer geometry never queries HA. The browser stores display choices only.
+`resolve` computes one inventory per relevant update or FRITZ!Box reachability deadline. It applies manual precedence, resolves metrics and rates, maps APs and floors, and filters Local visibility. The table includes clients without a resolved floor; the building omits them. Global projects the full inventory into mutually exclusive branches. Renderer geometry never queries HA. The browser stores display choices and the last known AP, floor and IP for automatic WLAN clients.
 
 The bundled UI uses Lit, HA-native icons and selectors with simple input fallbacks. Tests cover pure model logic, registry requests, routing and adapter fixtures. Native dashboard editing is conditional on the host's card path and storage mode.
