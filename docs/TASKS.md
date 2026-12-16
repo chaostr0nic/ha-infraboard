@@ -1,4 +1,9 @@
 # Implementation checklist
+## 1.0.2
+- [x] Limit automatic Global magnification on wide cards and adapt panels, links and VPN lanes to card width.
+- [x] Arrange Docker groups side by side where space permits, keeping stack members together.
+- [ ] Confirm desktop and fullscreen Global layout on a deployed Home Assistant dashboard.
+
 ## 1.0.1
 - [x] Add a live font size slider (80–150%, reset to 100%) for Local, Table and Global.
 - [x] Adapt device heights, metric wrapping, Global panel spacing and table address widths to the selected scale.

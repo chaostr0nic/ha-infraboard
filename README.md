@@ -82,6 +82,8 @@ local:
 
 ### Diagram navigation
 
+Global keeps the compact two-sided diagram on narrow screens. Above 600 px of card width, Home and server panels widen instead of magnifying the entire diagram. Docker hosts can show up to four groups side by side, keeping each stack together. The layout follows dashboard and fullscreen width independently of manual zoom.
+
 Local and Global each remember their zoom and pan position while the card is mounted. Pinch, double-tap, use Ctrl + mouse wheel or use the lower-right controls to zoom from 100% to 400%. Drag to pan when enlarged. Reset to fit the diagram and restore single-finger dashboard scrolling. The fullscreen button uses browser fullscreen where supported, otherwise an expanded dashboard overlay. Use the exit button or Escape to return.
 
 ## Device identity and cleanup

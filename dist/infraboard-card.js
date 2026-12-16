@@ -1951,16 +1951,23 @@ function panel(n, x, y, w$1, scale, house = false) {
     const subnetTop = cursor;
     if (n.subnet)
         cursor += 21 * scale;
-    const childrenTop = cursor;
+    const childrenTop = cursor - y;
+    const inset = Math.min(10, Math.max(0, (w$1 - 100) / 2));
+    // Keep each stack together. On wide hosts place the next group in the shortest lane.
+    const dockerHost = !n.count && n.children.some(child => child.container || child.count);
+    const lanes = dockerHost ? Math.max(1, Math.min(4, n.children.length, Math.floor((w$1 - inset) / (210 * Math.max(1, scale) + inset)))) : 1;
+    const childWidth = (w$1 - inset) / lanes - inset;
+    const ends = Array(lanes).fill(childrenTop);
     const contents = n.children.map(child => {
-        const inset = Math.min(10, Math.max(0, (w$1 - 100) / 2));
-        const block = panel(child, inset, cursor - y, w$1 - 2 * inset, scale);
-        const branch = w `<path d=${`M${inset / 2} ${childrenTop - y} V${cursor - y + 16} H${inset}`}
+        const lane = ends.indexOf(Math.min(...ends));
+        const left = inset + lane * (childWidth + inset);
+        const block = panel(child, left, ends[lane], childWidth, scale);
+        const branch = w `<path d=${`M${left - inset / 2} ${childrenTop} V${ends[lane] + 16} H${left}`}
       fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1"/>`;
-        cursor = y + block.bottom + 5;
+        ends[lane] = block.bottom + 5;
         return w `${branch}${block.graphic}`;
     });
-    const bottom = cursor + 6;
+    const bottom = y + Math.max(...ends) + 6;
     return { bottom, graphic: w `<svg x=${x} y=${y} width=${w$1} height=${bottom - y}>
     <g data-edit=${n.target ?? 'mobiles'}>
     ${house ? w `<path class="frame" fill="transparent" d=${`M1 36 L${w$1 / 2} 1 L${w$1 - 1} 36 Z`}/>` : A}
@@ -1981,13 +1988,17 @@ function panel(n, x, y, w$1, scale, house = false) {
     </g>${contents}
   </svg>` };
 }
-function topologyDiagram(scene, internetLabel = 'Internet', t = (key) => key) {
+function topologyDiagram(scene, internetLabel = 'Internet', t = (key) => key, availableWidth = 0) {
     const blocks = [], cables = [];
     const ports = new Map();
     const { scale } = scene;
+    // Preserve the 480-unit phone layout. Beyond 125% grow columns, not text and icons.
+    const width = Math.max(480, availableWidth / 1.25);
+    const center = width / 2, columnWidth = center - 36;
+    const leftEdge = center - 28, rightEdge = center + 28;
     let offset = 0;
     const vpns = scene.vpns.map(vpn => {
-        const lines = textLines(`${vpn.name} · ${vpn.source} → ${vpn.target}`, 204, 10 * scale);
+        const lines = textLines(`${vpn.name} · ${vpn.source} → ${vpn.target}`, columnWidth, 10 * scale);
         const y = 63 + offset, height = (18 + (lines.length - 1) * 13) * scale;
         offset += height + 2 * scale;
         return { vpn, lines, y, height };
@@ -1995,49 +2006,48 @@ function topologyDiagram(scene, internetLabel = 'Internet', t = (key) => key) {
     function column(nodes, x, top, house) {
         let y = top;
         for (const [i, n] of nodes.entries()) {
-            const block = panel(n, x, y, 204, scale, house);
+            const block = panel(n, x, y, columnWidth, scale, house);
             if (n.target)
                 ports.set(n.target, y + (house ? 60 : 28));
             blocks.push(block.graphic);
-            const center = x + 102;
-            cables.push(i === 0 ? `M240 60 V${84 + offset} H${center} V${y}` :
-                `M240 ${84 + offset} V${y + (house ? 48 : 16)} H${x < 240 ? x + 204 : x}`);
+            cables.push(i === 0 ? `M${center} 60 V${84 + offset} H${x + columnWidth / 2} V${y}` :
+                `M${center} ${84 + offset} V${y + (house ? 48 : 16)} H${house ? leftEdge : rightEdge}`);
             y = block.bottom + 14;
         }
         return y;
     }
-    const ends = [column(scene.homes, 8, 105 + offset, true), column(scene.servers, 268, 108 + offset, false)];
+    const ends = [column(scene.homes, 8, 105 + offset, true), column(scene.servers, rightEdge, 108 + offset, false)];
     // Keep roaming devices clear of the house, server panels and central VPN lanes.
     for (const children of [scene.mobiles, scene.unknown]) {
         const labelled = new Set();
         for (const device of children) {
-            const side = ends[0] <= ends[1] ? 0 : 1, x = side ? 268 : 8;
+            const side = ends[0] <= ends[1] ? 0 : 1, x = side ? rightEdge : 8;
             if (!labelled.has(side)) {
                 blocks.push(w `<text class="secondary" x=${x + 4} y=${ends[side] + 12 * scale}>${t(children === scene.mobiles ? 'Mobile devices · away' : 'Location unknown')}</text>`);
                 ends[side] += 18 * scale;
                 labelled.add(side);
             }
-            const block = panel(device, x, ends[side], 204, scale);
+            const block = panel(device, x, ends[side], columnWidth, scale);
             blocks.push(block.graphic);
             ends[side] = block.bottom + 10;
         }
     }
     const bottom = Math.max(...ends);
-    return { width: 480, height: bottom, content: b `<ha-card><svg viewBox=${`0 0 480 ${bottom}`} role="group" aria-label=${scene.title} font-size=${10 * scale}>
+    return { width, height: bottom, content: b `<ha-card><svg viewBox=${`0 0 ${width} ${bottom}`} role="group" aria-label=${scene.title} font-size=${10 * scale}>
     ${scene.showConnections ? cables.map(d => w `<path d=${d} fill="none" stroke="var(--infraboard-lan,#3788d8)" stroke-width="1.7" stroke-linejoin="round"/>`) : A}
-    <g data-edit="appearance"><rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
+    <g data-edit="appearance" transform=${`translate(${center - 240} 0)`}><rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
     <foreignObject x="183" y="23" width="24" height="24">${b `<ha-icon .icon=${'mdi:web'}></ha-icon>`}</foreignObject>
     <text x="215" y="33" font-size=${12 * scale} font-weight="bold">${internetLabel}</text><text x="215" y=${35 + 13 * scale} class="secondary">WAN</text>
     </g>${blocks}
     ${(scene.showConnections ? vpns : []).map(({ vpn, lines, y, height }, i) => {
             const color = vpn.online === undefined ? '#8995a5' : vpn.online ? 'var(--infraboard-online,#42e58b)' : 'var(--infraboard-offline,#ff6363)';
-            const lane = 218 + 18 * (i + 1) / (scene.vpns.length + 1);
+            const lane = leftEdge + 6 + 18 * (i + 1) / (scene.vpns.length + 1);
             return w `<g data-edit=${`vpns/${i}`}>
         <title>${vpn.name}: ${vpn.source} → ${vpn.target}</title>
-        <path d=${`M212 ${ports.get(vpn.from)} H${lane} V${ports.get(vpn.to)} H268`} fill="none" stroke=${color} stroke-dasharray="4 3" stroke-width="1.8"/>
-        <rect x="10" y=${y} width="220" height=${height} rx="4" fill=${color} fill-opacity=".12"/>
+        <path d=${`M${leftEdge} ${ports.get(vpn.from)} H${lane} V${ports.get(vpn.to)} H${rightEdge}`} fill="none" stroke=${color} stroke-dasharray="4 3" stroke-width="1.8"/>
+        <rect x="10" y=${y} width=${columnWidth + 16} height=${height} rx="4" fill=${color} fill-opacity=".12"/>
         ${lines.map((line, j) => w `<text x="14" y=${y + (j + 1) * 13 * scale}>${line}</text>`)}
-        ${vpn.online === undefined ? A : w `<circle cx="224" cy=${y + height / 2} r="3" fill=${color}/>`}
+        ${vpn.online === undefined ? A : w `<circle cx=${columnWidth + 20} cy=${y + height / 2} r="3" fill=${color}/>`}
       </g>`;
         })}</svg></ha-card>` };
 }
@@ -4049,7 +4059,7 @@ class InfraBoardCard extends i$4 {
         if (!width || width === this.sceneWidth)
             return;
         this.sceneWidth = width;
-        if (this.view === 'local')
+        if (this.view !== 'table')
             this.requestUpdate();
     });
     connectedCallback() {
@@ -4167,7 +4177,8 @@ class InfraBoardCard extends i$4 {
         const t = translator(this.ha.language ?? this.ha.locale?.language);
         const local = this.view === 'local', path = this.editPath();
         const current = { offline: m.config.offline, address: m.show_address, connections: m.show_connections, roof: !!m.roof.length, animations: m.config.animations };
-        const scene = local ? layout(m, this.sceneWidth || this.clientWidth) : this.view === 'table' ? undefined : topologyDiagram(resolveTopology(m, t), 'Internet', t);
+        const width = this.sceneWidth || this.clientWidth;
+        const scene = local ? layout(m, width) : this.view === 'table' ? undefined : topologyDiagram(resolveTopology(m, t), 'Internet', t, width);
         this.ratio = scene ? scene.height / scene.width : Math.max(.4, m.devices.length * .09);
         const full = this.expanded || !!this.shadowRoot?.fullscreenElement;
         const fullLabel = t(full ? 'Exit fullscreen' : 'Fullscreen');

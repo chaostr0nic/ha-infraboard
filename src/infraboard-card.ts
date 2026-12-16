@@ -74,7 +74,7 @@ export class InfraBoardCard extends LitElement {
     const width=Math.floor(entry.contentRect.width);
     if(!width||width===this.sceneWidth)return;
     this.sceneWidth=width;
-    if(this.view==='local')this.requestUpdate();
+    if(this.view!=='table')this.requestUpdate();
   });
   connectedCallback(){
     super.connectedCallback();
@@ -165,7 +165,8 @@ export class InfraBoardCard extends LitElement {
     const t=translator(this.ha.language??this.ha.locale?.language);
     const local=this.view==='local',path=this.editPath();
     const current={offline:m.config.offline,address:m.show_address,connections:m.show_connections,roof:!!m.roof.length,animations:m.config.animations};
-    const scene=local?layout(m,this.sceneWidth||this.clientWidth):this.view==='table'?undefined:topologyDiagram(resolveTopology(m,t),'Internet',t);
+    const width=this.sceneWidth||this.clientWidth;
+    const scene=local?layout(m,width):this.view==='table'?undefined:topologyDiagram(resolveTopology(m,t),'Internet',t,width);
     this.ratio=scene?scene.height/scene.width:Math.max(.4,m.devices.length*.09);
     const full=this.expanded||!!this.shadowRoot?.fullscreenElement;
     const fullLabel=t(full?'Exit fullscreen':'Fullscreen');
