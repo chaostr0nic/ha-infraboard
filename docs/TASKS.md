@@ -1,4 +1,10 @@
 # Implementation checklist
+## 1.0.4
+- [x] Place neutral Wi-Fi band indicators at the bottom right of Local wireless clients and reserve space alongside readings.
+- [x] Use the WAN color and outage indicator in Global, with zoom controls in navigation.
+- [x] Align Global panels, compact Home and mobile details, and separate Docker stack grids from standalone rows.
+- [ ] Confirm responsive spacing, HA icons and click targets on deployed mobile and desktop dashboards.
+
 ## 1.0.3
 - [x] Route rack WAN links below the outer rack to the LAN shaft, preserving rates and direction.
 - [x] Select a television media player and display the active source with optional volume and title.

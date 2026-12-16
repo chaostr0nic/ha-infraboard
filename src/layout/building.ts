@@ -26,7 +26,7 @@ function wrapMetrics(readings:LiveDevice['readings'], available:number,size:numb
       used=width;
     }
   }
-  return lines;
+  return {lines,used};
 }
 
 export function layout(model: Resolved,availableWidth=0) {
@@ -100,8 +100,9 @@ export function layout(model: Resolved,availableWidth=0) {
     const headerLines=textLines(device.name,nameSpace,13*scale,true).length
       +(stackedAddress&&address?textLines(address,available,12*scale).length:0);
     headerHeight+=Math.ceil(17*extra)+(headerLines-1)*Math.ceil(17*scale);
-    const metricLines=wrapMetrics(device.readings,available,12*scale);
-    const lineCount=metricLines.reduce((count,line)=>count+line[0].text.split('\n').length,0);
+    const {lines:metricLines,used}=wrapMetrics(device.readings,available,12*scale);
+    let lineCount=metricLines.reduce((count,line)=>count+line[0].text.split('\n').length,0);
+    if(device.band&&(!lineCount||used+textWidth(device.band.text,11*scale)+14*scale+12>available))lineCount++;
     const h = headerHeight + (lineCount ? lineCount * metricLineHeight + 7 : 0);
     rows.set(device.id, { device, x, y, w, h, style, metricLines, headerHeight, stackedAddress, address, textInset, rightInset });
     return y+h;

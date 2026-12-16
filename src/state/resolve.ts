@@ -62,12 +62,19 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link:Connection|undefined,zon
   const current=d.scope==='global'?undefined:o.ap_entity?read(o.ap_entity):attr(out.unifi,'ap_mac');
   const apKey=normalizeMac(current)??current;
   const ap=wireless?d.local?.ap??link?.source??(apKey&&d.local && Object.hasOwn(d.local.ap_map,apKey)?d.local.ap_map[apKey]:undefined):undefined;
-  if(wireless&&out.unifi&&bandText(attr(out.unifi,'radio')))out.metrics.push({key:'wifi.band',entity:out.unifi,attribute:'radio',label:'Band',literal:bandText(attr(out.unifi,'radio'))});
+  const radio=bandText(attr(out.unifi,'radio'));
+  const german=(reg.ha.language??reg.ha.locale?.language)?.startsWith('de');
+  const band=wireless&&d.type!=='access-point'&&d.metrics.automatic&&!d.metrics.exclude.includes('wifi.band')&&!d.metrics.overrides['wifi.band']
+    ?{text:(german?radio?.replace('.',','):radio)??'',
+      offline:networkOnline===false||displayStatus==='offline'}:undefined;
+  // Keep explicit legacy metric overrides, but don't duplicate the automatic footer.
+  if(wireless&&out.unifi&&radio&&d.metrics.overrides['wifi.band']){
+    out.metrics.push({key:'wifi.band',entity:out.unifi,attribute:'radio',label:'Band',literal:radio});
+  }
   if(d.type==='television'&&d.media_player){
     const {entity,volume,title}=reg.bind(d.media_player);
     const state=attr(entity);
     if(state&&!['off','standby','turning_off'].includes(state)){
-      const german=(reg.ha.language??reg.ha.locale?.language)?.startsWith('de');
       const source=attr(entity,'source')?'source':'app_name';
       if(attr(entity,source))out.metrics.push({key:'tv.source',entity,attribute:source,label:german?'Quelle':'Source'});
       if(volume&&attr(entity,'volume_level'))out.metrics.push({key:'tv.volume',entity,attribute:'volume_level',
@@ -89,7 +96,7 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link:Connection|undefined,zon
   }
   return {config:d,id:d.id,type:d.type,icon:d.icon,name:d.name??automaticName??d.id,automaticName,identityHostname,hostname,mac,ip,address:ip,domain:o.domain,
     online,running:o.status?online:out.running,status:displayStatus,home,zone,networkOnline,network:o.network?read(o.network):out.network,wireless,
-    ap,apKey,observedAp:false,origins,parent:d.local?.group??d.parent,floor:d.local?.floor,readings:metrics,out,
+    ap,apKey,band,observedAp:false,origins,parent:d.local?.group??d.parent,floor:d.local?.floor,readings:metrics,out,
     expiresAt:expiry>now?expiry:undefined,
     internet,external:o.external_ip??(o.external_ip_entity?read(o.external_ip_entity):out.external),
     download:o.download??out.download,upload:o.upload??out.upload};

@@ -184,6 +184,7 @@ export class InfraBoardCard extends LitElement {
       }}>${t(label)}</button>`;
     })}
       <span class="secondary-nav"></span>
+      ${this.view==='global'?this.globalZoom.render(t):nothing}
       ${scene||full?html`<button title=${fullLabel} aria-label=${fullLabel} @click=${this.fullscreen}>
         <ha-icon .icon=${full?'mdi:fullscreen-exit':'mdi:fullscreen'}></ha-icon></button>`:nothing}
       <button title=${t('Display options')} aria-expanded=${this.menu} @click=${()=>{this.menu=!this.menu;this.requestUpdate();}}><ha-icon icon="mdi:tune"></ha-icon></button>
@@ -193,7 +194,7 @@ export class InfraBoardCard extends LitElement {
         <button @click=${()=>{this.options={};this.save();}}>${t('Reset')}</button></div>`:nothing}</nav>
       <div class="scene" ?data-diagram=${!!scene} ?data-zoomed=${this.zoom?.zoomed} ?data-animate=${m.config.animations} ?data-preview=${!!this.selection} style=${styleMap(Object.fromEntries(Object.entries(m.config.colors).map(([k,v])=>[`--infraboard-${k}`,v])))}>
         ${!scene?this.network.render(m,t):'content' in scene?scene.content:diagram(scene,'Internet',m.config.animations,this.selection?m.config.local:undefined)}
-        ${this.zoom?.render(t)}
+        ${local?this.localZoom.render(t):nothing}
       </div></div>`;
   }
   private save(){

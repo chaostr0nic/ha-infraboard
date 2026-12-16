@@ -1,4 +1,5 @@
 const german:Record<string,string>={
+  Home:'Zuhause',Running:'aktiv','Standalone containers':'Einzelne Container','WLAN band':'WLAN-Frequenzband',
   'FRITZ!Box reachability timeout':'FRITZ!Box-Erreichbarkeits-Timeout',
   'Media player':'Mediaplayer','Show volume':'Lautstärke anzeigen','Show media title':'Medientitel anzeigen',
   Appearance:'Darstellung','Font size':'Schriftgröße',

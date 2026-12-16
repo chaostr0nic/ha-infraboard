@@ -49,6 +49,10 @@ export const styles = css`
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
   .metric-line { font-size:calc(12px * var(--ib-font-scale)); }
+  .wifi-band {display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap;
+    color:var(--secondary-text-color,#8995a5);font:calc(11px * var(--ib-font-scale)) Arial,sans-serif}
+  .wifi-band ha-icon {--mdc-icon-size:calc(14px * var(--ib-font-scale));line-height:1}
+  .wifi-band.offline {opacity:.55}
   .roof-count { display:flex; align-items:center; justify-content:center; gap:4px; height:100%; font-size:calc(10px * var(--ib-font-scale)); white-space:nowrap; }
   .roof-count ha-icon { --mdc-icon-size:14px; line-height:14px; }
   .roof-count i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 .6px #10182070; }
@@ -103,6 +107,12 @@ function renderRow(r: Row, g: Geometry, target?:string) {
             {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.text}</button>`)}
       </div>`)}</div>`}
     </foreignObject>
+    ${d.band?svg`<foreignObject x=${x+4} y=${y+h-g.metricLineHeight-7} width=${w-14} height=${g.metricLineHeight}
+        pointer-events="none">
+      ${html`<div class=${d.band.offline?'wifi-band offline':'wifi-band'} style="height:100%">
+        <ha-icon .icon=${d.band.offline?'mdi:wifi-off':'mdi:wifi'}></ha-icon>${d.band.text}
+      </div>`}
+    </foreignObject>`:nothing}
     <circle cx=${x+w-10} cy=${r.headerHeight/2+y}
       r="4" class=${`status-dot ${d.status}`}><title>${d.status}</title></circle>
   </g>`;

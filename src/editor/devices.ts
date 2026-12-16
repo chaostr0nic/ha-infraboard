@@ -195,6 +195,8 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
   const omv=record(record(metrics.overrides)['omv.free']);
   const metricFields=(path:Path)=>html`${c.input([...path,'label'],'Label')}${c.input([...path,'unit'],'Unit')}`;
   const manualKeys=new Set([...live?.out.metrics.map(x=>x.key)??[],...Object.keys(record(metrics.overrides)),...exclude.map(str)]);
+  const bandToggle=live?.wireless&&d.type!=='access-point'&&!record(metrics.overrides)['wifi.band'];
+  if(bandToggle)manualKeys.delete('wifi.band');
   return html`<div class="device-heading"><ha-icon .icon=${live?.icon??icons[str(d.type)]??'mdi:devices'}></ha-icon>
     <div>${live?.name??d.id}<small>${[live?.hostname,live?.ip,live?.mac,live?.status].filter(Boolean).join(' · ')}</small></div></div>
     <div class="grid"><label>ID<input disabled .value=${str(d.id)}></label>
@@ -243,6 +245,9 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
     }):nothing}
     <details><summary>${t('Metrics')} · ${live?.readings.length??0}</summary>
       ${c.toggle([...m,'automatic'],'Automatic metrics')}
+      ${bandToggle?html`<label class="check">
+        <input type="checkbox" .checked=${!exclude.includes('wifi.band')}
+          @change=${()=>set([...m,'exclude'],exclude.includes('wifi.band')?exclude.filter(k=>k!=='wifi.band'):[...exclude,'wifi.band'])}>${t('WLAN band')}</label>`:nothing}
       ${[...manualKeys].map(k=>{
         const path=[...m,'overrides',k],automatic=live?.out.metrics.find(x=>x.key===k);
         return html`<details data-key=${k}><summary>${automatic?.label??k} · ${exclude.includes(k)?'—':live?.readings.find(x=>x.key===k)?.text??k}</summary>

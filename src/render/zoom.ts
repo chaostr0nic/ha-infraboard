@@ -16,6 +16,8 @@ export const zoomStyles=css`
   .zoom:hover,.zoom:focus-within {opacity:1}
   .zoom button {cursor:pointer;border:none;background:none;color:inherit;width:36px;height:36px;--mdc-icon-size:19px}
   .zoom button:disabled {opacity:.35;cursor:default}
+  nav .zoom {position:static;flex-direction:row;box-shadow:none;background:none}
+  nav .zoom button {padding:4px;width:30px}
 `;
 
 type Point={x:number;y:number};

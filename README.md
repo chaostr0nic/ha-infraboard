@@ -90,11 +90,15 @@ local:
 
 `wlan_width` applies to each column. Clients stay grouped by AP, sorted by numeric IP down each column and then across. Unassigned clients form a separate group on their floor. A fixed count also applies on phones; use automatic mode to keep a single column on narrow cards. Existing schema 2 dashboards require no migration.
 
+Local shows a neutral Wi-Fi icon at the lower right of each wireless client, with the band when UniFi reports it. This is not a signal-strength reading. Offline connections use a muted icon. Disable the footer under **Manual overrides → Metrics → WLAN band** or exclude `wifi.band`. Explicit legacy metric overrides still render as readings.
+
 ### Diagram navigation
 
 Global keeps the compact two-sided diagram on narrow screens. Above 600 px of card width, Home and server panels widen instead of magnifying the entire diagram. Docker hosts can show up to four groups side by side, keeping each stack together. The layout follows dashboard and fullscreen width independently of manual zoom.
 
-Local and Global each remember their zoom and pan position while the card is mounted. Pinch, double-tap, use Ctrl + mouse wheel or use the lower-right controls to zoom from 100% to 400%. Drag to pan when enlarged. Reset to fit the diagram and restore single-finger dashboard scrolling. The fullscreen button uses browser fullscreen where supported, otherwise an expanded dashboard overlay. Use the exit button or Escape to return.
+Global uses the configured WAN color for the Internet link and globe. A reported outage breaks the line and uses the offline color. VPNs retain independent states. Home shows network counts and mobile devices with zone, connection and battery icons. Battery icons indicate low charge (20% or less), intermediate charge (up to 50%) or higher charge; device status dots remain independent. Docker groups share aligned rows, followed by standalone containers.
+
+Local and Global each remember their zoom and pan position while the card is mounted. Pinch, double-tap, use Ctrl + mouse wheel or use the zoom controls (lower right in Local, navigation bar in Global) to zoom from 100% to 400%. Drag to pan when enlarged. Reset to fit the diagram and restore single-finger dashboard scrolling. The fullscreen button uses browser fullscreen where supported, otherwise an expanded dashboard overlay. Use the exit button or Escape to return.
 
 ## Device identity and cleanup
 

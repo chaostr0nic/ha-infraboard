@@ -1224,13 +1224,19 @@ function resolveDevice(d, reg, link, zones, now, timeout, previous) {
     const current = d.scope === 'global' ? undefined : o.ap_entity ? read(o.ap_entity) : attr(out.unifi, 'ap_mac');
     const apKey = normalizeMac(current) ?? current;
     const ap = wireless ? d.local?.ap ?? link?.source ?? (apKey && d.local && Object.hasOwn(d.local.ap_map, apKey) ? d.local.ap_map[apKey] : undefined) : undefined;
-    if (wireless && out.unifi && bandText(attr(out.unifi, 'radio')))
-        out.metrics.push({ key: 'wifi.band', entity: out.unifi, attribute: 'radio', label: 'Band', literal: bandText(attr(out.unifi, 'radio')) });
+    const radio = bandText(attr(out.unifi, 'radio'));
+    const german = (reg.ha.language ?? reg.ha.locale?.language)?.startsWith('de');
+    const band = wireless && d.type !== 'access-point' && d.metrics.automatic && !d.metrics.exclude.includes('wifi.band') && !d.metrics.overrides['wifi.band']
+        ? { text: (german ? radio?.replace('.', ',') : radio) ?? '',
+            offline: networkOnline === false || displayStatus === 'offline' } : undefined;
+    // Keep explicit legacy metric overrides, but don't duplicate the automatic footer.
+    if (wireless && out.unifi && radio && d.metrics.overrides['wifi.band']) {
+        out.metrics.push({ key: 'wifi.band', entity: out.unifi, attribute: 'radio', label: 'Band', literal: radio });
+    }
     if (d.type === 'television' && d.media_player) {
         const { entity, volume, title } = reg.bind(d.media_player);
         const state = attr(entity);
         if (state && !['off', 'standby', 'turning_off'].includes(state)) {
-            const german = (reg.ha.language ?? reg.ha.locale?.language)?.startsWith('de');
             const source = attr(entity, 'source') ? 'source' : 'app_name';
             if (attr(entity, source))
                 out.metrics.push({ key: 'tv.source', entity, attribute: source, label: german ? 'Quelle' : 'Source' });
@@ -1260,7 +1266,7 @@ function resolveDevice(d, reg, link, zones, now, timeout, previous) {
     }
     return { config: d, id: d.id, type: d.type, icon: d.icon, name: d.name ?? automaticName ?? d.id, automaticName, identityHostname, hostname, mac, ip, address: ip, domain: o.domain,
         online, running: o.status ? online : out.running, status: displayStatus, home, zone, networkOnline, network: o.network ? read(o.network) : out.network, wireless,
-        ap, apKey, observedAp: false, origins, parent: d.local?.group ?? d.parent, floor: d.local?.floor, readings: metrics, out,
+        ap, apKey, band, observedAp: false, origins, parent: d.local?.group ?? d.parent, floor: d.local?.floor, readings: metrics, out,
         expiresAt: expiry > now ? expiry : undefined,
         internet, external: o.external_ip ?? (o.external_ip_entity ? read(o.external_ip_entity) : out.external),
         download: o.download ?? out.download, upload: o.upload ?? out.upload };
@@ -1529,7 +1535,7 @@ function wrapMetrics(readings, available, size) {
             used = width;
         }
     }
-    return lines;
+    return { lines, used };
 }
 function layout(model, availableWidth = 0) {
     const scale = model.config.fontScale, metricLineHeight = Math.ceil(15 * scale);
@@ -1603,8 +1609,10 @@ function layout(model, availableWidth = 0) {
         const headerLines = textLines(device.name, nameSpace, 13 * scale, true).length
             + (stackedAddress && address ? textLines(address, available, 12 * scale).length : 0);
         headerHeight += Math.ceil(17 * extra) + (headerLines - 1) * Math.ceil(17 * scale);
-        const metricLines = wrapMetrics(device.readings, available, 12 * scale);
-        const lineCount = metricLines.reduce((count, line) => count + line[0].text.split('\n').length, 0);
+        const { lines: metricLines, used } = wrapMetrics(device.readings, available, 12 * scale);
+        let lineCount = metricLines.reduce((count, line) => count + line[0].text.split('\n').length, 0);
+        if (device.band && (!lineCount || used + textWidth(device.band.text, 11 * scale) + 14 * scale + 12 > available))
+            lineCount++;
         const h = headerHeight + (lineCount ? lineCount * metricLineHeight + 7 : 0);
         rows.set(device.id, { device, x, y, w, h, style, metricLines, headerHeight, stackedAddress, address, textInset, rightInset });
         return y + h;
@@ -1819,6 +1827,10 @@ const styles = i$7 `
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
   .metric-line { font-size:calc(12px * var(--ib-font-scale)); }
+  .wifi-band {display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap;
+    color:var(--secondary-text-color,#8995a5);font:calc(11px * var(--ib-font-scale)) Arial,sans-serif}
+  .wifi-band ha-icon {--mdc-icon-size:calc(14px * var(--ib-font-scale));line-height:1}
+  .wifi-band.offline {opacity:.55}
   .roof-count { display:flex; align-items:center; justify-content:center; gap:4px; height:100%; font-size:calc(10px * var(--ib-font-scale)); white-space:nowrap; }
   .roof-count ha-icon { --mdc-icon-size:14px; line-height:14px; }
   .roof-count i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 .6px #10182070; }
@@ -1872,6 +1884,12 @@ function renderRow(r, g, target) {
           <button type="button" data-metric=${m.key} @click=${(e) => m.entity && e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: m.entity }, bubbles: true, composed: true }))}>${m.text}</button>`)}
       </div>`)}</div>`}
     </foreignObject>
+    ${d.band ? w `<foreignObject x=${x + 4} y=${y + h - g.metricLineHeight - 7} width=${w$1 - 14} height=${g.metricLineHeight}
+        pointer-events="none">
+      ${b `<div class=${d.band.offline ? 'wifi-band offline' : 'wifi-band'} style="height:100%">
+        <ha-icon .icon=${d.band.offline ? 'mdi:wifi-off' : 'mdi:wifi'}></ha-icon>${d.band.text}
+      </div>`}
+    </foreignObject>` : A}
     <circle cx=${x + w$1 - 10} cy=${r.headerHeight / 2 + y}
       r="4" class=${`status-dot ${d.status}`}><title>${d.status}</title></circle>
   </g>`;
@@ -1942,16 +1960,29 @@ function diagram(g, internetLabel = 'Internet', animations = true, config) {
   </svg></ha-card>`;
 }
 
-function mobileLabels(d, t) {
+function mobileFacts(d, t) {
     const { battery, charging, cellular } = d.out;
+    const zone = d.home === undefined ? t('Unknown') : d.home ? t('Home') : d.zone ?? t('Away');
+    const facts = [{ icon: 'mdi:map-marker-outline', text: zone }];
     let connection = d.network;
-    if (connection && /^(wi-?fi|wlan)$/i.test(connection))
+    let icon = 'mdi:network-outline';
+    if (connection && /^(wi-?fi|wlan)$/i.test(connection)) {
+        icon = 'mdi:wifi';
         connection = t('Wi-Fi');
+    }
     else if (connection && /^(mobile|cellular|mobile data)$/i.test(connection)) {
+        icon = 'mdi:signal-cellular-outline';
         connection = [t('Cellular'), cellular].filter(Boolean).join(' · ');
     }
-    const power = [battery === undefined ? undefined : `${t('Battery')}: ${battery} %`, charging ? t('Charging') : undefined];
-    return [zoneLabel(d, t), connection, power.filter(Boolean).join(' · ')];
+    if (connection)
+        facts.push({ icon, text: connection });
+    if (battery !== undefined || charging) {
+        const level = Math.floor((battery ?? 0) / 10) * 10;
+        const power = charging ? 'battery-charging' : level === 100 ? 'battery' : level ? `battery-${level}` : 'battery-outline';
+        facts.push({ icon: `mdi:${power}`, battery, text: battery === undefined ? t('Charging') : `${battery} %`,
+            hint: charging ? t('Charging') : t('Battery') });
+    }
+    return facts;
 }
 function resolveTopology(model, t = (key) => key) {
     const { config, reg, inventory, router, show_address } = model;
@@ -1970,14 +2001,28 @@ function resolveTopology(model, t = (key) => key) {
         const mobile = g.placement === 'mobile' || (g.placement === 'home' &&
             (d.type === 'phone' || d.config.sources.some(s => s.integration === 'mobile_app') ||
                 d.type === 'laptop' && !!d.config.overrides.presence));
-        const labels = mobile ? mobileLabels(d, t) : [d.hostname !== d.name ? d.hostname : undefined, d.domain,
-            show_address ? d.ip : undefined, ...d.readings.map(r => r.text)];
+        let readings = d.readings;
+        const count = (key) => {
+            if (d.config.metrics.overrides[key])
+                return;
+            const metric = readings.find(r => r.key === key);
+            const state = metric && reg.ha.states[metric.entity]?.state;
+            return state && /^\d+$/.test(state) ? state : undefined;
+        };
+        const running = count('docker.running'), total = count('docker.containers');
+        let totals;
+        if (!mobile && running && total) {
+            totals = `${running}/${total} ${t('Running')}`;
+            readings = readings.filter(r => !['docker.running', 'docker.containers'].includes(r.key));
+        }
+        const labels = mobile ? [] : [d.hostname !== d.name ? d.hostname : undefined, d.domain,
+            show_address ? d.ip : undefined, ...readings.map(r => r.text)];
         const node = { target: `device/${d.id}`, name: d.name, icon: d.icon ?? icons[d.type] ?? 'mdi:devices',
-            container: d.type === 'docker-container', running: d.running,
+            container: d.type === 'docker-container', running: d.running, totals, mobile, facts: mobile ? mobileFacts(d, t) : undefined,
             labels: labels.filter((s) => !!s), online: d.online, status: d.status, summary: g.summary, children: [],
             externalIp: show_address ? d.external : undefined, subnet: model.show_subnet ? g.subnet : undefined };
         if (!mobile)
-            node.metricKeys = d.readings.map(r => r.key);
+            node.metricKeys = readings.map(r => r.key);
         nodes.set(d, node);
         if (mobile)
             (d.home === undefined ? unknown : d.home ? root.children : mobiles).push(node);
@@ -2029,20 +2074,99 @@ function resolveTopology(model, t = (key) => key) {
     const vpns = connections.map(v => ({ name: v.name, source: v.source === 'home' ? home.name : model.byId.get(v.source).name,
         target: model.byId.get(v.target).name, from: v.source === 'home' ? 'home' : `device/${v.source}`, to: `device/${v.target}`,
         online: mapped(v.status && reg.bind(v.status), reg.ha.states) }));
-    return { homes, servers, mobiles, unknown, vpns, title: config.global.name, showConnections: model.show_connections, scale: config.fontScale };
+    return { homes, servers, mobiles, unknown, vpns, title: config.global.name, showConnections: model.show_connections, scale: config.fontScale,
+        online: router?.internet, animations: config.animations };
 }
 
-function panel(n, x, y, w$1, scale, house = false) {
+const wanColor = 'var(--infraboard-wan,#d97706)';
+const offlineColor = 'var(--infraboard-offline,#ff6363)';
+function icon(name, x, y, size, color = 'currentColor') {
+    return w `<foreignObject x=${x} y=${y} width=${size} height=${size}>
+    ${b `<ha-icon style=${`display:block;--mdc-icon-size:${size}px;line-height:${size}px;color:${color}`} .icon=${name}></ha-icon>`}
+  </foreignObject>`;
+}
+function dot(n, x, y) {
+    const status = n.status ?? statusOf(n.online);
+    return w `<circle cx=${x} cy=${y} r="4" class=${`status-dot ${status}`}><title>${status}</title></circle>`;
+}
+// Wrap complete icon/value pairs before splitting a single long zone or address.
+function factRows(facts, width, scale) {
+    const size = 13 * scale, space = width - 24;
+    const rows = [];
+    let used = 0;
+    for (const fact of facts) {
+        for (const text of textLines(fact.text, Math.max(12, space - size - 4), 10 * scale)) {
+            const w = size + 4 + textWidth(text, 10 * scale);
+            if (!rows.length || used + w > space) {
+                rows.push([]);
+                used = 0;
+            }
+            rows[rows.length - 1].push({ fact, text, width: w });
+            used += w + 10;
+        }
+    }
+    return rows.map((row, i) => {
+        const gap = (space - row.reduce((sum, c) => sum + c.width, 0)) / Math.max(1, row.length - 1);
+        let x = 12;
+        return w `<g transform=${`translate(0 ${i * 19 * scale})`}>${row.map(c => {
+            const { battery, hint } = c.fact, left = x;
+            x += c.width + gap;
+            const color = battery === undefined ? 'currentColor' : battery <= 20 ? offlineColor : battery <= 50 ? '#facc15' : 'var(--infraboard-online,#42e58b)';
+            return w `<g class="secondary"><title>${hint ? `${hint}: ${c.text}` : c.text}</title>
+        ${icon(c.fact.icon, left, 0, size, color)}
+        <text x=${left + size + 4} y=${10.5 * scale}>${c.text}</text></g>`;
+        })}</g>`;
+    });
+}
+function containerRow(n, x, y, w$1, scale) {
+    const end = w$1 - 20, line = 14 * scale;
+    const names = textLines(n.name, w$1 - 46, 11 * scale, true);
+    const labels = n.labels.flatMap((label, i) => textLines(label, w$1 - 36, 10 * scale).map(text => ({
+        text, key: n.metricKeys?.[i - n.labels.length + n.metricKeys.length]
+    })));
+    const inline = names.length === 1 && labels.length === 1 &&
+        textWidth(n.name, 11 * scale, true) + textWidth(labels[0].text, 10 * scale) + 54 <= w$1;
+    const height = Math.max(24, 10 + line * (names.length + (inline ? 0 : labels.length)));
+    const baseline = 5 + 11 * scale;
+    return { bottom: y + height, graphic: w `<g transform=${`translate(${x} ${y})`} data-edit=${n.target ?? A}>
+    <rect width=${w$1} height=${height} fill="transparent"/>
+    ${icon(n.icon, 5, baseline - 11, 13)}
+    ${names.map((part, i) => w `<text x="23" y=${baseline + i * line} font-weight="bold" font-size=${11 * scale}>${part}</text>`)}
+    ${labels.map((label, i) => w `<text class="secondary" data-metric=${label.key ?? A} text-anchor="end"
+      x=${end} y=${baseline + (inline ? 0 : names.length + i) * line}>${label.text}</text>`)}
+    ${dot(n, w$1 - 9, baseline - 4 * scale)}
+  </g>` };
+}
+function panel(n, x, y, w$1, scale, t, house = false) {
+    if (n.container && !n.children.length && !n.summary.length && !n.subnet && !n.externalIp)
+        return containerRow(n, x, y, w$1, scale);
     const top = y + (house ? 36 : 0);
     const extra = Math.max(0, scale - 1);
-    const titleWidth = Math.max(12, w$1 - 48 - (n.count ? textWidth(n.count, 10 * scale) + 6 : 0));
+    const badge = n.count ?? n.totals;
+    const badgeWidth = badge ? textWidth(badge, 10 * scale) + 10 : 0;
+    const stacked = !!badge && w$1 - 52 - badgeWidth < textWidth(n.name, 12 * scale, true);
+    const titleWidth = Math.max(12, w$1 - 52 - (stacked ? 0 : badgeWidth));
     const title = textLines(n.name, titleWidth, 12 * scale, true);
     const titleY = top - y + 17 + 8 * extra;
     let cursor = top + 28 + 10 * extra + (title.length - 1) * 15 * scale;
-    const ipTop = cursor;
-    const external = n.externalIp ? textLines(n.externalIp, w$1 - 24, 10 * scale, true) : [];
-    if (external.length)
-        cursor += (30 + (external.length - 1) * 14) * scale;
+    const badgeY = stacked ? cursor - y + 7 * scale : titleY;
+    if (stacked)
+        cursor += 16 * scale;
+    const info = [];
+    function facts(items) {
+        const lines = factRows(items, w$1, scale);
+        info.push(w `<g transform=${`translate(0 ${cursor - y})`}>${lines}</g>`);
+        cursor += lines.length * 19 * scale;
+    }
+    if (n.facts)
+        facts(n.facts);
+    const addresses = [];
+    if (n.externalIp)
+        addresses.push({ icon: 'mdi:web', text: n.externalIp, hint: t('External IP') });
+    if (n.subnet)
+        addresses.push({ icon: 'mdi:ip-network-outline', text: n.subnet, hint: t('Subnet') });
+    if (addresses.length)
+        facts(addresses);
     const labels = n.labels.map((line, i) => {
         const key = n.metricKeys?.[i - n.labels.length + n.metricKeys.length];
         return textLines(line, w$1 - 24, 10 * scale).map(part => {
@@ -2052,50 +2176,72 @@ function panel(n, x, y, w$1, scale, house = false) {
         });
     });
     const summary = [];
-    for (let i = 0; i < n.summary.length; i += 2) {
-        const pair = n.summary.slice(i, i + 2).map(s => textLines(`• ${s}`, w$1 / 2 - 12, 10 * scale));
-        const baseline = cursor - y + 13 * scale;
-        summary.push(pair.map((lines, col) => lines.map((part, j) => w `<text x=${10 + col * w$1 / 2}
-      y=${baseline + j * 13 * scale}>${part}</text>`)));
-        cursor += (8 + 13 * Math.max(...pair.map(lines => lines.length))) * scale;
+    if (n.target === 'home') {
+        const icons = ['mdi:lan', 'mdi:wifi', 'mdi:access-point'];
+        facts(n.summary.map((text, i) => ({ text, icon: icons[i] })));
     }
-    const subnetTop = cursor;
-    if (n.subnet)
-        cursor += 21 * scale;
-    const childrenTop = cursor - y;
+    else
+        for (let i = 0; i < n.summary.length; i += 2) {
+            const pair = n.summary.slice(i, i + 2).map(s => textLines(`• ${s}`, w$1 / 2 - 12, 10 * scale));
+            const baseline = cursor - y + 13 * scale;
+            summary.push(pair.map((lines, col) => lines.map((part, j) => w `<text x=${10 + col * w$1 / 2}
+      y=${baseline + j * 13 * scale}>${part}</text>`)));
+            cursor += (8 + 13 * Math.max(...pair.map(lines => lines.length))) * scale;
+        }
     const inset = Math.min(10, Math.max(0, (w$1 - 100) / 2));
-    // Keep each stack together. On wide hosts place the next group in the shortest lane.
-    const dockerHost = !n.count && n.children.some(child => child.container || child.count);
-    const lanes = dockerHost ? Math.max(1, Math.min(4, n.children.length, Math.floor((w$1 - inset) / (210 * Math.max(1, scale) + inset)))) : 1;
+    const contents = [];
+    function heading(label) {
+        const lines = textLines(t(label), w$1 - 24, 10 * scale, true);
+        contents.push(w `<path d=${`M10 ${cursor - y + 3} H${w$1 - 10}`} class="frame" fill="none"/>
+      ${lines.map((line, i) => w `<text class="secondary" x="12" y=${cursor - y + 4 + 14 * scale * (i + 1)} font-weight="bold">${line}</text>`)}`);
+        cursor += 6 + (6 + 14 * lines.length) * scale;
+    }
+    function list(children) {
+        const start = cursor - y;
+        for (const child of children) {
+            const block = panel(child, inset, cursor - y, w$1 - 2 * inset, scale, t);
+            if (!child.mobile)
+                contents.push(w `<path d=${`M${inset / 2} ${start} V${cursor - y + 13} H${inset}`}
+        fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-opacity=".6"/>`);
+            contents.push(block.graphic);
+            cursor = y + block.bottom + (child.container ? 1 : 6);
+        }
+    }
+    list(n.children.filter(c => !c.container && !c.count && !c.mobile));
+    const mobiles = n.children.filter(c => c.mobile);
+    if (mobiles.length) {
+        heading('Mobile devices');
+        list(mobiles);
+    }
+    const stacks = n.children.filter(c => c.count);
+    const lanes = Math.max(1, Math.min(4, stacks.length, Math.floor((w$1 - inset) / (210 * Math.max(1, scale) + inset))));
     const childWidth = (w$1 - inset) / lanes - inset;
-    const ends = Array(lanes).fill(childrenTop);
-    const contents = n.children.map(child => {
-        const lane = ends.indexOf(Math.min(...ends));
-        const left = inset + lane * (childWidth + inset);
-        const block = panel(child, left, ends[lane], childWidth, scale);
-        const branch = w `<path d=${`M${left - inset / 2} ${childrenTop} V${ends[lane] + 16} H${left}`}
-      fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1"/>`;
-        ends[lane] = block.bottom + 5;
-        return w `${branch}${block.graphic}`;
-    });
-    const bottom = y + Math.max(...ends) + 6;
+    for (let i = 0; i < stacks.length; i += lanes) {
+        const row = stacks.slice(i, i + lanes).map((child, j) => {
+            const left = inset + j * (childWidth + inset);
+            return { left, block: panel(child, left, cursor - y, childWidth, scale, t) };
+        });
+        const end = Math.max(...row.map(r => r.block.bottom));
+        for (const { left, block } of row)
+            contents.push(w `<rect class="frame" rx="5" x=${left} y=${cursor - y}
+      width=${childWidth} height=${end - cursor + y} fill="#64748b" fill-opacity=".09"/>${block.graphic}`);
+        cursor = y + end + 8;
+    }
+    const containers = n.children.filter(c => c.container);
+    if (containers.length && !n.count)
+        heading('Standalone containers');
+    list(containers);
+    const bottom = cursor + 6;
     return { bottom, graphic: w `<svg x=${x} y=${y} width=${w$1} height=${bottom - y}>
     <g data-edit=${n.target ?? 'mobiles'}>
     ${house ? w `<path class="frame" fill="transparent" d=${`M1 36 L${w$1 / 2} 1 L${w$1 - 1} 36 Z`}/>` : A}
       <title>${[n.name, n.externalIp, ...n.labels, n.subnet].filter(Boolean).join(' · ')}</title>
-      <rect x="1" y=${top - y} width=${w$1 - 2} height=${bottom - top - 1} rx="4" class="frame" fill="#64748b" fill-opacity=".09"/>
-      <foreignObject x="10" y=${top - y + 6} width="16" height="16">
-        ${b `<ha-icon style="--mdc-icon-size:16px" .icon=${n.icon}></ha-icon>`}
-      </foreignObject>
+      <rect x="1" y=${top - y} width=${w$1 - 2} height=${bottom - top - 1} rx="5" class=${n.count ? '' : 'frame'} fill="#64748b" fill-opacity=${n.count ? 0 : .09}/>
+      ${icon(n.icon, 10, top - y + 6, 16)}
       ${title.map((line, i) => w `<text x="32" y=${titleY + i * 15 * scale} font-size=${12 * scale} font-weight="bold">${line}</text>`)}
-      ${n.count ? w `<text class="secondary" x=${w$1 - 19} y=${titleY} text-anchor="end">${n.count}</text>` : A}
-      ${labels}
-      ${n.externalIp ? w `<text class="secondary" x="12" y=${ipTop - y + 6 * scale} font-size=${9 * scale}>EXTERNAL IP</text>
-        ${external.map((line, i) => w `<text x="12" y=${ipTop - y + (22 + 14 * i) * scale} font-weight="bold">${line}</text>`)}` : A}
-      ${summary}
-      ${n.subnet ? w `<rect x="10" y=${subnetTop - y} width=${w$1 - 20} height=${18 * scale} rx="4" fill="var(--infraboard-lan,#3788d8)" fill-opacity=".09"/>
-        <text x=${w$1 / 2} y=${subnetTop - y + 13 * scale} text-anchor="middle">${n.subnet}</text>` : A}
-      ${!n.target ? A : w `<circle cx=${w$1 - 10} cy=${top - y + 12} r="4" class=${`status-dot ${n.status ?? statusOf(n.online)}`}><title>${n.status ?? statusOf(n.online)}</title></circle>`}
+      ${badge ? w `<text class="secondary" data-metric=${n.totals ? 'docker.running' : A} x=${w$1 - 20} y=${badgeY} text-anchor="end">${badge}</text>` : A}
+      ${info}${labels}${summary}
+      ${n.target ? dot(n, w$1 - 10, top - y + 12) : A}
     </g>${contents}
   </svg>` };
 }
@@ -2117,17 +2263,17 @@ function topologyDiagram(scene, internetLabel = 'Internet', t = (key) => key, av
     function column(nodes, x, top, house) {
         let y = top;
         for (const [i, n] of nodes.entries()) {
-            const block = panel(n, x, y, columnWidth, scale, house);
+            const block = panel(n, x, y, columnWidth, scale, t, house);
             if (n.target)
                 ports.set(n.target, y + (house ? 60 : 28));
             blocks.push(block.graphic);
-            cables.push(i === 0 ? `M${center} 60 V${84 + offset} H${x + columnWidth / 2} V${y}` :
+            cables.push(i === 0 ? `M${center} ${84 + offset} H${x + columnWidth / 2} V${y}` :
                 `M${center} ${84 + offset} V${y + (house ? 48 : 16)} H${house ? leftEdge : rightEdge}`);
             y = block.bottom + 14;
         }
         return y;
     }
-    const ends = [column(scene.homes, 8, 105 + offset, true), column(scene.servers, rightEdge, 108 + offset, false)];
+    const ends = [column(scene.homes, 8, 105 + offset, true), column(scene.servers, rightEdge, 141 + offset, false)];
     // Keep roaming devices clear of the house, server panels and central VPN lanes.
     for (const children of [scene.mobiles, scene.unknown]) {
         const labelled = new Set();
@@ -2138,17 +2284,24 @@ function topologyDiagram(scene, internetLabel = 'Internet', t = (key) => key, av
                 ends[side] += 18 * scale;
                 labelled.add(side);
             }
-            const block = panel(device, x, ends[side], columnWidth, scale);
+            const block = panel(device, x, ends[side], columnWidth, scale, t);
             blocks.push(block.graphic);
             ends[side] = block.bottom + 10;
         }
     }
     const bottom = Math.max(...ends);
-    return { width, height: bottom, content: b `<ha-card><svg viewBox=${`0 0 ${width} ${bottom}`} role="group" aria-label=${scene.title} font-size=${10 * scale}>
-    ${scene.showConnections ? cables.map(d => w `<path d=${d} fill="none" stroke="var(--infraboard-lan,#3788d8)" stroke-width="1.7" stroke-linejoin="round"/>`) : A}
+    const broken = scene.online === false, wan = broken ? offlineColor : wanColor;
+    const cut = 72 + offset;
+    if (cables.length)
+        cables.unshift(`M${center} 60 ${broken ? `V${cut - 7} M${center} ${cut + 7}` : ''} V${84 + offset}`);
+    return { width, height: bottom, content: b `<ha-card><svg class=${scene.animations ? 'animated' : ''} viewBox=${`0 0 ${width} ${bottom}`} role="group" aria-label=${scene.title} font-size=${10 * scale}>
+    ${scene.showConnections ? w `<g stroke=${wan} fill="none" stroke-width="1.7" stroke-linejoin="round">
+      ${cables.map(d => w `<path d=${d}/>${scene.online ? w `<path class="wan-pulse" d=${d}/>` : A}`)}
+      ${broken && cables.length ? w `<path d="M-4 -4 L4 4 M-4 4 L4 -4" transform=${`translate(${center} ${cut})`}/>` : A}
+    </g>` : A}
     <g data-edit="appearance" transform=${`translate(${center - 240} 0)`}><rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
-    <foreignObject x="183" y="23" width="24" height="24">${b `<ha-icon .icon=${'mdi:web'}></ha-icon>`}</foreignObject>
-    <text x="215" y="33" font-size=${12 * scale} font-weight="bold">${internetLabel}</text><text x="215" y=${35 + 13 * scale} class="secondary">WAN</text>
+    ${icon('mdi:web', 183, 23, 24, wan)}
+    <text x="215" y="33" font-size=${12 * scale} font-weight="bold">${internetLabel}</text><text x="215" y=${35 + 13 * scale} style=${`fill:${wan}`}>WAN</text>
     </g>${blocks}
     ${(scene.showConnections ? vpns : []).map(({ vpn, lines, y, height }, i) => {
             const color = vpn.online === undefined ? '#8995a5' : vpn.online ? 'var(--infraboard-online,#42e58b)' : 'var(--infraboard-offline,#ff6363)';
@@ -2322,6 +2475,8 @@ const zoomStyles = i$7 `
   .zoom:hover,.zoom:focus-within {opacity:1}
   .zoom button {cursor:pointer;border:none;background:none;color:inherit;width:36px;height:36px;--mdc-icon-size:19px}
   .zoom button:disabled {opacity:.35;cursor:default}
+  nav .zoom {position:static;flex-direction:row;box-shadow:none;background:none}
+  nav .zoom button {padding:4px;width:30px}
 `;
 const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
 const controls = [['Zoom in', 'plus', 1.25], ['Zoom out', 'minus', .8], ['Reset zoom', 'fit-to-screen-outline', 0]];
@@ -2992,6 +3147,9 @@ function devicePanel(c, i, live, extra, prepare) {
     const omv = record(record(metrics.overrides)['omv.free']);
     const metricFields = (path) => b `${c.input([...path, 'label'], 'Label')}${c.input([...path, 'unit'], 'Unit')}`;
     const manualKeys = new Set([...live?.out.metrics.map(x => x.key) ?? [], ...Object.keys(record(metrics.overrides)), ...exclude.map(str)]);
+    const bandToggle = live?.wireless && d.type !== 'access-point' && !record(metrics.overrides)['wifi.band'];
+    if (bandToggle)
+        manualKeys.delete('wifi.band');
     return b `<div class="device-heading"><ha-icon .icon=${live?.icon ?? icons[str(d.type)] ?? 'mdi:devices'}></ha-icon>
     <div>${live?.name ?? d.id}<small>${[live?.hostname, live?.ip, live?.mac, live?.status].filter(Boolean).join(' · ')}</small></div></div>
     <div class="grid"><label>ID<input disabled .value=${str(d.id)}></label>
@@ -3055,6 +3213,9 @@ function devicePanel(c, i, live, extra, prepare) {
     }) : A}
     <details><summary>${t('Metrics')} · ${live?.readings.length ?? 0}</summary>
       ${c.toggle([...m, 'automatic'], 'Automatic metrics')}
+      ${bandToggle ? b `<label class="check">
+        <input type="checkbox" .checked=${!exclude.includes('wifi.band')}
+          @change=${() => set([...m, 'exclude'], exclude.includes('wifi.band') ? exclude.filter(k => k !== 'wifi.band') : [...exclude, 'wifi.band'])}>${t('WLAN band')}</label>` : A}
       ${[...manualKeys].map(k => {
         const path = [...m, 'overrides', k], automatic = live?.out.metrics.find(x => x.key === k);
         return b `<details data-key=${k}><summary>${automatic?.label ?? k} · ${exclude.includes(k) ? '—' : live?.readings.find(x => x.key === k)?.text ?? k}</summary>
@@ -3446,6 +3607,7 @@ function suggestions(inventory) {
 }
 
 const german = {
+    Home: 'Zuhause', Running: 'aktiv', 'Standalone containers': 'Einzelne Container', 'WLAN band': 'WLAN-Frequenzband',
     'FRITZ!Box reachability timeout': 'FRITZ!Box-Erreichbarkeits-Timeout',
     'Media player': 'Mediaplayer', 'Show volume': 'Lautstärke anzeigen', 'Show media title': 'Medientitel anzeigen',
     Appearance: 'Darstellung', 'Font size': 'Schriftgröße',
@@ -4345,6 +4507,7 @@ class InfraBoardCard extends i$4 {
             }}>${t(label)}</button>`;
         })}
       <span class="secondary-nav"></span>
+      ${this.view === 'global' ? this.globalZoom.render(t) : A}
       ${scene || full ? b `<button title=${fullLabel} aria-label=${fullLabel} @click=${this.fullscreen}>
         <ha-icon .icon=${full ? 'mdi:fullscreen-exit' : 'mdi:fullscreen'}></ha-icon></button>` : A}
       <button title=${t('Display options')} aria-expanded=${this.menu} @click=${() => { this.menu = !this.menu; this.requestUpdate(); }}><ha-icon icon="mdi:tune"></ha-icon></button>
@@ -4354,7 +4517,7 @@ class InfraBoardCard extends i$4 {
         <button @click=${() => { this.options = {}; this.save(); }}>${t('Reset')}</button></div>` : A}</nav>
       <div class="scene" ?data-diagram=${!!scene} ?data-zoomed=${this.zoom?.zoomed} ?data-animate=${m.config.animations} ?data-preview=${!!this.selection} style=${o(Object.fromEntries(Object.entries(m.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}>
         ${!scene ? this.network.render(m, t) : 'content' in scene ? scene.content : diagram(scene, 'Internet', m.config.animations, this.selection ? m.config.local : undefined)}
-        ${this.zoom?.render(t)}
+        ${local ? this.localZoom.render(t) : A}
       </div></div>`;
     }
     save() {
