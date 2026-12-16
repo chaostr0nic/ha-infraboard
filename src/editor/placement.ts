@@ -74,7 +74,7 @@ export class PlacementBoard {
       zoneList.push({key:'location',label:t('Locations')},{key:'server',label:t('External servers')});
     }
     const owners=eligible.filter(d=>d[mode]&&(
-      ['server','vm','container','nas'].includes(str(d.type))||
+      ['server','vm','container','nas','docker','docker-stack'].includes(str(d.type))||
       !local&&position(d,mode)==='location'||
       eligible.some(child=>position(child,mode)===`parent:${d.id}`)));
     const destinations=zoneList.concat(owners.map(d=>({key:`parent:${d.id}`,label:name(d)})));

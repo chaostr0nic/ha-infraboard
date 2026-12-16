@@ -15,7 +15,7 @@ export function position(d:Data,mode:Mode){
 
 export function accepts(devices:Data[],d:Data,mode:Mode,key:string){
   if(!allowed(d,mode))return false;
-  if(key==='automatic')return !['desktop','access-point','router','switch'].includes(str(d.type));
+  if(key==='automatic')return !['desktop','access-point','router','switch','docker-stack','docker-container'].includes(str(d.type));
   if(!key.startsWith('parent:'))return true;
   const seen=new Set([str(d.id)]);
   while(key.startsWith('parent:')){

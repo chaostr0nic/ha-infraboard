@@ -1,5 +1,5 @@
 import {html,nothing} from 'lit';
-import {drives,childType} from '../adapters/index.js';
+import {drives,childType,dockerType} from '../adapters/index.js';
 import {integrations} from '../config/card.js';
 import {applications,domainFor,isGuest,matches,scope,slotFor,slots,sourceFor,type Slot} from './presets.js';
 import {deviceName,type HADevice} from '../registry.js';
@@ -13,29 +13,47 @@ export function refs(data:Data,path:Path,except?:string):Option[]{
   return items(at(data,path)).map(x=>typeof x==='string'?{id:x}:record(x)).filter(x=>x.id&&x.id!==except)
     .map(x=>[str(x.id),str(x.name)||str(x.id)]);
 }
-export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=false){
+export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=false,portainer=false){
   const {data,t,registry:r}=c;
   const devices=items(data.devices);
   const used=new Set(devices.flatMap(d=>items(record(d).sources).map(s=>record(s).device_id)));
+  const stacks=new Map<string,HADevice>();
   const available=candidates.filter(d=>!used.has(d.id)&&!d.disabled_by);
+  if(portainer){
+    for(const stack of [...available]){
+      if(dockerType(r,stack)!=='docker-stack')continue;
+      for(const child of r.children(stack.id,'portainer')){
+        if(used.has(child.id)||dockerType(r,child)!=='docker-container')continue;
+        stacks.set(child.id,stack);available.push(child);
+      }
+    }
+    const path=(x:HADevice)=>stacks.has(x.id)?`${deviceName(stacks.get(x.id)!)} / ${deviceName(x)}`:deviceName(x);
+    available.sort((a,b)=>path(a).localeCompare(path(b)));
+  }
   if(!available.length)return nothing;
-  return html`<details><summary>${t(parent?'Children':'Import WLAN devices')} · ${available.length}</summary>
+  if(portainer&&!parent?.local&&!parent?.global)return html`<small>${t('Place the Docker host or stack before importing children.')}</small>`;
+  const typeOf=(d:HADevice)=>portainer?dockerType(r,d)!:parent?childType(d)!:'client';
+  return html`<details><summary>${t(portainer?'Import Docker devices':parent?'Children':'Import WLAN devices')} · ${available.length}</summary>
+    ${stacks.size?html`<small>${t('Selecting a container also imports its stack.')}</small>`:nothing}
     <form @submit=${(e:SubmitEvent)=>{
       e.preventDefault();
-      const selected=new FormData(e.target as HTMLFormElement).getAll('selected');
+      const selected=new Set(new FormData(e.target as HTMLFormElement).getAll('selected'));
+      for(const [id,stack] of stacks)if(selected.has(id))selected.add(stack.id);
       const list=[...devices];
-      for(const d of available.filter(d=>selected.includes(d.id))){
-        const type=parent?childType(d)!:'client';
-        const child:Data={id:nextId({...data,devices:list},type),id_mode:'generated',type,sources:[{integration:parent?'proxmoxve':'unifi',device_id:d.id}]};
-        if(parent){
-          child.scope=scope(parent).toLowerCase();
-          if(parent.local){child.parent=parent.id;child.local={placement:'parent'};}
-          if(parent.global)child.global={placement:'parent',parent:parent.id};
+      const imported=new Map<string,Data>();
+      const chosen=available.filter(d=>selected.has(d.id)).sort((a,b)=>Number(stacks.has(a.id))-Number(stacks.has(b.id)));
+      for(const d of chosen){
+        const type=typeOf(d),stack=stacks.get(d.id),owner=stack?imported.get(stack.id):parent;
+        const child:Data={id:nextId({...data,devices:list},type),id_mode:'generated',type,sources:[{integration:portainer?'portainer':parent?'proxmoxve':'unifi',device_id:d.id}]};
+        if(owner){
+          child.scope=scope(owner).toLowerCase();
+          if(owner.local){child.parent=owner.id;child.local={placement:'parent'};}
+          if(owner.global)child.global={placement:'parent',parent:owner.id};
         }else{
           child.scope=both?'both':'local';
           child.local={connection:'wlan',placement:'automatic'};
         }
-        list.push(child);
+        imported.set(d.id,child);list.push(child);
       }
       (e.target as HTMLFormElement).reset();c.set(['devices'],list);
     }}>
@@ -45,7 +63,7 @@ export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=fa
         inputs.forEach(x=>x.checked=checked);
       }}>${t('Select all')} / ${t('Clear selection')}</button>
       <div class="scroll batch">${available.map(d=>html`<label class="check"><input name="selected" type="checkbox" value=${d.id}>
-        ${deviceName(d)} · ${parent?childType(d):r.entries(d.id,'unifi').find(e=>e.entity_id.startsWith('device_tracker.'))?.entity_id}</label>`)}</div>
+        ${stacks.has(d.id)?`${deviceName(stacks.get(d.id)!)} / `:''}${deviceName(d)} · ${parent?t(typeOf(d)):r.entries(d.id,'unifi').find(e=>e.entity_id.startsWith('device_tracker.'))?.entity_id}</label>`)}</div>
       <button type="submit">${t('Import selection')}</button>
     </form></details>`;
 }
@@ -119,6 +137,10 @@ function sourceFields(c:Controls,i:number,d:Data,live:LiveDevice|undefined,extra
           <small>${label(x.integration)}</small>${deviceName(x.device)}</div>`)}
         ${j>=0&&slot==='omv'?c.pick('Drive',str(s.drive_id),picker(drives(r,id)),x=>set([...path,'drive_id'],x||undefined)):nothing}
         ${id&&slot==='proxmoxve'?importList(c,r.children(id,slot).filter(x=>childType(x)),d):nothing}
+        ${id&&slot==='portainer'?importList(c,r.children(id,slot).filter(x=>{
+          const type=dockerType(r,x);
+          return type==='docker-stack'||type==='docker-container';
+        }),d,false,true):nothing}
         ${j<0&&extra.includes(slot)&&!app(slot)?html`<button @click=${()=>prepare(extra.filter(x=>x!==slot))}>${t('Remove')}</button>`:nothing}
       </div>`;
     })}`;
@@ -131,7 +153,8 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
   const {data,t,set}=c,p=['devices',i],d=record(at(data,p));
   const o=[...p,'overrides'],m=[...p,'metrics'],metrics=record(d.metrics);
   const exclude=items(metrics.exclude);
-  const types=Object.keys(icons);
+  const collator=new Intl.Collator(c.ha.language??c.ha.locale?.language??'en',{sensitivity:'base'});
+  const types=Object.keys(icons).sort((a,b)=>collator.compare(t(a),t(b)));
   const fields=sourceFields(c,i,d,live,extra,prepare);
   const omv=record(record(metrics.overrides)['omv.free']);
   const metricFields=(path:Path)=>html`${c.input([...path,'label'],'Label')}${c.input([...path,'unit'],'Unit')}`;

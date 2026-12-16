@@ -78,6 +78,7 @@ For existing configurations, open **General → CleanUp Config...**. Review indi
 | `fritz` | FRITZ!Box Tools tracker hostname, MAC, IP and presence. Router Internet status, DSL link, connection uptime, WAN rates and external IP. A private IPv4 address in the configuration URL can supply the router IP. |
 | `nut` | UPS operation, self-test, battery and runtime in minutes. Battery operation, discharging, low battery and replacement warnings support NUT flags and English display states. |
 | `proxmoxve` | HA Core node status, CPU/RAM percentages, VM/LXC selection and running state. |
+| `portainer` | [HA Core Portainer](https://www.home-assistant.io/integrations/portainer/) endpoints, stacks and containers. Host running/total counts, stack container count, container status, health and RAM percentage when available. |
 | `unifi` | AP state, clients, tracker MAC, current AP and band. Use `role: wlan` on an actual WLAN device for SSID and total clients, `role: tracker` for tracker selection. |
 | `reolink` | Motion and connectivity if present. A registered Wi-Fi signal sensor, even if disabled, allows automatic UniFi linking. Without it the camera is treated as wired. Configure PoE explicitly. |
 | `asustor` | [kedube](https://github.com/kedube/ha-asustor-nas) volume free GB, volume and disk status. Storage health never determines network status. |
@@ -89,7 +90,13 @@ For existing configurations, open **General → CleanUp Config...**. Review indi
 
 The editor shows automatically linked FRITZ!Box and UniFi devices as read-only entries indented under the source that identified them. Changing that source refreshes the links. Matching uses HA links, hardware identifiers or normalized MACs. Explicit sources take precedence. Set `auto_links: false` in YAML to disable discovery. Connected children are separate devices, never alternate identities.
 
-InfraBoard selects a unique enabled entity of the relevant type automatically. For ambiguous matches, select the device and use **Manual overrides** to choose its tracker, media player or Core update. Existing explicit entity bindings also appear there. Use **Manual overrides → Add source** for other integrations. A switch may be fully manual. Docker lists need no dedicated adapter.
+InfraBoard selects a unique enabled entity of the relevant type automatically. For ambiguous matches, select the device and use **Manual overrides** to choose its tracker, media player or Core update. Existing explicit entity bindings also appear there. Use **Manual overrides → Add source** for other integrations. A switch may be fully manual.
+
+### Docker via Portainer
+
+Select **Docker Host** (`docker`) or add a Portainer endpoint to a server. For a VM or LXC guest, choose **Application → Docker (Portainer)**. Place the host in Local, Global or both, then open its device editor and select **Import Docker devices**. Selecting a nested container also imports its stack. Open an existing stack to import additional containers. Children inherit the parent's placements and can be edited individually as **Docker Stack** (`docker-stack`) or **Docker Container** (`docker-container`). The existing `container` type remains available for Proxmox LXC.
+
+InfraBoard reads the HA device hierarchy and existing states only. Restarting or unhealthy running containers show a warning, paused and stopped containers show offline, and missing status is unknown. The legacy `global.containers` list is independent; avoid listing the same containers twice.
 
 ### Overrides and metrics
 

@@ -23,6 +23,13 @@ export function childType(d:HADevice){
   if(d.model==='VM'||d.identifiers?.some(([p,v])=>p==='proxmoxve'&&v.includes('_vm_')))return 'vm';
   if(d.model==='Container'||d.identifiers?.some(([p,v])=>p==='proxmoxve'&&v.includes('_container_')))return 'container';
 }
+export function dockerType(reg:Registry,d:HADevice){
+  if(!reg.has(d,'portainer'))return;
+  const keys=new Set(reg.entries(d.id,'portainer').map(keyOf));
+  if(d.model==='Stack'||keys.has('stack_type'))return 'docker-stack';
+  if(d.model==='Container'||keys.has('container_state'))return 'docker-container';
+  if(d.model==='Endpoint'||keys.has('docker_version')||keys.has('containers_running'))return 'docker';
+}
 export function drives(reg:Registry,parent:string){
   return reg.children(parent,'omv').filter(d=>reg.entries(d.id,'omv').some(e=>['disk_free_percent','filesystem_free_percent'].includes(keyOf(e))));
 }
@@ -75,6 +82,29 @@ class AdapterContext {
 }
 export type Adapter=(context:AdapterContext)=>void;
 export const adapters:Record<Domain,Adapter>={
+  portainer(c){
+    const type=dockerType(c.reg,c.device);
+    if(!type){c.warn('select an endpoint, stack or container');return;}
+    const running=automatic(c.read(c.key('status','binary_sensor',true)));
+    if(type==='docker-container'){
+      const state=c.read(c.key('container_state','sensor',true))?.toLowerCase();
+      const health=c.read(c.key('container_health_state','sensor',true));
+      const restarting=state==='restarting';
+      c.out.status=restarting?true:state&&['created','exited','dead','paused','removing'].includes(state)?
+        false:automatic(state)??running;
+      if(restarting||health==='unhealthy')c.out.warning=true;
+      c.metric('docker.memory','RAM',c.key('memory_usage_percentage','sensor',true),'percent');
+      return;
+    }
+    // A Docker endpoint may run inside a VM with its own power state.
+    if(!c.config.sources.some(s=>s.integration==='proxmoxve'))c.out.status=running;
+    if(type==='docker-stack'){
+      c.metric('docker.containers','Containers',c.key('stack_containers_count','sensor',true));
+    }else{
+      c.metric('docker.running','Running',c.key('containers_running','sensor',true));
+      c.metric('docker.containers','Containers',c.key('containers_count','sensor',true));
+    }
+  },
   fritz(c){
     const tracker=c.pick('device_tracker',c.config.type==='router');
     if(tracker)c.out.fritz=tracker.entity_id;
@@ -197,6 +227,7 @@ export const adapters:Record<Domain,Adapter>={
 };
 
 const preferredName:Record<string,Domain>={
+  docker:'portainer','docker-stack':'portainer','docker-container':'portainer',
   router:'fritz',switch:'fritz',desktop:'fritz',laptop:'fritz','access-point':'unifi',
   speaker:'alexa_devices',camera:'reolink',doorbell:'reolink',ups:'nut',nas:'asustor',
   server:'proxmoxve',vm:'proxmoxve',container:'proxmoxve',service:'proxmoxve',phone:'mobile_app'
@@ -227,7 +258,7 @@ export function discover(config:DeviceConfig,reg:Registry):Contribution {
   }
   // Imported WLAN clients may have an application source before a type is chosen.
   const priority=[preferredName[config.type],'alexa_devices','reolink','nut','asustor','proxmoxve',
-    'mobile_app','technitiumdns','omv','hassio','fritz','unifi'];
+    'mobile_app','technitiumdns','omv','hassio','portainer','fritz','unifi'];
   let nameRank=Infinity;
   for(const s of sources){
     const d=reg.devices.get(s.device_id);

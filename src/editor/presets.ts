@@ -1,5 +1,5 @@
 import type {Domain} from '../config/card.js';
-import {childType,compatible} from '../adapters/index.js';
+import {childType,compatible,dockerType} from '../adapters/index.js';
 import type {HADevice,Registry} from '../registry.js';
 import {items,record,str,type Data} from './model.js';
 
@@ -14,14 +14,15 @@ export function allowed(d:Data,mode:'local'|'global'){
 
 export type Slot=Domain|'wlan';
 export const applications:Partial<Record<Slot,string>>={
-  technitiumdns:'Technitium DNS',hassio:'Home Assistant',omv:'OpenMediaVault',wlan:'UniFi Controller'
+  technitiumdns:'Technitium DNS',hassio:'Home Assistant',omv:'OpenMediaVault',wlan:'UniFi Controller',portainer:'Docker (Portainer)'
 };
 const clients:Slot[]=['fritz','unifi'];
 const mobile:Slot[]=['unifi','mobile_app','fritz'];
 const camera:Slot[]=['reolink',...clients];
 const guest:Slot[]=['proxmoxve','fritz'];
 const presets:Record<string,Slot[]>={
-  router:['fritz'],switch:['fritz'],ups:['nut','fritz'],server:guest,nas:['asustor','fritz'],
+  router:['fritz'],switch:['fritz'],ups:['nut','fritz'],server:[...guest,'portainer'],nas:['asustor','fritz'],
+  docker:['portainer','fritz'],'docker-stack':['portainer'],'docker-container':['portainer'],
   'access-point':['unifi','fritz'],camera,doorbell:camera,speaker:['alexa_devices',...clients],
   phone:mobile,laptop:mobile,desktop:['fritz'],television:clients,'nintendo-switch':clients,
   client:clients,vm:guest,container:guest,service:guest
@@ -44,6 +45,7 @@ export function matches(r:Registry,device:HADevice,slot:Slot,type:string){
   const entries=r.entries(device.id,domain);
   const has=(key:string)=>entries.some(e=>e.translation_key===key);
   const tracker=entries.some(e=>e.entity_id.startsWith('device_tracker.'));
+  if(slot==='portainer')return dockerType(r,device)===(type.startsWith('docker-')?type:'docker');
   if(slot==='wlan')return has('wlan_clients');
   if(slot==='unifi')return type==='access-point'?has('device_state')||has('device_clients')||tracker:tracker;
   if(slot==='fritz')return type==='router'?has('is_connected')||has('external_ip')||!tracker:tracker;

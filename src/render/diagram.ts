@@ -8,7 +8,8 @@ export const icons: Record<string,string> = {
   'access-point': 'mdi:access-point', router: 'mdi:router-wireless', switch: 'mdi:switch',
   server: 'mdi:server', service: 'mdi:cube-outline', ups: 'mdi:battery-charging',
   nas: 'mdi:nas', desktop: 'mdi:desktop-classic', camera: 'mdi:cctv', doorbell: 'mdi:doorbell-video',
-  speaker: 'mdi:speaker', laptop: 'mdi:laptop', phone: 'mdi:cellphone', vm:'mdi:desktop-classic', container:'mdi:docker'
+  speaker: 'mdi:speaker', laptop: 'mdi:laptop', phone: 'mdi:cellphone', vm:'mdi:desktop-classic', container:'mdi:docker',
+  docker:'mdi:docker','docker-stack':'mdi:layers-triple-outline','docker-container':'mdi:docker'
 };
 export const styles = css`
   :host { display:flex; flex-direction:column; height:100%; min-width:0; min-height:0; color:var(--primary-text-color); }

@@ -1,4 +1,10 @@
 # Implementation checklist
+## 0.9.6
+- [x] Support HA Core Portainer endpoint, stack and container devices with selective hierarchical import, status and metrics.
+- [ ] Confirm Portainer device relationships and readings on a deployed Home Assistant installation.
+- [x] Sort device type options alphabetically by their localized labels.
+- [x] Add live LAN and WLAN device width sliders with individual default resets in Local layout.
+
 ## 0.9.5
 - [x] Use available FRITZ!Box hostnames for initial device IDs, including imports and linked sources.
 - [x] Resolve names by device-specific integration priority and move editable identity fields to Manual overrides.
