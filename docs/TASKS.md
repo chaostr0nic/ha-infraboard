@@ -1,4 +1,13 @@
 # Implementation checklist
+## 0.9.2
+- [x] Follow HA language, default to automatic height and allow direct editing of grid rows.
+- [x] Preserve preview navigation across configuration changes and preview replacement.
+- [x] Separate usage from placement, infer existing schema 2 usage and filter eligible devices.
+- [x] Add Local/Global placement boards, pointer dragging, batch moves and creation at a destination.
+- [x] Sort connections by endpoint names; keep manual port and traffic options YAML-only.
+- [x] Exercise browser preview switching, row input, scope filtering and pointer placement with fixture data.
+- [ ] Check native Sections dashboard sizing and touchscreen behavior on a deployed HA instance.
+
 ## 0.9.1
 - [x] Keep the preview bridge separate from HA's boolean preview property; route metric clicks by key.
 - [x] Add Local, Global and Both filters, inherited visibility and placement-based parent selection.

@@ -1,13 +1,15 @@
 import {LitElement,html,nothing} from 'lit';
 import {keyed} from 'lit/directives/keyed.js';
+import {repeat} from 'lit/directives/repeat.js';
 import {parseCard,defaultColors,integrations,type Domain} from './config/card.js';
 import {counters} from './config/building.js';
 import {Registry,RegistryAccess,type HA} from './registry.js';
 import {resolve,type Resolved} from './state/resolve.js';
 import {Controls} from './editor/controls.js';
 import {at,items,record,str,write,simplify,nextId,removeDevice,type Data,type Path,type Value} from './editor/model.js';
-import {devicePanel,importList,options,placement,refs} from './editor/devices.js';
-import {scope,scopes,visibility,type Scope,type Slot} from './editor/presets.js';
+import {devicePanel,importList,options,refs} from './editor/devices.js';
+import {allowed,scope,scopes,type Scope,type Slot} from './editor/presets.js';
+import {PlacementBoard} from './editor/placement.js';
 import {translator} from './editor/language.js';
 import {editorStyles} from './editor/styles.js';
 import {attachEditor,type Selection} from './editor/preview.js';
@@ -32,7 +34,10 @@ class InfraBoardEditor extends LitElement {
   private extra:Slot[]=[];
   private search='';
   private error='';
-  private batch=new Set<string>();
+  private board=new PlacementBoard(()=>this.requestUpdate());
+  private table=false;
+  private initialized=false;
+  private returnPage='';
   private model?:Resolved;
   connectedCallback(){
     super.connectedCallback();
@@ -46,35 +51,41 @@ class InfraBoardEditor extends LitElement {
     const old=this.ha;
     this.ha=ha;
     if(old.connection!==ha.connection)this.watch();
-    if(!this.model||old.connection!==ha.connection||old.devices!==ha.devices||old.entities!==ha.entities||old.language!==ha.language||
+    if(!this.model||old.connection!==ha.connection||old.devices!==ha.devices||old.entities!==ha.entities||old.language!==ha.language||old.locale?.language!==ha.locale?.language||
       [...this.model.dependencies].some(k=>old.states[k]!==ha.states[k]))this.requestUpdate();
   }
   setConfig(config:Data){
     if(JSON.stringify(config)===JSON.stringify(this.saved)&&this.error)return;
     this.saved=config;this.data=structuredClone(config);this.error='';
-    if(!this.page)this.view=str(record(config.general).default_view)||'local';
+    if(!this.initialized){this.view=str(record(config.general).default_view)||'local';this.initialized=true;}
     this.watch();this.publish();this.requestUpdate();
   }
   private watch(){
     if(this.isConnected)this.registry.update(this.ha,items(this.data.devices).flatMap(d=>items(record(d).sources).map(s=>str(record(s).device_id))).filter(Boolean));
   }
   private publish(){
-    this.bridge?.publish({view:this.view,target:this.target});
+    this.bridge?.publish({view:this.view,target:this.target,table:this.table});
   }
   private open(s:Selection){
     this.view=s.view;
+    if(!s.target){
+      this.table=!!s.table;this.target='';this.publish();return;
+    }
     const device=s.target.startsWith('device/');
     this.go(device?'Devices':s.target==='appearance'?'General':s.view==='global'?'Global':'Local',
       device?items(this.data.devices).findIndex(d=>record(d).id===s.target.slice(7)):-1,s.target);
     this.updateComplete.then(()=>{
       const el=[...this.renderRoot.querySelectorAll('details')].find(x=>s.metric?x.dataset.key===s.metric:x.dataset.target===s.target);
-      if(el){
-        for(let n:Element|null=el;n;n=n.parentElement)if(n instanceof HTMLDetailsElement)n.open=true;
-        el.scrollIntoView({block:'nearest'});
+      const section=el??(s.target==='settings'?this.renderRoot.querySelector<HTMLDetailsElement>('[data-building]'):null);
+      if(section){
+        for(let n:Element|null=section;n;n=n.parentElement)if(n instanceof HTMLDetailsElement)n.open=true;
+        section.scrollIntoView({block:'nearest'});
       }else if(device)this.renderRoot.querySelector('header')?.scrollIntoView({block:'nearest'});
     });
   }
   private go(page:string,i=-1,target=''){
+    if(page!==this.page)this.board.reset();
+    if(i>=0&&this.selected<0)this.returnPage=this.page==='Local'||this.page==='Global'?this.page:'Devices';
     if(this.selected!==i)this.extra=[];
     if(this.selected>=0&&page==='Devices'&&i<0){
       const current=items(this.data.devices)[this.selected];
@@ -84,8 +95,8 @@ class InfraBoardEditor extends LitElement {
     if(page==='Global'||page==='Local')this.view=page.toLowerCase();
     if(i>=0){
       const d=record(items(this.data.devices)[i]);
-      this.tab=scope(d);this.batch.clear();
-      if(!d[this.view])this.view=d.global?'global':'local';
+      this.tab=scope(d);
+      if(this.tab!=='Both')this.view=this.tab.toLowerCase();
       target=`device/${d.id}`;
     }
     this.target=target;this.publish();this.requestUpdate();
@@ -94,6 +105,7 @@ class InfraBoardEditor extends LitElement {
     const next=structuredClone(this.data);
     const previous=at(next,path);
     write(next,path,value===undefined?undefined:structuredClone(value));
+    if(path[0]==='general'&&path[1]==='default_view'){this.view=str(value);this.publish();}
     if(path.at(-1)==='id'&&previous&&value){
       const kind=path.at(-3);
       const replace=(obj:Data,keys:string[])=>{for(const key of keys)if(obj[key]===previous)obj[key]=value;};
@@ -120,8 +132,14 @@ class InfraBoardEditor extends LitElement {
   }
   private general(c:Controls){
     const {t,set}=c,g=record(this.data.general);
-    return html`${c.pick('Default view',str(g.default_view)||'local',[['local','Local'],['global','Global']],x=>set(['general','default_view'],x),false)}
-      ${c.pick('Language',str(g.language),[['de','Deutsch'],['en','English']],x=>set(['general','language'],x||undefined))}
+    const rows=record(this.data.grid_options).rows;
+    return html`${c.pick('Default view',str(g.default_view)||'local',[['local',t('Local')],['global',t('Global')]],x=>set(['general','default_view'],x),false)}
+      <label>${t('Card height in rows')}<input type="number" step="1" min="4" placeholder=${t('Automatic')}
+        .value=${typeof rows==='number'?String(rows):''} @change=${(e:Event)=>{
+          const el=e.target as HTMLInputElement;
+          if(el.reportValidity())set(['grid_options','rows'],el.value?el.valueAsNumber:'auto');
+        }}></label>
+      <small>${t('Leave empty for automatic height')}</small>
       ${c.toggle(['general','animations'],'Animations')}
       ${c.toggle(['appearance','show_address'],'Show addresses')}${c.toggle(['appearance','show_connections'],'Show connections')}
       ${c.toggle(['appearance','show_offline_wlan'],'Show offline WLAN devices',false)}
@@ -140,27 +158,20 @@ class InfraBoardEditor extends LitElement {
       return e.entity_id.startsWith('device_tracker.')&&!e.disabled_by&&!!(a?.essid||a?.ap_mac);
     }));
     return html`<div class="tabs">${scopes.map(tab=>html`<button aria-pressed=${this.tab===tab} @click=${()=>{
-      this.tab=tab;this.batch.clear();this.search='';this.requestUpdate();
+      this.tab=tab;this.search='';this.requestUpdate();
     }}>${t(tab)} (${devices.filter(d=>scope(d)===tab).length})</button>`)}</div>
     <div class="toolbar"><button @click=${()=>{
-      const floor=refs(data,['local','floors'])[0]?.[0];
-      const d=visibility({id:nextId(data,'device'),type:'server'},this.tab,floor);
+      const d:Data={id:nextId(data,'device'),type:'server',scope:this.tab.toLowerCase()};
       set(['devices'],[...devices,d]);this.go('Devices',devices.length);
     }}>+ ${t('Add')}</button></div>
     ${this.tab==='Global'?nothing:importList(c,candidates,undefined,this.tab==='Both')}
     <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e:Event)=>{this.search=(e.target as HTMLInputElement).value;this.requestUpdate();}}>
-    ${this.batch.size?html`<div class="panel">${this.batch.size} · ${c.pick('Floor','',refs(data,['local','floors']),floor=>{
-      if(!floor)return;
-      set(['devices'],devices.map(d=>this.batch.has(str(d.id))&&!d.parent?{...d,local:{...record(d.local),placement:'fixed',group:undefined,floor}}:d));
-      this.batch.clear();
-    })}<button @click=${()=>{this.batch.clear();this.requestUpdate();}}>${t('Clear selection')}</button></div>`:nothing}
     ${devices.map((d,j)=>{
       if(scope(d)!==this.tab)return nothing;
       const live=this.model?.inventory[j],name=live?.name??str(d.name??d.id),id=str(d.id);
       const domains=items(d.sources).map(s=>integrations[str(record(s).integration) as Domain]);
       if(![name,id,live?.ip,...domains].join(' ').toLowerCase().includes(this.search.toLowerCase()))return nothing;
       return html`<div class="row" style=${d.parent?'margin-left:18px':''}>
-        ${this.tab==='Global'?nothing:html`<input type="checkbox" .checked=${this.batch.has(id)} @change=${()=>{if(!this.batch.delete(id))this.batch.add(id);this.requestUpdate();}}>`}
         <button class="entry" @click=${()=>this.go('Devices',j)}>
         <span class=${live?.status??'unknown'} style=${live?.online===undefined?'color:#8995a5':''}>●</span>
         <ha-icon .icon=${live?.icon??icons[str(d.type)]??'mdi:devices'}></ha-icon> ${name}
@@ -168,51 +179,63 @@ class InfraBoardEditor extends LitElement {
     })}`;
   }
   private locations(c:Controls,local:boolean){
-    const {data,t,set}=c,mode=local?'local':'global',v=record(data[mode]),ids=refs(data,['devices']);
+    const {data,t,set}=c,mode=local?'local':'global',v=record(data[mode]);
+    const devices=items(data.devices).map(record).filter(d=>allowed(d,mode)&&d[mode]);
+    const name=(id:unknown)=>!local&&id==='home'?str(record(v.home).name)||'Home':
+      this.model?.byId.get(str(id))?.name||str(devices.find(d=>d.id===id)?.name)||str(id)||'?';
+    const ids=devices.map(d=>[str(d.id),name(d.id)] as [string,string]);
+    const vpn=(role:string)=>ids.filter(([id])=>devices.some(d=>d.id===id&&record(d.global).placement===role));
+    const board=this.board.render(c,mode,this.model,next=>this.commit(next),i=>this.go('Devices',i));
     const group=(key:string,label:string,create:Data)=>{
       const list=items(v[key]),opts=refs(data,[mode,'floors']);
-      return html`<h3>${t(label)}</h3>${list.map((x,j)=>{
+      const links=key==='connections';
+      const indexed=list.map((x,j)=>({x,j,title:`${name(record(x).from)} → ${name(record(x).to)}`}));
+      if(links)indexed.sort((a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true,sensitivity:'base'}));
+      return html`<h3>${t(label)}</h3>${repeat(indexed,entry=>entry.j,({x,j,title})=>{
         const p=[mode,key,j],item:Data=typeof x==='string'?{id:x}:record(x);
         const target=`${local?key:'vpns'}/${j}`;
         const choose=(k:string,l:string,o:[string,string][])=>c.pick(l,str(item[k]),o,x=>set([...p,k],x||undefined));
         return html`<details data-target=${target} @toggle=${(e:Event)=>{
           if((e.target as HTMLDetailsElement).open){this.target=target;this.publish();}
-        }}><summary>${str(item.name??item.id)||`${item.from??'?'} → ${item.to??'?'}`}</summary>
+        }}><summary>${links?title:str(item.name??item.id)}</summary>
           ${key==='connections'?html`
-            ${choose('from','From',local?ids:[['home','Home'],...ids])}${choose('to','To',ids)}
-            ${local?html`${choose('type','Type',options(['lan','wlan']))}${c.toggle([...p,'poe'],'PoE',false)}
-              ${c.input([...p,'source_port'],'Source port')}${c.input([...p,'target_port'],'Target port')}
-              ${['download','upload'].map(k=>c.source([...p,k],k,'source',c.input([...p,k,'unit'],'Unit')))}`
+            ${choose('from','From',local?ids:record(v.home).enabled===false?vpn('location'):[['home','Home'],...vpn('location')])}${choose('to','To',local?ids:vpn('server'))}
+            ${local?html`${c.pick('Type',str(item.type)||'lan',options(['lan','wlan']),x=>{
+              const next:Data={...item,type:x};if(x==='wlan')delete next.poe;set(p,next);
+            },false)}${item.type==='wlan'?nothing:c.toggle([...p,'poe'],'PoE',false)}`
               :html`${c.input([...p,'name'],'Name')}${c.source([...p,'status'],'Status','mapping')}`}`
           :html`${typeof x==='string'?nothing:c.input([...p,'id'],'ID')}${c.input([...p,'name'],'Name')}
             ${key==='groups'?html`${choose('floor','Floor',opts)}${choose('parent','Parent',refs(data,[mode,key],str(item.id)))}`:
               html`${c.input([...p,'min_height'],'Minimum height','number')}${c.input([...p,'lan_gap'],'LAN gap','number')}${c.input([...p,'wlan_gap'],'WLAN gap','number')}`}`}
           <button @click=${()=>set(p)}>${t('Remove')}</button>
-          ${[-1,1].map(delta=>html`<button ?disabled=${!list[j+delta]} @click=${()=>{
+          ${links?nothing:[-1,1].map(delta=>html`<button ?disabled=${!list[j+delta]} @click=${()=>{
             const copy=[...list];copy.splice(j,1);copy.splice(j+delta,0,x);set([mode,key],copy);
           }}>${delta<0?'↑':'↓'}</button>`)}</details>`;
       })}<button @click=${()=>set([mode,key],[...list,create])}>+ ${t('Add')}</button>`;
     };
-    return html`${local?html`${c.input(['local','name'],'Name')}${c.input(['local','subnet'],'Subnet')}
+    return html`${local?html`<details data-building><summary>${t('Building')}</summary>
+      ${c.input(['local','name'],'Name')}${c.input(['local','subnet'],'Subnet')}
+      ${group('floors','Floors',{id:nextId(data,'floor')})}
+      ${group('groups','Groups',{id:nextId(data,'rack'),floor:refs(data,['local','floors'])[0]?.[0]})}</details>
+      <details><summary>${t('Layout')}</summary>
       <details><summary>${t('Roof summary')}</summary>${c.toggle(['local','layout','show_subnet'],'Show subnet')}
       ${counters.map(k=>c.toggle(['local','roof',k],k,false))}</details>
       <div class="grid">${c.input(['local','layout','lan_width'],'LAN width','number')}${c.input(['local','layout','wlan_width'],'WLAN width','number')}</div>
-      ${group('floors','Floors',{id:nextId(data,'floor')})}
-      ${group('groups','Groups',{id:nextId(data,'rack'),floor:refs(data,['local','floors'])[0]?.[0]})}
+      </details>
       <details data-target="wan"><summary>WAN</summary>
       ${c.pick('Router',str(record(v.wan).router),ids.filter(([id])=>items(data.devices).some(x=>record(x).id===id&&record(x).type==='router')),
         x=>x?set(['local','wan','router'],x):set(['local','wan']))}
       ${v.wan?c.input(['local','wan','label'],'Label'):nothing}</details>`
-      :html`${c.input(['global','name'],'Name')}${c.toggle(['global','home','enabled'],'Home')}${c.input(['global','home','name'],'Home')}`}
-      ${group('connections',local?'Connections':'VPN',local?{type:'lan'}:{type:'vpn'})}
-      <h3>${t('Placement')}</h3>${items(data.devices).map((x,i)=>html`<details><summary>${this.model?.inventory[i]?.name??record(x).id}</summary>${placement(c,i,mode)}</details>`)}`;
+      :html`<details data-target="home"><summary>${t('General')}</summary>${c.input(['global','name'],'Name')}${c.toggle(['global','home','enabled'],'Home')}${c.input(['global','home','name'],'Home')}</details>`}
+      ${board}
+      ${group('connections',local?'Connections':'VPN',local?{type:'lan'}:{type:'vpn'})}`;
   }
   protected render(){
-    const t=translator(str(record(this.data.general).language)||this.ha.language);
+    const t=translator(this.ha.language??this.ha.locale?.language);
     const reg=new Registry(this.ha,this.registry.snapshot());
     const c=new Controls(this.data,this.ha,t,this.set,reg);
     try{this.model=resolve(parseCard(this.data),reg);}catch(e){this.model=undefined;this.error=String(e);}
-    return html`<header>${this.page?html`<button @click=${()=>this.go(this.selected>=0?'Devices':'')}>← ${t('Back')}</button>`:nothing}
+    return html`<header>${this.page?html`<button @click=${()=>this.go(this.selected>=0?this.returnPage:'')}>← ${t('Back')}</button>`:nothing}
       <strong>${t(this.page||'InfraBoard')}</strong></header>
       ${this.error?html`<p role="alert">${this.error}</p><button @click=${()=>{this.error='';this.setConfig(this.saved);this.go('');}}>${t('Discard invalid changes')}</button>`:nothing}
       ${reg.data.warnings?.map(w=>html`<small>${w}</small>`)}

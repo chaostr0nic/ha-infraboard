@@ -37,7 +37,7 @@ export class InfraBoardCard extends LitElement {
     super.connectedCallback();
     this.previewLink=attachPreview(this,s=>{
       this.selection=s;
-      if(s){if(s.view!==this.view)this.table=false;this.view=s.view;}
+      if(s){this.table=s.table??this.table;this.view=s.view;}
       this.requestUpdate();
     });
     this.addEventListener('click',this.edit,true);
@@ -67,7 +67,7 @@ export class InfraBoardCard extends LitElement {
   set hass(ha:HA){
     const prev=this.ha;
     this.ha=ha;
-    if(!this.model||prev.connection!==ha.connection||prev.user!==ha.user||prev.language!==ha.language||
+    if(!this.model||prev.connection!==ha.connection||prev.user!==ha.user||prev.language!==ha.language||prev.locale?.language!==ha.locale?.language||
       prev.entities!==ha.entities||prev.devices!==ha.devices||[...this.model.dependencies].some(id=>prev.states[id]!==ha.states[id]))this.refresh();
   }
   private refresh(){
@@ -100,21 +100,21 @@ export class InfraBoardCard extends LitElement {
       if(n.localName==='hui-view'&&host.lovelace?.mode==='storage'&&!host.lovelace.config?.strategy)return path;
     }
   }
-  getGridOptions(){return {columns:12,rows:12,min_columns:6,min_rows:4};}
+  getGridOptions(){return {columns:12,rows:'auto',min_columns:6,min_rows:4};}
   getCardSize(){return Math.ceil((this.ratio*(this.clientWidth||480)+52)/50);}
   protected render(){
     const m=this.model;
     if(!m)return nothing;
-    const t=translator(m.config.language??this.ha.language);
+    const t=translator(this.ha.language??this.ha.locale?.language);
     const local=this.view==='local',path=this.editPath();
     const current={offline:m.config.offline,address:m.show_address,connections:m.show_connections,roof:!!m.roof.length,animations:m.config.animations};
     const scene=local?this.table?undefined:layout(m):topologyDiagram(resolveTopology(m));
     this.ratio=scene?scene.height/scene.width:Math.max(.4,m.devices.length*.09);
-    return html`<nav>${['local','global'].map(v=>html`<button aria-pressed=${this.view===v} @click=${()=>{
-      this.view=v;this.menu=false;this.previewLink?.open({view:v,target:v==='local'?'settings':'home'});this.requestUpdate();
-    }}>${v==='local'?'Local':'Global'}</button>`)}
+    return html`<nav @click=${(e:Event)=>e.stopPropagation()}>${['local','global'].map(v=>html`<button type="button" aria-pressed=${this.view===v} @click=${()=>{
+      this.view=v;this.menu=false;this.previewLink?.navigate(v,this.table);this.requestUpdate();
+    }}>${t(v==='local'?'Local':'Global')}</button>`)}
       <span class="secondary-nav">${local?[false,true].map(v=>html`<button title=${t(v?'Table':'Diagram')} aria-pressed=${this.table===v}
-        @click=${()=>{this.table=v;this.menu=false;this.requestUpdate();}}><ha-icon .icon=${v?'mdi:table':'mdi:home-outline'}></ha-icon></button>`):nothing}</span>
+        @click=${()=>{this.table=v;this.menu=false;this.previewLink?.navigate(this.view,v);this.requestUpdate();}}><ha-icon .icon=${v?'mdi:table':'mdi:home-outline'}></ha-icon></button>`):nothing}</span>
       <button title=${t('Display options')} aria-expanded=${this.menu} @click=${()=>{this.menu=!this.menu;this.requestUpdate();}}><ha-icon icon="mdi:tune"></ha-icon></button>
       ${path?html`<button title=${t('Edit')} @click=${()=>this.dispatchEvent(new CustomEvent('ll-edit-card',{detail:{path},bubbles:true,composed:true}))}><ha-icon icon="mdi:cog"></ha-icon></button>`:nothing}
       ${this.menu?html`<div class="options">${(Object.keys(settings) as (keyof Options)[]).map(k=>html`<label><input type="checkbox" .checked=${current[k]}

@@ -69,39 +69,39 @@ THIS SOFTWARE.
  * Copyright 2019 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const t$2=globalThis,e$3=t$2.ShadowRoot&&(void 0===t$2.ShadyCSS||t$2.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,s$2=Symbol(),o$4=new WeakMap;let n$3 = class n{constructor(t,e,o){if(this._$cssResult$=true,o!==s$2)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e;}get styleSheet(){let t=this.o;const s=this.t;if(e$3&&void 0===t){const e=void 0!==s&&1===s.length;e&&(t=o$4.get(s)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),e&&o$4.set(s,t));}return t}toString(){return this.cssText}};const r$2=t=>new n$3("string"==typeof t?t:t+"",void 0,s$2),i$6=(t,...e)=>{const o=1===t.length?t[0]:e.reduce((e,s,o)=>e+(t=>{if(true===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+t[o+1],t[0]);return new n$3(o,t,s$2)},S$1=(s,o)=>{if(e$3)s.adoptedStyleSheets=o.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const e of o){const o=document.createElement("style"),n=t$2.litNonce;void 0!==n&&o.setAttribute("nonce",n),o.textContent=e.cssText,s.appendChild(o);}},c$2=e$3?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const s of t.cssRules)e+=s.cssText;return r$2(e)})(t):t;
+const t$3=globalThis,e$3=t$3.ShadowRoot&&(void 0===t$3.ShadyCSS||t$3.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,s$3=Symbol(),o$4=new WeakMap;let n$3 = class n{constructor(t,e,o){if(this._$cssResult$=true,o!==s$3)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e;}get styleSheet(){let t=this.o;const s=this.t;if(e$3&&void 0===t){const e=void 0!==s&&1===s.length;e&&(t=o$4.get(s)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),e&&o$4.set(s,t));}return t}toString(){return this.cssText}};const r$2=t=>new n$3("string"==typeof t?t:t+"",void 0,s$3),i$7=(t,...e)=>{const o=1===t.length?t[0]:e.reduce((e,s,o)=>e+(t=>{if(true===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+t[o+1],t[0]);return new n$3(o,t,s$3)},S$1=(s,o)=>{if(e$3)s.adoptedStyleSheets=o.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const e of o){const o=document.createElement("style"),n=t$3.litNonce;void 0!==n&&o.setAttribute("nonce",n),o.textContent=e.cssText,s.appendChild(o);}},c$3=e$3?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const s of t.cssRules)e+=s.cssText;return r$2(e)})(t):t;
 
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
- */const{is:i$5,defineProperty:e$2,getOwnPropertyDescriptor:h$1,getOwnPropertyNames:r$1,getOwnPropertySymbols:o$3,getPrototypeOf:n$2}=Object,a$1=globalThis,c$1=a$1.trustedTypes,l$1=c$1?c$1.emptyScript:"",p$2=a$1.reactiveElementPolyfillSupport,d$1=(t,s)=>t,u$1={toAttribute(t,s){switch(s){case Boolean:t=t?l$1:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t);}return t},fromAttribute(t,s){let i=t;switch(s){case Boolean:i=null!==t;break;case Number:i=null===t?null:Number(t);break;case Object:case Array:try{i=JSON.parse(t);}catch(t){i=null;}}return i}},f$1=(t,s)=>!i$5(t,s),b$1={attribute:true,type:String,converter:u$1,reflect:false,useDefault:false,hasChanged:f$1};Symbol.metadata??=Symbol("metadata"),a$1.litPropertyMetadata??=new WeakMap;let y$1 = class y extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t);}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,s=b$1){if(s.state&&(s.attribute=false),this._$Ei(),this.prototype.hasOwnProperty(t)&&((s=Object.create(s)).wrapped=true),this.elementProperties.set(t,s),!s.noAccessor){const i=Symbol(),h=this.getPropertyDescriptor(t,i,s);void 0!==h&&e$2(this.prototype,t,h);}}static getPropertyDescriptor(t,s,i){const{get:e,set:r}=h$1(this.prototype,t)??{get(){return this[s]},set(t){this[s]=t;}};return {get:e,set(s){const h=e?.call(this);r?.call(this,s),this.requestUpdate(t,h,i);},configurable:true,enumerable:true}}static getPropertyOptions(t){return this.elementProperties.get(t)??b$1}static _$Ei(){if(this.hasOwnProperty(d$1("elementProperties")))return;const t=n$2(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties);}static finalize(){if(this.hasOwnProperty(d$1("finalized")))return;if(this.finalized=true,this._$Ei(),this.hasOwnProperty(d$1("properties"))){const t=this.properties,s=[...r$1(t),...o$3(t)];for(const i of s)this.createProperty(i,t[i]);}const t=this[Symbol.metadata];if(null!==t){const s=litPropertyMetadata.get(t);if(void 0!==s)for(const[t,i]of s)this.elementProperties.set(t,i);}this._$Eh=new Map;for(const[t,s]of this.elementProperties){const i=this._$Eu(t,s);void 0!==i&&this._$Eh.set(i,t);}this.elementStyles=this.finalizeStyles(this.styles);}static finalizeStyles(s){const i=[];if(Array.isArray(s)){const e=new Set(s.flat(1/0).reverse());for(const s of e)i.unshift(c$2(s));}else void 0!==s&&i.push(c$2(s));return i}static _$Eu(t,s){const i=s.attribute;return  false===i?void 0:"string"==typeof i?i:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=false,this.hasUpdated=false,this._$Em=null,this._$Ev();}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this));}addController(t){(this._$EO??=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&t.hostConnected?.();}removeController(t){this._$EO?.delete(t);}_$E_(){const t=new Map,s=this.constructor.elementProperties;for(const i of s.keys())this.hasOwnProperty(i)&&(t.set(i,this[i]),delete this[i]);t.size>0&&(this._$Ep=t);}createRenderRoot(){const t=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return S$1(t,this.constructor.elementStyles),t}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(true),this._$EO?.forEach(t=>t.hostConnected?.());}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.());}attributeChangedCallback(t,s,i){this._$AK(t,i);}_$ET(t,s){const i=this.constructor.elementProperties.get(t),e=this.constructor._$Eu(t,i);if(void 0!==e&&true===i.reflect){const h=(void 0!==i.converter?.toAttribute?i.converter:u$1).toAttribute(s,i.type);this._$Em=t,null==h?this.removeAttribute(e):this.setAttribute(e,h),this._$Em=null;}}_$AK(t,s){const i=this.constructor,e=i._$Eh.get(t);if(void 0!==e&&this._$Em!==e){const t=i.getPropertyOptions(e),h="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==t.converter?.fromAttribute?t.converter:u$1;this._$Em=e;const r=h.fromAttribute(s,t.type);this[e]=r??this._$Ej?.get(e)??r,this._$Em=null;}}requestUpdate(t,s,i,e=false,h){if(void 0!==t){const r=this.constructor;if(false===e&&(h=this[t]),i??=r.getPropertyOptions(t),!((i.hasChanged??f$1)(h,s)||i.useDefault&&i.reflect&&h===this._$Ej?.get(t)&&!this.hasAttribute(r._$Eu(t,i))))return;this.C(t,s,i);} false===this.isUpdatePending&&(this._$ES=this._$EP());}C(t,s,{useDefault:i,reflect:e,wrapped:h},r){i&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,r??s??this[t]),true!==h||void 0!==r)||(this._$AL.has(t)||(this.hasUpdated||i||(s=void 0),this._$AL.set(t,s)),true===e&&this._$Em!==t&&(this._$Eq??=new Set).add(t));}async _$EP(){this.isUpdatePending=true;try{await this._$ES;}catch(t){Promise.reject(t);}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(const[t,s]of this._$Ep)this[t]=s;this._$Ep=void 0;}const t=this.constructor.elementProperties;if(t.size>0)for(const[s,i]of t){const{wrapped:t}=i,e=this[s];true!==t||this._$AL.has(s)||void 0===e||this.C(s,void 0,i,e);}}let t=false;const s=this._$AL;try{t=this.shouldUpdate(s),t?(this.willUpdate(s),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(s)):this._$EM();}catch(s){throw t=false,this._$EM(),s}t&&this._$AE(s);}willUpdate(t){}_$AE(t){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=true,this.firstUpdated(t)),this.updated(t);}_$EM(){this._$AL=new Map,this.isUpdatePending=false;}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return  true}update(t){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM();}updated(t){}firstUpdated(t){}};y$1.elementStyles=[],y$1.shadowRootOptions={mode:"open"},y$1[d$1("elementProperties")]=new Map,y$1[d$1("finalized")]=new Map,p$2?.({ReactiveElement:y$1}),(a$1.reactiveElementVersions??=[]).push("2.1.2");
-
-/**
- * @license
- * Copyright 2017 Google LLC
- * SPDX-License-Identifier: BSD-3-Clause
- */
-const t$1=globalThis,i$4=t=>t,s$1=t$1.trustedTypes,e$1=s$1?s$1.createPolicy("lit-html",{createHTML:t=>t}):void 0,h="$lit$",o$2=`lit$${Math.random().toFixed(9).slice(2)}$`,n$1="?"+o$2,r=`<${n$1}>`,l=document,c=()=>l.createComment(""),a=t=>null===t||"object"!=typeof t&&"function"!=typeof t,u=Array.isArray,d=t=>u(t)||"function"==typeof t?.[Symbol.iterator],f="[ \t\n\f\r]",v=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,_=/-->/g,m$1=/>/g,p$1=RegExp(`>|${f}(?:([^\\s"'>=/]+)(${f}*=${f}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),g=/'/g,$=/"/g,y=/^(?:script|style|textarea|title)$/i,x=t=>(i,...s)=>({_$litType$:t,strings:i,values:s}),b=x(1),w=x(2),E=Symbol.for("lit-noChange"),A=Symbol.for("lit-nothing"),C=new WeakMap,P=l.createTreeWalker(l,129);function V(t,i){if(!u(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==e$1?e$1.createHTML(i):i}const N=(t,i)=>{const s=t.length-1,e=[];let n,l=2===i?"<svg>":3===i?"<math>":"",c=v;for(let i=0;i<s;i++){const s=t[i];let a,u,d=-1,f=0;for(;f<s.length&&(c.lastIndex=f,u=c.exec(s),null!==u);)f=c.lastIndex,c===v?"!--"===u[1]?c=_:void 0!==u[1]?c=m$1:void 0!==u[2]?(y.test(u[2])&&(n=RegExp("</"+u[2],"g")),c=p$1):void 0!==u[3]&&(c=p$1):c===p$1?">"===u[0]?(c=n??v,d=-1):void 0===u[1]?d=-2:(d=c.lastIndex-u[2].length,a=u[1],c=void 0===u[3]?p$1:'"'===u[3]?$:g):c===$||c===g?c=p$1:c===_||c===m$1?c=v:(c=p$1,n=void 0);const x=c===p$1&&t[i+1].startsWith("/>")?" ":"";l+=c===v?s+r:d>=0?(e.push(a),s.slice(0,d)+h+s.slice(d)+o$2+x):s+o$2+(-2===d?i:x);}return [V(t,l+(t[s]||"<?>")+(2===i?"</svg>":3===i?"</math>":"")),e]};class S{constructor({strings:t,_$litType$:i},e){let r;this.parts=[];let l=0,a=0;const u=t.length-1,d=this.parts,[f,v]=N(t,i);if(this.el=S.createElement(f,e),P.currentNode=this.el.content,2===i||3===i){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes);}for(;null!==(r=P.nextNode())&&d.length<u;){if(1===r.nodeType){if(r.hasAttributes())for(const t of r.getAttributeNames())if(t.endsWith(h)){const i=v[a++],s=r.getAttribute(t).split(o$2),e=/([.?@])?(.*)/.exec(i);d.push({type:1,index:l,name:e[2],strings:s,ctor:"."===e[1]?I:"?"===e[1]?L:"@"===e[1]?z:H}),r.removeAttribute(t);}else t.startsWith(o$2)&&(d.push({type:6,index:l}),r.removeAttribute(t));if(y.test(r.tagName)){const t=r.textContent.split(o$2),i=t.length-1;if(i>0){r.textContent=s$1?s$1.emptyScript:"";for(let s=0;s<i;s++)r.append(t[s],c()),P.nextNode(),d.push({type:2,index:++l});r.append(t[i],c());}}}else if(8===r.nodeType)if(r.data===n$1)d.push({type:2,index:l});else {let t=-1;for(;-1!==(t=r.data.indexOf(o$2,t+1));)d.push({type:7,index:l}),t+=o$2.length-1;}l++;}}static createElement(t,i){const s=l.createElement("template");return s.innerHTML=t,s}}function M(t,i,s=t,e){if(i===E)return i;let h=void 0!==e?s._$Co?.[e]:s._$Cl;const o=a(i)?void 0:i._$litDirective$;return h?.constructor!==o&&(h?._$AO?.(false),void 0===o?h=void 0:(h=new o(t),h._$AT(t,s,e)),void 0!==e?(s._$Co??=[])[e]=h:s._$Cl=h),void 0!==h&&(i=M(t,h._$AS(t,i.values),h,e)),i}class R{constructor(t,i){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=i;}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:i},parts:s}=this._$AD,e=(t?.creationScope??l).importNode(i,true);P.currentNode=e;let h=P.nextNode(),o=0,n=0,r=s[0];for(;void 0!==r;){if(o===r.index){let i;2===r.type?i=new k(h,h.nextSibling,this,t):1===r.type?i=new r.ctor(h,r.name,r.strings,this,t):6===r.type&&(i=new Z(h,this,t)),this._$AV.push(i),r=s[++n];}o!==r?.index&&(h=P.nextNode(),o++);}return P.currentNode=l,e}p(t){let i=0;for(const s of this._$AV) void 0!==s&&(void 0!==s.strings?(s._$AI(t,s,i),i+=s.strings.length-2):s._$AI(t[i])),i++;}}class k{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,i,s,e){this.type=2,this._$AH=A,this._$AN=void 0,this._$AA=t,this._$AB=i,this._$AM=s,this.options=e,this._$Cv=e?.isConnected??true;}get parentNode(){let t=this._$AA.parentNode;const i=this._$AM;return void 0!==i&&11===t?.nodeType&&(t=i.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,i=this){t=M(this,t,i),a(t)?t===A||null==t||""===t?(this._$AH!==A&&this._$AR(),this._$AH=A):t!==this._$AH&&t!==E&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):d(t)?this.k(t):this._(t);}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t));}_(t){this._$AH!==A&&a(this._$AH)?this._$AA.nextSibling.data=t:this.T(l.createTextNode(t)),this._$AH=t;}$(t){const{values:i,_$litType$:s}=t,e="number"==typeof s?this._$AC(t):(void 0===s.el&&(s.el=S.createElement(V(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===e)this._$AH.p(i);else {const t=new R(e,this),s=t.u(this.options);t.p(i),this.T(s),this._$AH=t;}}_$AC(t){let i=C.get(t.strings);return void 0===i&&C.set(t.strings,i=new S(t)),i}k(t){u(this._$AH)||(this._$AH=[],this._$AR());const i=this._$AH;let s,e=0;for(const h of t)e===i.length?i.push(s=new k(this.O(c()),this.O(c()),this,this.options)):s=i[e],s._$AI(h),e++;e<i.length&&(this._$AR(s&&s._$AB.nextSibling,e),i.length=e);}_$AR(t=this._$AA.nextSibling,s){for(this._$AP?.(false,true,s);t!==this._$AB;){const s=i$4(t).nextSibling;i$4(t).remove(),t=s;}}setConnected(t){ void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t));}}class H{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,i,s,e,h){this.type=1,this._$AH=A,this._$AN=void 0,this.element=t,this.name=i,this._$AM=e,this.options=h,s.length>2||""!==s[0]||""!==s[1]?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=A;}_$AI(t,i=this,s,e){const h=this.strings;let o=false;if(void 0===h)t=M(this,t,i,0),o=!a(t)||t!==this._$AH&&t!==E,o&&(this._$AH=t);else {const e=t;let n,r;for(t=h[0],n=0;n<h.length-1;n++)r=M(this,e[s+n],i,n),r===E&&(r=this._$AH[n]),o||=!a(r)||r!==this._$AH[n],r===A?t=A:t!==A&&(t+=(r??"")+h[n+1]),this._$AH[n]=r;}o&&!e&&this.j(t);}j(t){t===A?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"");}}class I extends H{constructor(){super(...arguments),this.type=3;}j(t){this.element[this.name]=t===A?void 0:t;}}class L extends H{constructor(){super(...arguments),this.type=4;}j(t){this.element.toggleAttribute(this.name,!!t&&t!==A);}}class z extends H{constructor(t,i,s,e,h){super(t,i,s,e,h),this.type=5;}_$AI(t,i=this){if((t=M(this,t,i,0)??A)===E)return;const s=this._$AH,e=t===A&&s!==A||t.capture!==s.capture||t.once!==s.once||t.passive!==s.passive,h=t!==A&&(s===A||e);e&&this.element.removeEventListener(this.name,this,s),h&&this.element.addEventListener(this.name,this,t),this._$AH=t;}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t);}}class Z{constructor(t,i,s){this.element=t,this.type=6,this._$AN=void 0,this._$AM=i,this.options=s;}get _$AU(){return this._$AM._$AU}_$AI(t){M(this,t);}}const B=t$1.litHtmlPolyfillSupport;B?.(S,k),(t$1.litHtmlVersions??=[]).push("3.3.3");const D=(t,i,s)=>{const e=s?.renderBefore??i;let h=e._$litPart$;if(void 0===h){const t=s?.renderBefore??null;e._$litPart$=h=new k(i.insertBefore(c(),t),t,void 0,s??{});}return h._$AI(t),h};
-
-/**
- * @license
- * Copyright 2017 Google LLC
- * SPDX-License-Identifier: BSD-3-Clause
- */const s=globalThis;let i$3 = class i extends y$1{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0;}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const r=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=D(r,this.renderRoot,this.renderOptions);}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(true);}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(false);}render(){return E}};i$3._$litElement$=true,i$3["finalized"]=true,s.litElementHydrateSupport?.({LitElement:i$3});const o$1=s.litElementPolyfillSupport;o$1?.({LitElement:i$3});(s.litElementVersions??=[]).push("4.2.2");
+ */const{is:i$6,defineProperty:e$2,getOwnPropertyDescriptor:h$2,getOwnPropertyNames:r$1,getOwnPropertySymbols:o$3,getPrototypeOf:n$2}=Object,a$1=globalThis,c$2=a$1.trustedTypes,l$1=c$2?c$2.emptyScript:"",p$2=a$1.reactiveElementPolyfillSupport,d$1=(t,s)=>t,u$3={toAttribute(t,s){switch(s){case Boolean:t=t?l$1:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t);}return t},fromAttribute(t,s){let i=t;switch(s){case Boolean:i=null!==t;break;case Number:i=null===t?null:Number(t);break;case Object:case Array:try{i=JSON.parse(t);}catch(t){i=null;}}return i}},f$1=(t,s)=>!i$6(t,s),b$1={attribute:true,type:String,converter:u$3,reflect:false,useDefault:false,hasChanged:f$1};Symbol.metadata??=Symbol("metadata"),a$1.litPropertyMetadata??=new WeakMap;let y$1 = class y extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t);}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,s=b$1){if(s.state&&(s.attribute=false),this._$Ei(),this.prototype.hasOwnProperty(t)&&((s=Object.create(s)).wrapped=true),this.elementProperties.set(t,s),!s.noAccessor){const i=Symbol(),h=this.getPropertyDescriptor(t,i,s);void 0!==h&&e$2(this.prototype,t,h);}}static getPropertyDescriptor(t,s,i){const{get:e,set:r}=h$2(this.prototype,t)??{get(){return this[s]},set(t){this[s]=t;}};return {get:e,set(s){const h=e?.call(this);r?.call(this,s),this.requestUpdate(t,h,i);},configurable:true,enumerable:true}}static getPropertyOptions(t){return this.elementProperties.get(t)??b$1}static _$Ei(){if(this.hasOwnProperty(d$1("elementProperties")))return;const t=n$2(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties);}static finalize(){if(this.hasOwnProperty(d$1("finalized")))return;if(this.finalized=true,this._$Ei(),this.hasOwnProperty(d$1("properties"))){const t=this.properties,s=[...r$1(t),...o$3(t)];for(const i of s)this.createProperty(i,t[i]);}const t=this[Symbol.metadata];if(null!==t){const s=litPropertyMetadata.get(t);if(void 0!==s)for(const[t,i]of s)this.elementProperties.set(t,i);}this._$Eh=new Map;for(const[t,s]of this.elementProperties){const i=this._$Eu(t,s);void 0!==i&&this._$Eh.set(i,t);}this.elementStyles=this.finalizeStyles(this.styles);}static finalizeStyles(s){const i=[];if(Array.isArray(s)){const e=new Set(s.flat(1/0).reverse());for(const s of e)i.unshift(c$3(s));}else void 0!==s&&i.push(c$3(s));return i}static _$Eu(t,s){const i=s.attribute;return  false===i?void 0:"string"==typeof i?i:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=false,this.hasUpdated=false,this._$Em=null,this._$Ev();}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this));}addController(t){(this._$EO??=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&t.hostConnected?.();}removeController(t){this._$EO?.delete(t);}_$E_(){const t=new Map,s=this.constructor.elementProperties;for(const i of s.keys())this.hasOwnProperty(i)&&(t.set(i,this[i]),delete this[i]);t.size>0&&(this._$Ep=t);}createRenderRoot(){const t=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return S$1(t,this.constructor.elementStyles),t}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(true),this._$EO?.forEach(t=>t.hostConnected?.());}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.());}attributeChangedCallback(t,s,i){this._$AK(t,i);}_$ET(t,s){const i=this.constructor.elementProperties.get(t),e=this.constructor._$Eu(t,i);if(void 0!==e&&true===i.reflect){const h=(void 0!==i.converter?.toAttribute?i.converter:u$3).toAttribute(s,i.type);this._$Em=t,null==h?this.removeAttribute(e):this.setAttribute(e,h),this._$Em=null;}}_$AK(t,s){const i=this.constructor,e=i._$Eh.get(t);if(void 0!==e&&this._$Em!==e){const t=i.getPropertyOptions(e),h="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==t.converter?.fromAttribute?t.converter:u$3;this._$Em=e;const r=h.fromAttribute(s,t.type);this[e]=r??this._$Ej?.get(e)??r,this._$Em=null;}}requestUpdate(t,s,i,e=false,h){if(void 0!==t){const r=this.constructor;if(false===e&&(h=this[t]),i??=r.getPropertyOptions(t),!((i.hasChanged??f$1)(h,s)||i.useDefault&&i.reflect&&h===this._$Ej?.get(t)&&!this.hasAttribute(r._$Eu(t,i))))return;this.C(t,s,i);} false===this.isUpdatePending&&(this._$ES=this._$EP());}C(t,s,{useDefault:i,reflect:e,wrapped:h},r){i&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,r??s??this[t]),true!==h||void 0!==r)||(this._$AL.has(t)||(this.hasUpdated||i||(s=void 0),this._$AL.set(t,s)),true===e&&this._$Em!==t&&(this._$Eq??=new Set).add(t));}async _$EP(){this.isUpdatePending=true;try{await this._$ES;}catch(t){Promise.reject(t);}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(const[t,s]of this._$Ep)this[t]=s;this._$Ep=void 0;}const t=this.constructor.elementProperties;if(t.size>0)for(const[s,i]of t){const{wrapped:t}=i,e=this[s];true!==t||this._$AL.has(s)||void 0===e||this.C(s,void 0,i,e);}}let t=false;const s=this._$AL;try{t=this.shouldUpdate(s),t?(this.willUpdate(s),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(s)):this._$EM();}catch(s){throw t=false,this._$EM(),s}t&&this._$AE(s);}willUpdate(t){}_$AE(t){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=true,this.firstUpdated(t)),this.updated(t);}_$EM(){this._$AL=new Map,this.isUpdatePending=false;}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return  true}update(t){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM();}updated(t){}firstUpdated(t){}};y$1.elementStyles=[],y$1.shadowRootOptions={mode:"open"},y$1[d$1("elementProperties")]=new Map,y$1[d$1("finalized")]=new Map,p$2?.({ReactiveElement:y$1}),(a$1.reactiveElementVersions??=[]).push("2.1.2");
 
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const t={ATTRIBUTE:1},e=t=>(...e)=>({_$litDirective$:t,values:e});let i$2 = class i{constructor(t){}get _$AU(){return this._$AM._$AU}_$AT(t,e,i){this._$Ct=t,this._$AM=e,this._$Ci=i;}_$AS(t,e){return this.update(t,e)}update(t,e){return this.render(...e)}};
+const t$2=globalThis,i$5=t=>t,s$2=t$2.trustedTypes,e$1=s$2?s$2.createPolicy("lit-html",{createHTML:t=>t}):void 0,h$1="$lit$",o$2=`lit$${Math.random().toFixed(9).slice(2)}$`,n$1="?"+o$2,r=`<${n$1}>`,l=document,c$1=()=>l.createComment(""),a=t=>null===t||"object"!=typeof t&&"function"!=typeof t,u$2=Array.isArray,d=t=>u$2(t)||"function"==typeof t?.[Symbol.iterator],f="[ \t\n\f\r]",v$1=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,_=/-->/g,m$1=/>/g,p$1=RegExp(`>|${f}(?:([^\\s"'>=/]+)(${f}*=${f}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),g=/'/g,$=/"/g,y=/^(?:script|style|textarea|title)$/i,x=t=>(i,...s)=>({_$litType$:t,strings:i,values:s}),b=x(1),w=x(2),E=Symbol.for("lit-noChange"),A=Symbol.for("lit-nothing"),C=new WeakMap,P=l.createTreeWalker(l,129);function V(t,i){if(!u$2(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==e$1?e$1.createHTML(i):i}const N=(t,i)=>{const s=t.length-1,e=[];let n,l=2===i?"<svg>":3===i?"<math>":"",c=v$1;for(let i=0;i<s;i++){const s=t[i];let a,u,d=-1,f=0;for(;f<s.length&&(c.lastIndex=f,u=c.exec(s),null!==u);)f=c.lastIndex,c===v$1?"!--"===u[1]?c=_:void 0!==u[1]?c=m$1:void 0!==u[2]?(y.test(u[2])&&(n=RegExp("</"+u[2],"g")),c=p$1):void 0!==u[3]&&(c=p$1):c===p$1?">"===u[0]?(c=n??v$1,d=-1):void 0===u[1]?d=-2:(d=c.lastIndex-u[2].length,a=u[1],c=void 0===u[3]?p$1:'"'===u[3]?$:g):c===$||c===g?c=p$1:c===_||c===m$1?c=v$1:(c=p$1,n=void 0);const x=c===p$1&&t[i+1].startsWith("/>")?" ":"";l+=c===v$1?s+r:d>=0?(e.push(a),s.slice(0,d)+h$1+s.slice(d)+o$2+x):s+o$2+(-2===d?i:x);}return [V(t,l+(t[s]||"<?>")+(2===i?"</svg>":3===i?"</math>":"")),e]};class S{constructor({strings:t,_$litType$:i},e){let r;this.parts=[];let l=0,a=0;const u=t.length-1,d=this.parts,[f,v]=N(t,i);if(this.el=S.createElement(f,e),P.currentNode=this.el.content,2===i||3===i){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes);}for(;null!==(r=P.nextNode())&&d.length<u;){if(1===r.nodeType){if(r.hasAttributes())for(const t of r.getAttributeNames())if(t.endsWith(h$1)){const i=v[a++],s=r.getAttribute(t).split(o$2),e=/([.?@])?(.*)/.exec(i);d.push({type:1,index:l,name:e[2],strings:s,ctor:"."===e[1]?I:"?"===e[1]?L:"@"===e[1]?z:H}),r.removeAttribute(t);}else t.startsWith(o$2)&&(d.push({type:6,index:l}),r.removeAttribute(t));if(y.test(r.tagName)){const t=r.textContent.split(o$2),i=t.length-1;if(i>0){r.textContent=s$2?s$2.emptyScript:"";for(let s=0;s<i;s++)r.append(t[s],c$1()),P.nextNode(),d.push({type:2,index:++l});r.append(t[i],c$1());}}}else if(8===r.nodeType)if(r.data===n$1)d.push({type:2,index:l});else {let t=-1;for(;-1!==(t=r.data.indexOf(o$2,t+1));)d.push({type:7,index:l}),t+=o$2.length-1;}l++;}}static createElement(t,i){const s=l.createElement("template");return s.innerHTML=t,s}}function M$1(t,i,s=t,e){if(i===E)return i;let h=void 0!==e?s._$Co?.[e]:s._$Cl;const o=a(i)?void 0:i._$litDirective$;return h?.constructor!==o&&(h?._$AO?.(false),void 0===o?h=void 0:(h=new o(t),h._$AT(t,s,e)),void 0!==e?(s._$Co??=[])[e]=h:s._$Cl=h),void 0!==h&&(i=M$1(t,h._$AS(t,i.values),h,e)),i}class R{constructor(t,i){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=i;}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:i},parts:s}=this._$AD,e=(t?.creationScope??l).importNode(i,true);P.currentNode=e;let h=P.nextNode(),o=0,n=0,r=s[0];for(;void 0!==r;){if(o===r.index){let i;2===r.type?i=new k(h,h.nextSibling,this,t):1===r.type?i=new r.ctor(h,r.name,r.strings,this,t):6===r.type&&(i=new Z(h,this,t)),this._$AV.push(i),r=s[++n];}o!==r?.index&&(h=P.nextNode(),o++);}return P.currentNode=l,e}p(t){let i=0;for(const s of this._$AV) void 0!==s&&(void 0!==s.strings?(s._$AI(t,s,i),i+=s.strings.length-2):s._$AI(t[i])),i++;}}class k{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,i,s,e){this.type=2,this._$AH=A,this._$AN=void 0,this._$AA=t,this._$AB=i,this._$AM=s,this.options=e,this._$Cv=e?.isConnected??true;}get parentNode(){let t=this._$AA.parentNode;const i=this._$AM;return void 0!==i&&11===t?.nodeType&&(t=i.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,i=this){t=M$1(this,t,i),a(t)?t===A||null==t||""===t?(this._$AH!==A&&this._$AR(),this._$AH=A):t!==this._$AH&&t!==E&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):d(t)?this.k(t):this._(t);}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t));}_(t){this._$AH!==A&&a(this._$AH)?this._$AA.nextSibling.data=t:this.T(l.createTextNode(t)),this._$AH=t;}$(t){const{values:i,_$litType$:s}=t,e="number"==typeof s?this._$AC(t):(void 0===s.el&&(s.el=S.createElement(V(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===e)this._$AH.p(i);else {const t=new R(e,this),s=t.u(this.options);t.p(i),this.T(s),this._$AH=t;}}_$AC(t){let i=C.get(t.strings);return void 0===i&&C.set(t.strings,i=new S(t)),i}k(t){u$2(this._$AH)||(this._$AH=[],this._$AR());const i=this._$AH;let s,e=0;for(const h of t)e===i.length?i.push(s=new k(this.O(c$1()),this.O(c$1()),this,this.options)):s=i[e],s._$AI(h),e++;e<i.length&&(this._$AR(s&&s._$AB.nextSibling,e),i.length=e);}_$AR(t=this._$AA.nextSibling,s){for(this._$AP?.(false,true,s);t!==this._$AB;){const s=i$5(t).nextSibling;i$5(t).remove(),t=s;}}setConnected(t){ void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t));}}class H{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,i,s,e,h){this.type=1,this._$AH=A,this._$AN=void 0,this.element=t,this.name=i,this._$AM=e,this.options=h,s.length>2||""!==s[0]||""!==s[1]?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=A;}_$AI(t,i=this,s,e){const h=this.strings;let o=false;if(void 0===h)t=M$1(this,t,i,0),o=!a(t)||t!==this._$AH&&t!==E,o&&(this._$AH=t);else {const e=t;let n,r;for(t=h[0],n=0;n<h.length-1;n++)r=M$1(this,e[s+n],i,n),r===E&&(r=this._$AH[n]),o||=!a(r)||r!==this._$AH[n],r===A?t=A:t!==A&&(t+=(r??"")+h[n+1]),this._$AH[n]=r;}o&&!e&&this.j(t);}j(t){t===A?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"");}}class I extends H{constructor(){super(...arguments),this.type=3;}j(t){this.element[this.name]=t===A?void 0:t;}}class L extends H{constructor(){super(...arguments),this.type=4;}j(t){this.element.toggleAttribute(this.name,!!t&&t!==A);}}class z extends H{constructor(t,i,s,e,h){super(t,i,s,e,h),this.type=5;}_$AI(t,i=this){if((t=M$1(this,t,i,0)??A)===E)return;const s=this._$AH,e=t===A&&s!==A||t.capture!==s.capture||t.once!==s.once||t.passive!==s.passive,h=t!==A&&(s===A||e);e&&this.element.removeEventListener(this.name,this,s),h&&this.element.addEventListener(this.name,this,t),this._$AH=t;}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t);}}class Z{constructor(t,i,s){this.element=t,this.type=6,this._$AN=void 0,this._$AM=i,this.options=s;}get _$AU(){return this._$AM._$AU}_$AI(t){M$1(this,t);}}const j={I:k},B=t$2.litHtmlPolyfillSupport;B?.(S,k),(t$2.litHtmlVersions??=[]).push("3.3.3");const D=(t,i,s)=>{const e=s?.renderBefore??i;let h=e._$litPart$;if(void 0===h){const t=s?.renderBefore??null;e._$litPart$=h=new k(i.insertBefore(c$1(),t),t,void 0,s??{});}return h._$AI(t),h};
+
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */const s$1=globalThis;let i$4 = class i extends y$1{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0;}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const r=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=D(r,this.renderRoot,this.renderOptions);}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(true);}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(false);}render(){return E}};i$4._$litElement$=true,i$4["finalized"]=true,s$1.litElementHydrateSupport?.({LitElement:i$4});const o$1=s$1.litElementPolyfillSupport;o$1?.({LitElement:i$4});(s$1.litElementVersions??=[]).push("4.2.2");
+
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+const t$1={ATTRIBUTE:1,CHILD:2},e=t=>(...e)=>({_$litDirective$:t,values:e});let i$3 = class i{constructor(t){}get _$AU(){return this._$AM._$AU}_$AT(t,e,i){this._$Ct=t,this._$AM=e,this._$Ci=i;}_$AS(t,e){return this.update(t,e)}update(t,e){return this.render(...e)}};
 
 /**
  * @license
  * Copyright 2018 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
- */const n="important",i$1=" !"+n,o=e(class extends i$2{constructor(t$1){if(super(t$1),t$1.type!==t.ATTRIBUTE||"style"!==t$1.name||t$1.strings?.length>2)throw Error("The `styleMap` directive must be used in the `style` attribute and must be the only part in the attribute.")}render(t){return Object.keys(t).reduce((e,r)=>{const s=t[r];return null==s?e:e+`${r=r.includes("-")?r:r.replace(/(?:^(webkit|moz|ms|o)|)(?=[A-Z])/g,"-$&").toLowerCase()}:${s};`},"")}update(e,[r]){const{style:s}=e.element;if(void 0===this.ft)return this.ft=new Set(Object.keys(r)),this.render(r);for(const t of this.ft)null==r[t]&&(this.ft.delete(t),t.includes("-")?s.removeProperty(t):s[t]=null);for(const t in r){const e=r[t];if(null!=e){this.ft.add(t);const r="string"==typeof e&&e.endsWith(i$1);t.includes("-")||r?s.setProperty(t,r?e.slice(0,-11):e,r?n:""):s[t]=e;}}return E}});
+ */const n="important",i$2=" !"+n,o=e(class extends i$3{constructor(t){if(super(t),t.type!==t$1.ATTRIBUTE||"style"!==t.name||t.strings?.length>2)throw Error("The `styleMap` directive must be used in the `style` attribute and must be the only part in the attribute.")}render(t){return Object.keys(t).reduce((e,r)=>{const s=t[r];return null==s?e:e+`${r=r.includes("-")?r:r.replace(/(?:^(webkit|moz|ms|o)|)(?=[A-Z])/g,"-$&").toLowerCase()}:${s};`},"")}update(e,[r]){const{style:s}=e.element;if(void 0===this.ft)return this.ft=new Set(Object.keys(r)),this.render(r);for(const t of this.ft)null==r[t]&&(this.ft.delete(t),t.includes("-")?s.removeProperty(t):s[t]=null);for(const t in r){const e=r[t];if(null!=e){this.ft.add(t);const r="string"==typeof e&&e.endsWith(i$2);t.includes("-")||r?s.setProperty(t,r?e.slice(0,-11):e,r?n:""):s[t]=e;}}return E}});
 
 function metricLabel(entity) {
     const labels = { cpu_usage: 'CPU', memory_usage: 'RAM', battery_charge: 'Battery',
@@ -226,7 +226,10 @@ function metrics(input, path) {
         custom: list(m.custom ?? [], path + '.custom').map((v, i) => parse(v, `${path}.custom[${i}]`)) };
 }
 function device(raw, i) {
-    const p = `devices[${i}]`, d = fields(raw, p, 'id name type icon parent sources auto_links overrides metrics local global');
+    const p = `devices[${i}]`, d = fields(raw, p, 'id name type icon parent sources auto_links overrides metrics local global scope');
+    const scope = choice(d.scope ?? (d.global ? d.local ? 'both' : 'global' : 'local'), p + '.scope', ['local', 'global', 'both']);
+    if (scope === 'local' && d.global !== undefined || scope === 'global' && d.local !== undefined)
+        fail(p + '.scope', 'placement outside device scope');
     const o = fields(d.overrides ?? {}, p + '.overrides', 'ip mac macs hostname domain status internet presence network_status ip_entity hostname_entity mac_entity ap_entity external_ip external_ip_entity network download upload');
     const opt = (key) => optional(o[key], `${p}.overrides.${key}`);
     const source = (key) => o[key] === undefined ? undefined : ref(o[key], `${p}.overrides.${key}`);
@@ -247,7 +250,7 @@ function device(raw, i) {
             role: s.role === undefined ? undefined : choice(s.role, path + '.role', ['wlan', 'tracker']) };
     });
     unique(sources.map(s => `${s.integration}:${s.role ?? 'primary'}`), p + '.sources');
-    const result = { id: text(d.id, p + '.id'), auto_links: flag(d.auto_links, p + '.auto_links', true), name: optional(d.name, p + '.name'), icon: optional(d.icon, p + '.icon'),
+    const result = { scope, id: text(d.id, p + '.id'), auto_links: flag(d.auto_links, p + '.auto_links', true), name: optional(d.name, p + '.name'), icon: optional(d.icon, p + '.icon'),
         type: text(d.type, p + '.type'), parent: optional(d.parent, p + '.parent'), sources, metrics: metrics(d.metrics, p + '.metrics'),
         overrides: { ip: opt('ip'), mac: o.mac === undefined ? undefined : mac(o.mac, p + '.mac'), macs: strings(o.macs, p + '.macs').map(v => mac(v, p + '.macs')),
             hostname: opt('hostname'), domain: opt('domain'), status: m('status'), internet: m('internet'), presence: m('presence'), network_status: m('network_status'),
@@ -410,7 +413,7 @@ function parseCard(input) {
         return { source, target, name: optional(v.name, p + '.name') ?? 'VPN', status: status(v.status, p + '.status') };
     });
     return { devices, colors, defaultView: choice(general.default_view ?? 'local', 'default_view', ['local', 'global']),
-        language: optional(general.language, 'language'), animations: flag(general.animations, 'animations', true),
+        animations: flag(general.animations, 'animations', true),
         offline: flag(a.show_offline_wlan, 'show_offline_wlan'), global: { name: optional(global.name, 'global.name') ?? 'Global', home: { enabled, name: optional(home.name, 'home.name') ?? 'Home' }, connections: vpn },
         local: { title: optional(l.name, 'local.name') ?? 'HOME NETWORK', subnet: optional(l.subnet, 'subnet'), floors, groups, connections, wan,
             roof: counters.filter(key => flag(roof[key], 'roof.' + key)), lan_width: width('lan_width'), wlan_width: width('wlan_width'),
@@ -1372,8 +1375,10 @@ const icons = {
     nas: 'mdi:nas', desktop: 'mdi:desktop-classic', camera: 'mdi:cctv', doorbell: 'mdi:doorbell-video',
     speaker: 'mdi:speaker', laptop: 'mdi:laptop', phone: 'mdi:cellphone', vm: 'mdi:desktop-classic', container: 'mdi:docker'
 };
-const styles = i$6 `
-  :host { display:flex; flex-direction:column; height:100%; min-width:0; color:var(--primary-text-color); }
+const styles = i$7 `
+  :host { display:flex; flex-direction:column; height:100%; min-width:0; min-height:0; color:var(--primary-text-color); }
+  .scene { overflow:auto; }
+  nav { position:relative;z-index:2; }
   .scene, ha-card { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
   nav { flex:none; }
   ha-card { overflow:hidden; }
@@ -1679,7 +1684,7 @@ function topologyDiagram(scene, internetLabel = 'Internet') {
         })}</svg></ha-card>` };
 }
 
-const networkStyles = i$6 `
+const networkStyles = i$7 `
   nav {align-items:center;position:relative;z-index:2}
   nav .secondary-nav {margin-inline-start:auto;font-size:12px}
   nav ha-icon {--mdc-icon-size:19px}
@@ -1741,13 +1746,20 @@ class NetworkTable {
  * @license
  * Copyright 2020 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
- */const m={},p=(o,t=m)=>o._$AH=t;
+ */const {I:t}=j,i$1=o=>o,s=()=>document.createComment(""),v=(o,n,e)=>{const l=o._$AA.parentNode,d=void 0===n?o._$AB:n._$AA;if(void 0===e){const i=l.insertBefore(s(),d),n=l.insertBefore(s(),d);e=new t(i,n,o,o.options);}else {const t=e._$AB.nextSibling,n=e._$AM,c=n!==o;if(c){let t;e._$AQ?.(o),e._$AM=o,void 0!==e._$AP&&(t=o._$AU)!==n._$AU&&e._$AP(t);}if(t!==d||c){let o=e._$AA;for(;o!==t;){const t=i$1(o).nextSibling;i$1(l).insertBefore(o,d),o=t;}}}return e},u$1=(o,t,i=o)=>(o._$AI(t,i),o),m={},p=(o,t=m)=>o._$AH=t,M=o=>o._$AH,h=o=>{o._$AR(),o._$AA.remove();};
 
 /**
  * @license
  * Copyright 2021 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
- */const i=e(class extends i$2{constructor(){super(...arguments),this.key=A;}render(r,t){return this.key=r,t}update(r,[t,e]){return t!==this.key&&(p(r),this.key=t),e}});
+ */const i=e(class extends i$3{constructor(){super(...arguments),this.key=A;}render(r,t){return this.key=r,t}update(r,[t,e]){return t!==this.key&&(p(r),this.key=t),e}});
+
+/**
+ * @license
+ * Copyright 2017 Google LLC
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+const u=(e,s,t)=>{const r=new Map;for(let l=s;l<=t;l++)r.set(e[l],l);return r},c=e(class extends i$3{constructor(e){if(super(e),e.type!==t$1.CHILD)throw Error("repeat() can only be used in text expressions")}dt(e,s,t){let r;void 0===t?t=s:void 0!==s&&(r=s);const l=[],o=[];let i=0;for(const s of e)l[i]=r?r(s,i):i,o[i]=t(s,i),i++;return {values:o,keys:l}}render(e,s,t){return this.dt(e,s,t).values}update(s,[t,r,c]){const d=M(s),{values:p$1,keys:a}=this.dt(t,r,c);if(!Array.isArray(d))return this.ut=a,p$1;const h$1=this.ut??=[],v$1=[];let m,y,x=0,j=d.length-1,k=0,w=p$1.length-1;for(;x<=j&&k<=w;)if(null===d[x])x++;else if(null===d[j])j--;else if(h$1[x]===a[k])v$1[k]=u$1(d[x],p$1[k]),x++,k++;else if(h$1[j]===a[w])v$1[w]=u$1(d[j],p$1[w]),j--,w--;else if(h$1[x]===a[w])v$1[w]=u$1(d[x],p$1[w]),v(s,v$1[w+1],d[x]),x++,w--;else if(h$1[j]===a[k])v$1[k]=u$1(d[j],p$1[k]),v(s,d[x],d[j]),j--,k++;else if(void 0===m&&(m=u(a,k,w),y=u(h$1,x,j)),m.has(h$1[x]))if(m.has(h$1[j])){const e=y.get(a[k]),t=void 0!==e?d[e]:null;if(null===t){const e=v(s,d[x]);u$1(e,p$1[k]),v$1[k]=e;}else v$1[k]=u$1(t,p$1[k]),v(s,d[x],t),d[e]=null;k++;}else h(d[j]),j--;else h(d[x]),x++;for(;k<=w;){const e=v(s,v$1[w+1]);u$1(e,p$1[k]),v$1[k++]=e;}for(;x<=j;){const e=d[x++];null!==e&&h(e);}return this.ut=a,p(s,v$1),E}});
 
 const record = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const items = (v) => Array.isArray(v) ? v : [];
@@ -1978,19 +1990,10 @@ class Controls {
 
 const scopes = ['Local', 'Global', 'Both'];
 function scope(d) {
-    return d.global ? d.local ? 'Both' : 'Global' : 'Local';
+    return scopes.find(x => x.toLowerCase() === d.scope) ?? (d.global ? d.local ? 'Both' : 'Global' : 'Local');
 }
-function visibility(d, mode, floor) {
-    const next = { ...d };
-    if (mode === 'Global')
-        delete next.local;
-    else
-        next.local ??= d.parent ? { placement: 'parent' } : floor ? { floor } : { placement: 'automatic', connection: 'wlan' };
-    if (mode === 'Local')
-        delete next.global;
-    else
-        next.global ??= { placement: ['phone', 'laptop'].includes(str(d.type)) ? 'mobile' : mode === 'Both' ? 'home' : 'server' };
-    return next;
+function allowed(d, mode) {
+    return scope(d) === 'Both' || scope(d).toLowerCase() === mode;
 }
 const applications = {
     technitiumdns: 'Technitium DNS', hassio: 'Home Assistant', omv: 'OpenMediaVault', wlan: 'UniFi Controller'
@@ -2064,16 +2067,16 @@ function importList(c, candidates, parent, both = false) {
             const type = parent ? childType(d) : 'client';
             const child = { id: nextId({ ...data, devices: list }, type), type, sources: [{ integration: parent ? 'proxmoxve' : 'unifi', device_id: d.id }] };
             if (parent) {
-                child.parent = parent.id;
-                if (parent.local)
+                child.scope = scope(parent).toLowerCase();
+                if (parent.local) {
+                    child.parent = parent.id;
                     child.local = { placement: 'parent' };
+                }
                 if (parent.global)
-                    child.global = { placement: 'parent' };
+                    child.global = { placement: 'parent', parent: parent.id };
             }
             else {
-                child.local = { connection: 'wlan', placement: 'automatic' };
-                if (both)
-                    child.global = { placement: 'home' };
+                child.scope = both ? 'both' : 'local';
             }
             list.push(child);
         }
@@ -2090,7 +2093,7 @@ function importList(c, candidates, parent, both = false) {
       <button type="submit">${t('Import selection')}</button>
     </form></details>`;
 }
-function placement(c, i, mode, inline = false) {
+function placementOptions(c, i, mode) {
     const { data, t, set } = c, p = ['devices', i, mode], d = record(items(data.devices)[i]), v = record(d[mode]);
     const local = mode === 'local';
     const pick = (key, label, opts) => c.pick(label, str(v[key]), opts, x => {
@@ -2102,59 +2105,22 @@ function placement(c, i, mode, inline = false) {
         else
             set([...p, key], x || undefined);
     });
-    const parents = refs(data, ['devices'], str(d.id)).filter(([id]) => items(data.devices).some(x => record(x).id === id && record(x)[mode]));
-    const pos = str(v.placement) || (local ? d.parent ? 'parent' : 'fixed' : 'home');
-    if (inline && !d[mode])
+    if (!d[mode] || local && d.parent)
         return A;
-    return b `${inline ? b `<h3>${t(local ? 'Local' : 'Global')}</h3>` : b `<label class="check"><input type="checkbox" .checked=${!!d[mode]} @change=${() => {
-        const floor = refs(data, ['local', 'floors'])[0]?.[0];
-        set(p, d[mode] ? undefined : local ? d.parent ? { placement: 'parent' } : floor ? { floor } : { placement: 'automatic', connection: 'wlan' } : { placement: 'home' });
-    }}>${t(local ? 'Local' : 'Global')}</label>`}
-  ${d[mode] ? b `${c.pick('Placement', pos, options(local ? ['fixed', 'automatic', 'parent'] : ['home', 'mobile', 'location', 'server', 'parent'], t), x => {
-        const next = { ...v, placement: x };
-        if (x === 'parent') {
-            delete next.floor;
-            delete next.group;
-            delete next.ap;
-            delete next.ap_map;
-            delete next.connection;
-        }
-        else
-            delete next.parent;
-        if (x === 'automatic') {
-            delete next.group;
-            next.connection = 'wlan';
-        }
-        if (local && x !== 'parent') {
-            const changed = { ...d, local: next };
-            const global = record(d.global);
-            if (global.placement === 'parent' && !global.parent && d.parent)
-                changed.global = { ...global, parent: d.parent };
-            delete changed.parent;
-            if (x === 'fixed' && !next.group && !next.floor)
-                next.floor = refs(data, ['local', 'floors'])[0]?.[0];
-            set(['devices', i], changed);
-        }
-        else
-            set(p, next);
-    }, false)}
-  ${local ? b `${pos === 'parent' ? c.pick('Parent', str(d.parent), parents, x => set(['devices', i, 'parent'], x || undefined)) : b `
-    ${pick('floor', 'Floor', refs(data, ['local', 'floors']))}
-    ${pos === 'fixed' ? pick('group', 'Group', refs(data, ['local', 'groups'])) : A}
-    ${pick('connection', 'Connection type', [['lan', 'LAN'], ['wlan', 'WLAN']])}
-    ${pick('ap', 'Access point', refs(data, ['devices'], str(d.id)).filter(([id]) => items(data.devices).some(x => record(x).type === 'access-point' && record(x).id === id)))}
+    const aps = refs(data, ['devices'], str(d.id)).filter(([id]) => items(data.devices).some(x => record(x).type === 'access-point' && record(x).local && record(x).id === id));
+    return local ? b `
+    ${v.placement === 'automatic' ? pick('floor', 'Fallback floor', refs(data, ['local', 'floors'])) : pick('connection', 'Connection type', [['lan', 'LAN'], ['wlan', 'WLAN']])}
+    ${v.connection === 'lan' || d.type === 'access-point' ? A : b `${pick('ap', 'Access point', aps)}
     <details><summary>${t('Manual AP mappings')}</summary>
-      ${Object.keys(record(v.ap_map)).map(k => c.pick(k, str(record(v.ap_map)[k]), refs(data, ['devices']), x => set([...p, 'ap_map', k], x || undefined)))}
+      ${Object.keys(record(v.ap_map)).map(k => c.pick(k, str(record(v.ap_map)[k]), aps, x => set([...p, 'ap_map', k], x || undefined)))}
       <label>AP MAC / ID<input @change=${(e) => {
         const el = e.target;
-        const ap = items(data.devices).map(record).find(x => x.type === 'access-point');
-        if (ap && el.value.trim())
-            set([...p, 'ap_map', el.value.trim()], ap.id);
+        if (aps.length && el.value.trim())
+            set([...p, 'ap_map', el.value.trim()], aps[0][0]);
         el.value = '';
     }}></label></details>`}` : b `
-    ${pos === 'parent' ? c.pick('Parent', str(v.parent ?? d.parent), parents, x => set([...p, 'parent'], x || undefined)) : A}
     ${c.input([...p, 'subnet'], 'Subnet')}${c.values([...p, 'summary'], 'Summary')}
-    ${c.source([...p, 'containers'], 'Containers', 'containers', b `${c.input([...p, 'containers', 'name_key'], 'Name key')}${c.input([...p, 'containers', 'domain_key'], 'Domain key')}`)}`}` : A}`;
+    ${c.source([...p, 'containers'], 'Containers', 'containers', b `${c.input([...p, 'containers', 'name_key'], 'Name key')}${c.input([...p, 'containers', 'domain_key'], 'Domain key')}`)}`;
 }
 function sourceFields(c, i, d, live, extra, prepare) {
     const { t, set, registry: r } = c, p = ['devices', i, 'sources'];
@@ -2225,15 +2191,14 @@ function devicePanel(c, i, live, extra, prepare) {
     <div>${live?.name ?? d.id}<small>${[live?.hostname, live?.ip, live?.mac, live?.status].filter(Boolean).join(' · ')}</small></div></div>
     <div class="grid">${c.input([...p, 'id'], 'ID')}${c.input([...p, 'name'], 'Name')}
     ${c.pick('Type', str(d.type), options(types, t), x => { prepare([]); set([...p, 'type'], x); }, false)}</div>
+    ${c.pick('Usage', scope(d), options(scopes.filter(x => !(x === 'Local' && d.global || x === 'Global' && d.local)), t), x => set([...p, 'scope'], x.toLowerCase()), false)}
+    ${d.local || d.global ? b `<small>${t('Unplace before restricting usage')}</small>` : A}
     ${sourceFields(c, i, d, live, extra, prepare)}
     ${live ? b `<h3>${t('Detected automatically')}</h3>
       ${[live.out.fritz, live.out.unifi, live.out.suggested, live.ap].filter(Boolean).join(' · ')}
       ${live.readings.map(x => b `<div>${x.text} <small>· ${t(x.key.startsWith('custom.') || record(metrics.overrides)[x.key] ? 'Manual' : 'Automatic')}</small></div>`)}
       ${['ip', 'hostname', 'mac'].map(k => live[k] ? b `<div>${live[k]} <small>· ${t(live.origins[k])}</small></div>` : A)}
       ${live.out.warnings.map(x => b `<div class="warning">${x}</div>`)}` : A}
-    <details><summary>${t('Placement')} · ${t(d.local || d.global ? scope(d) : 'No placement')}</summary>
-      ${c.pick('Visibility', d.local || d.global ? scope(d) : '', options([...scopes], t), x => set(p, visibility(d, x, refs(data, ['local', 'floors'])[0]?.[0])), false)}
-      ${placement(c, i, 'local', true)}${placement(c, i, 'global', true)}</details>
     <details><summary>${t('Manual overrides')}</summary>
     <details><summary>${t('Metrics')} · ${live?.readings.length ?? 0}</summary>
       ${c.toggle([...m, 'automatic'], 'Automatic metrics')}
@@ -2261,11 +2226,317 @@ function devicePanel(c, i, live, extra, prepare) {
     </details></details>`;
 }
 
+const unplaced = 'unplaced';
+function position(d, mode) {
+    if (!d[mode])
+        return unplaced;
+    const p = record(d[mode]);
+    if (mode === 'global')
+        return p.placement === 'parent' ? `parent:${p.parent ?? d.parent}` : str(p.placement) || 'home';
+    if (d.parent)
+        return `parent:${d.parent}`;
+    if (p.placement === 'automatic')
+        return 'automatic';
+    return p.group ? `group:${p.group}` : `floor:${p.floor}`;
+}
+function accepts(devices, d, mode, key) {
+    if (!allowed(d, mode))
+        return false;
+    if (key === 'automatic')
+        return d.type !== 'access-point' && d.type !== 'router' && d.type !== 'switch';
+    if (!key.startsWith('parent:'))
+        return true;
+    const seen = new Set([str(d.id)]);
+    while (key.startsWith('parent:')) {
+        const id = key.slice(7);
+        if (seen.has(id))
+            return false;
+        seen.add(id);
+        const owner = devices.find(x => x.id === id);
+        if (!owner?.[mode] || !allowed(owner, mode))
+            return false;
+        key = position(owner, mode);
+    }
+    return true;
+}
+// Keep independent placements when editing legacy configurations with a shared parent.
+function detachLocal(d) {
+    const g = record(d.global);
+    if (g.placement === 'parent' && !g.parent && d.parent)
+        g.parent = d.parent;
+    delete d.parent;
+}
+function move(input, mode, ids, key) {
+    const data = structuredClone(input), devices = items(data.devices).map(record);
+    const selected = devices.filter(d => ids.includes(str(d.id)));
+    if (!selected.length || selected.some(d => !accepts(devices, d, mode, key)))
+        return input;
+    const section = record(data[mode]);
+    if (key === unplaced) {
+        // Unplace the whole branch; keep every device and its other view.
+        const removed = new Set(ids);
+        for (const id of removed) {
+            for (const d of devices)
+                if (position(d, mode) === `parent:${id}`)
+                    removed.add(str(d.id));
+        }
+        for (const d of devices) {
+            if (removed.has(str(d.id))) {
+                d.scope = scope(d).toLowerCase();
+                if (mode === 'local')
+                    detachLocal(d);
+                else if (!d.local)
+                    delete d.parent;
+                delete d[mode];
+            }
+            if (mode === 'local') {
+                const l = record(d.local);
+                if (removed.has(str(l.ap)))
+                    delete l.ap;
+                const map = record(l.ap_map);
+                for (const k of Object.keys(map))
+                    if (removed.has(str(map[k])))
+                        delete map[k];
+            }
+        }
+        if (mode === 'local' && removed.has(str(record(section.wan).router)))
+            delete section.wan;
+        if (section.connections)
+            section.connections = items(section.connections).filter(x => !removed.has(str(record(x).from)) && !removed.has(str(record(x).to)));
+        return data;
+    }
+    for (const d of selected) {
+        if (position(d, mode) === key)
+            continue;
+        // A selected parent carries its subtree, even if a child was checked too.
+        let owner = position(d, mode);
+        const visited = new Set();
+        while (owner.startsWith('parent:') && !visited.has(owner) && !ids.includes(owner.slice(7))) {
+            visited.add(owner);
+            const parent = devices.find(x => x.id === owner.slice(7));
+            if (!parent)
+                break;
+            owner = position(parent, mode);
+        }
+        if (owner.startsWith('parent:') && ids.includes(owner.slice(7)))
+            continue;
+        d.scope = scope(d).toLowerCase();
+        const p = record(d[mode]);
+        d[mode] = p;
+        if (mode === 'global') {
+            delete p.parent;
+            if (key.startsWith('parent:')) {
+                p.placement = 'parent';
+                p.parent = key.slice(7);
+            }
+            else
+                p.placement = key;
+            if (!d.local)
+                delete d.parent;
+            if (section.connections)
+                section.connections = items(section.connections).filter(x => (record(x).from !== d.id || key === 'location') && (record(x).to !== d.id || key === 'server'));
+            continue;
+        }
+        detachLocal(d);
+        delete p.group;
+        delete p.floor;
+        delete p.placement;
+        if (key.startsWith('floor:'))
+            p.floor = key.slice(6);
+        else if (key.startsWith('group:'))
+            p.group = key.slice(6);
+        else {
+            delete p.ap;
+            if (section.connections)
+                section.connections = items(section.connections).filter(x => !(record(x).type === 'wlan' && record(x).to === d.id));
+            if (key === 'automatic') {
+                p.placement = 'automatic';
+                p.connection = 'wlan';
+            }
+            else {
+                d.parent = key.slice(7);
+                p.placement = 'parent';
+                delete p.connection;
+                delete p.ap_map;
+            }
+        }
+    }
+    return data;
+}
+
+// Pointer capture keeps touch and mouse dragging on the same path across shadow roots.
+function startDrag(e, keys, drop) {
+    if (!e.isPrimary || e.button !== 0)
+        return;
+    const handle = e.currentTarget, root = handle.getRootNode();
+    const board = handle.closest('.board');
+    const row = handle.closest('.placed');
+    handle.setPointerCapture(e.pointerId);
+    let target;
+    const highlight = (next) => {
+        target?.classList.remove('drop');
+        target = next;
+        target?.classList.add('drop');
+    };
+    let frame = 0, x = e.clientX, y = e.clientY;
+    const locate = () => {
+        if (!handle.isConnected)
+            return;
+        const hit = root.elementFromPoint(x, y);
+        const zone = hit?.closest('[data-zone]');
+        highlight(zone && board.contains(zone) && keys.has(zone.dataset.zone) ? zone : undefined);
+        const bounds = board.getBoundingClientRect();
+        const before = board.scrollTop;
+        if (y < bounds.top + 36)
+            board.scrollTop -= 9;
+        if (y > bounds.bottom - 36)
+            board.scrollTop += 9;
+        if (before !== board.scrollTop)
+            frame = requestAnimationFrame(locate);
+    };
+    const update = (event) => {
+        if (!row.classList.contains('moving') && Math.hypot(event.clientX - e.clientX, event.clientY - e.clientY) < 5)
+            return;
+        row.classList.add('moving');
+        x = event.clientX;
+        y = event.clientY;
+        cancelAnimationFrame(frame);
+        locate();
+    };
+    const stop = (event) => {
+        cancelAnimationFrame(frame);
+        const key = target?.dataset.zone;
+        highlight();
+        row.classList.remove('moving');
+        handle.onpointermove = handle.onpointerup = handle.onlostpointercapture = handle.onpointercancel = null;
+        if (event.type === 'pointerup' && key)
+            drop(key);
+    };
+    handle.onpointermove = update;
+    handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = stop;
+}
+class PlacementBoard {
+    update;
+    selected = new Set();
+    adding = '';
+    search = '';
+    constructor(update) {
+        this.update = update;
+    }
+    reset() {
+        this.selected.clear();
+        this.adding = '';
+        this.search = '';
+    }
+    render(c$1, mode, model, commit, open) {
+        const { t, data } = c$1, local = mode === 'local', devices = items(data.devices).map(record);
+        const eligible = devices.filter(d => allowed(d, mode));
+        const name = (d) => model?.byId.get(str(d.id))?.name || str(d.name) || str(d.id);
+        const zoneList = [{ key: unplaced, label: t('Not placed') }];
+        const groups = items(record(data.local).groups).map(record);
+        if (local) {
+            for (const [id, label] of refs(data, ['local', 'floors']))
+                zoneList.push({ key: `floor:${id}`, label });
+            for (const g of groups)
+                zoneList.push({ key: `group:${g.id}`, label: str(g.name || g.id) });
+            zoneList.push({ key: 'automatic', label: t('Automatic via access point') });
+        }
+        else {
+            const home = record(record(data.global).home);
+            if (home.enabled !== false)
+                zoneList.push({ key: 'home', label: str(home.name) || t('home') }, { key: 'mobile', label: t('Mobile devices') });
+            zoneList.push({ key: 'location', label: t('Locations') }, { key: 'server', label: t('External servers') });
+        }
+        const owners = eligible.filter(d => d[mode] && (['server', 'vm', 'container', 'nas'].includes(str(d.type)) ||
+            !local && position(d, mode) === 'location' ||
+            eligible.some(child => position(child, mode) === `parent:${d.id}`)));
+        const destinations = zoneList.concat(owners.map(d => ({ key: `parent:${d.id}`, label: name(d) })));
+        const choices = (rows) => destinations.filter(z => rows.every(d => accepts(devices, d, mode, z.key)));
+        const finish = (next) => { this.reset(); commit(next); };
+        const apply = (rows, key) => finish(move(data, mode, rows.map(d => str(d.id)), key));
+        const picker = (rows, current = '') => c$1.pick('Move to', current, choices(rows).map(z => [z.key, z.label]), key => {
+            if (key)
+                apply(rows, key);
+        }, !current);
+        const checked = eligible.filter(d => this.selected.has(str(d.id)));
+        const available = eligible.filter(d => !d[mode]);
+        const add = (key) => {
+            const next = structuredClone(data), list = items(next.devices), id = nextId(next, 'device');
+            list.push({ id, type: key === 'mobile' ? 'phone' : key === 'automatic' ? 'client' : key.startsWith('parent:') ? 'service' : 'server', scope: mode });
+            next.devices = list;
+            finish(move(next, mode, [id], key));
+            open(list.length - 1);
+        };
+        const addMenu = (key) => {
+            const candidates = available.filter(d => accepts(devices, d, mode, key) && name(d).toLowerCase().includes(this.search.toLowerCase()));
+            return b `<div class="panel">
+        <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e) => { this.search = e.target.value; this.update(); }}>
+        <form @submit=${(e) => {
+                e.preventDefault();
+                const ids = new FormData(e.target).getAll('id');
+                if (ids.length)
+                    apply(candidates.filter(d => ids.includes(str(d.id))), key);
+            }}>
+          ${c(candidates, d => d.id, d => b `<label class="check"><input type="checkbox" name="id" value=${d.id}>${name(d)}</label>`)}
+          ${candidates.length ? b `<button type="submit">${t('Import selection')}</button>` : A}
+        </form>
+        <button @click=${() => add(key)}>+ ${t('Create device')}</button>
+      </div>`;
+        };
+        const row = (d) => {
+            const id = str(d.id), i = devices.indexOf(d), selected = this.selected.has(id), rows = selected ? checked : [d];
+            return b `<div class="placed">
+        <div class="row">
+          <button type="button" class="grip" title=${t('Move to')} @pointerdown=${(e) => startDrag(e, new Set(choices(rows).map(x => x.key)), key => apply(rows, key))}>⠿</button>
+          <input type="checkbox" aria-label=${name(d)} .checked=${selected} @change=${() => {
+                if (!this.selected.delete(id))
+                    this.selected.add(id);
+                this.update();
+            }}>
+          <button class="entry" @click=${() => open(i)}><ha-icon .icon=${icons[str(d.type)] ?? 'mdi:devices'}></ha-icon> ${name(d)}</button>
+          ${d[mode] ? b `<button title=${t('Unplace')} @click=${() => apply([d], unplaced)}>×</button>` : A}
+        </div>
+        <details><summary>${t('Placement')}</summary>${picker([d], position(d, mode))}
+          ${placementOptions(c$1, i, mode)}</details>
+        ${owners.includes(d) ? zone({ key: `parent:${id}`, label: t('Children') }) : A}
+      </div>`;
+        };
+        const zone = (z) => {
+            const members = eligible.filter(d => position(d, mode) === z.key);
+            const nested = groups.filter(g => g.parent ? `group:${g.parent}` === z.key : `floor:${g.floor}` === z.key);
+            return b `<section class="zone" data-zone=${z.key}>
+        <div class="row"><strong class="entry">${z.label} · ${members.length}</strong>
+          ${z.key === unplaced ? A : b `<button title=${t('Add')} @click=${() => {
+                this.adding = this.adding === z.key ? '' : z.key;
+                this.search = '';
+                this.update();
+            }}>${this.adding === z.key ? '−' : '+'}</button>`}</div>
+        ${this.adding === z.key ? addMenu(z.key) : A}
+        ${c(members, d => d.id, row)}
+        ${local ? nested.map(g => zone({ key: `group:${g.id}`, label: str(g.name || g.id) })) : A}
+      </section>`;
+        };
+        return b `<h3>${t('Placement')}</h3>
+      <small>${t('Drag or choose a destination')} ${t('Removing a placement also detaches children and links in this view.')}</small>
+      ${checked.length ? b `<div class="panel">${checked.length} · ${picker(checked)}
+        <button @click=${() => { this.selected.clear(); this.update(); }}>${t('Clear selection')}</button></div>` : A}
+      <div class="board">${c(zoneList.filter(z => !z.key.startsWith('group:')), z => z.key, zone)}</div>`;
+    }
+}
+
 const german = {
     Both: 'Beide', Visibility: 'Sichtbarkeit', Application: 'Anwendung', 'None': 'Keine',
     'Automatic tracker': 'Automatisch verknüpfter Tracker', 'No placement': 'Ohne Platzierung',
     'Network settings': 'Netzwerkeinstellungen',
-    General: 'Allgemein', Devices: 'Geräte', Local: 'Lokal', Global: 'Global', Language: 'Sprache', Animations: 'Animationen',
+    General: 'Allgemein', Devices: 'Geräte', Local: 'Lokal', Global: 'Global', Animations: 'Animationen',
+    'Card height in rows': 'Kartenhöhe in Zeilen', 'Leave empty for automatic height': 'Für automatische Höhe leer lassen',
+    Usage: 'Verwendung', 'Not placed': 'Noch nicht platziert', 'Move to': 'Verschieben nach', Unplace: 'Platzierung aufheben',
+    'Unplace before restricting usage': 'Entferne zuerst die Platzierung in der Ansicht, die du abwählen möchtest.',
+    'Drag or choose a destination': 'Am Griff ziehen oder unter Platzierung ein Ziel wählen.',
+    'Removing a placement also detaches children and links in this view.': 'Beim Entfernen einer Platzierung werden auch Untergeräte und Verbindungen in dieser Ansicht gelöst.',
+    'Building': 'Gebäude', 'Layout': 'Darstellung',
+    'Automatic via access point': 'Automatisch über Access Point', 'Mobile devices': 'Mobile Geräte',
+    Locations: 'Standorte', 'External servers': 'Externe Server', 'Create device': 'Neues Gerät erstellen', 'Fallback floor': 'Ersatzstockwerk',
     'Default view': 'Standardansicht', 'Display options': 'Anzeigeoptionen', 'Show addresses': 'Adressen anzeigen',
     'Show connections': 'Verbindungen anzeigen', 'Show offline WLAN devices': 'Offline-WLAN-Geräte anzeigen',
     'Roof summary': 'Dachübersicht', 'Simplify configuration': 'Konfiguration vereinfachen', Colors: 'Farben',
@@ -2273,7 +2544,7 @@ const german = {
     All: 'Alle', Search: 'Suchen', Back: 'Zurück', Remove: 'Entfernen', Add: 'Hinzufügen', Device: 'Gerät', Type: 'Typ',
     'IP address': 'IP-Adresse', Network: 'Netzwerk', Parent: 'Übergeordnetes Gerät', Floor: 'Stockwerk', Floors: 'Stockwerke',
     Group: 'Gruppe', Groups: 'Gruppen / Racks', Connections: 'Verbindungen', From: 'Von', To: 'Nach', Subnet: 'Subnetz',
-    'Source port': 'Quellport', 'Target port': 'Zielport', Placement: 'Platzierung', 'Access point': 'Access Point',
+    Placement: 'Platzierung', 'Access point': 'Access Point',
     'LAN width': 'LAN-Breite', 'WLAN width': 'WLAN-Breite', 'Minimum height': 'Mindesthöhe', 'LAN gap': 'LAN-Abstand', 'WLAN gap': 'WLAN-Abstand',
     'Data sources': 'Datenquellen', 'Add source': 'Datenquelle hinzufügen', Children: 'Untergeräte',
     'Import WLAN devices': 'WLAN-Geräte importieren', 'Import selection': 'Auswahl übernehmen', 'Select all': 'Alle auswählen',
@@ -2293,10 +2564,20 @@ const german = {
 };
 const translator = (language) => (key) => language?.startsWith('de') ? german[key] ?? key : key;
 
-const editorStyles = i$6 `
+const editorStyles = i$7 `
   .tabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--secondary-background-color,#8881)}
   .tabs button{flex:1;background:transparent;border:0;padding:9px 3px}
   .tabs button[aria-pressed=true]{color:var(--primary-color);background:var(--bg);box-shadow:0 1px 4px #0002}
+  .board{max-height:62vh;overflow:auto;padding:2px;scrollbar-gutter:stable}
+  .zone{border:1px solid var(--edge);background:var(--secondary-background-color,#8881);border-radius:10px;padding:8px;margin:6px 0}
+  .zone .zone{margin-inline-start:12px;background:var(--bg)}
+  .zone.drop{border-color:var(--primary-color);box-shadow:inset 0 0 0 2px var(--primary-color)}
+  .placed{border-top:1px solid var(--edge);padding:4px 0}
+  .placed.moving{opacity:.55}
+  .placed .grip{cursor:grab;touch-action:none;user-select:none;font-size:21px;padding:4px 9px}
+  .placed .grip:active{cursor:grabbing}
+  .placed>details{font-size:.9em;margin:0 0 3px 40px;padding:4px;border:0}
+  .placed ha-icon{--mdc-icon-size:18px}
   :host{display:block;color:var(--primary-text-color);font:inherit;--edge:var(--divider-color,#8885);--bg:var(--card-background-color,#fff)}
   *{box-sizing:border-box}header,.toolbar,.actions,.tile,.check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .check,.panel,code{overflow-wrap:anywhere}
@@ -2370,6 +2651,9 @@ function attachPreview(node, listener) {
     channel.listeners.add(listener);
     listener(channel.selection);
     return { open(selection) { channel.editor?.(selection); },
+        navigate(view, table) {
+            channel.editor?.({ view, table, target: '' });
+        },
         disconnect() { channel.listeners.delete(listener); } };
 }
 
@@ -2377,7 +2661,7 @@ function stubConfig() {
     return { type: 'custom:infraboard-card', schema: 2, devices: [], local: { floors: [{ id: 'floor1', name: 'Home' }] } };
 }
 const pages = { General: 'mdi:cog', Devices: 'mdi:devices', Local: 'mdi:home', Global: 'mdi:web' };
-class InfraBoardEditor extends i$3 {
+class InfraBoardEditor extends i$4 {
     static styles = editorStyles;
     data = stubConfig();
     saved = this.data;
@@ -2392,7 +2676,10 @@ class InfraBoardEditor extends i$3 {
     extra = [];
     search = '';
     error = '';
-    batch = new Set();
+    board = new PlacementBoard(() => this.requestUpdate());
+    table = false;
+    initialized = false;
+    returnPage = '';
     model;
     connectedCallback() {
         super.connectedCallback();
@@ -2410,7 +2697,7 @@ class InfraBoardEditor extends i$3 {
         this.ha = ha;
         if (old.connection !== ha.connection)
             this.watch();
-        if (!this.model || old.connection !== ha.connection || old.devices !== ha.devices || old.entities !== ha.entities || old.language !== ha.language ||
+        if (!this.model || old.connection !== ha.connection || old.devices !== ha.devices || old.entities !== ha.entities || old.language !== ha.language || old.locale?.language !== ha.locale?.language ||
             [...this.model.dependencies].some(k => old.states[k] !== ha.states[k]))
             this.requestUpdate();
     }
@@ -2420,8 +2707,10 @@ class InfraBoardEditor extends i$3 {
         this.saved = config;
         this.data = structuredClone(config);
         this.error = '';
-        if (!this.page)
+        if (!this.initialized) {
             this.view = str(record(config.general).default_view) || 'local';
+            this.initialized = true;
+        }
         this.watch();
         this.publish();
         this.requestUpdate();
@@ -2431,25 +2720,36 @@ class InfraBoardEditor extends i$3 {
             this.registry.update(this.ha, items(this.data.devices).flatMap(d => items(record(d).sources).map(s => str(record(s).device_id))).filter(Boolean));
     }
     publish() {
-        this.bridge?.publish({ view: this.view, target: this.target });
+        this.bridge?.publish({ view: this.view, target: this.target, table: this.table });
     }
     open(s) {
         this.view = s.view;
+        if (!s.target) {
+            this.table = !!s.table;
+            this.target = '';
+            this.publish();
+            return;
+        }
         const device = s.target.startsWith('device/');
         this.go(device ? 'Devices' : s.target === 'appearance' ? 'General' : s.view === 'global' ? 'Global' : 'Local', device ? items(this.data.devices).findIndex(d => record(d).id === s.target.slice(7)) : -1, s.target);
         this.updateComplete.then(() => {
             const el = [...this.renderRoot.querySelectorAll('details')].find(x => s.metric ? x.dataset.key === s.metric : x.dataset.target === s.target);
-            if (el) {
-                for (let n = el; n; n = n.parentElement)
+            const section = el ?? (s.target === 'settings' ? this.renderRoot.querySelector('[data-building]') : null);
+            if (section) {
+                for (let n = section; n; n = n.parentElement)
                     if (n instanceof HTMLDetailsElement)
                         n.open = true;
-                el.scrollIntoView({ block: 'nearest' });
+                section.scrollIntoView({ block: 'nearest' });
             }
             else if (device)
                 this.renderRoot.querySelector('header')?.scrollIntoView({ block: 'nearest' });
         });
     }
     go(page, i = -1, target = '') {
+        if (page !== this.page)
+            this.board.reset();
+        if (i >= 0 && this.selected < 0)
+            this.returnPage = this.page === 'Local' || this.page === 'Global' ? this.page : 'Devices';
         if (this.selected !== i)
             this.extra = [];
         if (this.selected >= 0 && page === 'Devices' && i < 0) {
@@ -2464,9 +2764,8 @@ class InfraBoardEditor extends i$3 {
         if (i >= 0) {
             const d = record(items(this.data.devices)[i]);
             this.tab = scope(d);
-            this.batch.clear();
-            if (!d[this.view])
-                this.view = d.global ? 'global' : 'local';
+            if (this.tab !== 'Both')
+                this.view = this.tab.toLowerCase();
             target = `device/${d.id}`;
         }
         this.target = target;
@@ -2477,6 +2776,10 @@ class InfraBoardEditor extends i$3 {
         const next = structuredClone(this.data);
         const previous = at(next, path);
         write(next, path, value === undefined ? undefined : structuredClone(value));
+        if (path[0] === 'general' && path[1] === 'default_view') {
+            this.view = str(value);
+            this.publish();
+        }
         if (path.at(-1) === 'id' && previous && value) {
             const kind = path.at(-3);
             const replace = (obj, keys) => { for (const key of keys)
@@ -2525,8 +2828,15 @@ class InfraBoardEditor extends i$3 {
     }
     general(c) {
         const { t, set } = c, g = record(this.data.general);
-        return b `${c.pick('Default view', str(g.default_view) || 'local', [['local', 'Local'], ['global', 'Global']], x => set(['general', 'default_view'], x), false)}
-      ${c.pick('Language', str(g.language), [['de', 'Deutsch'], ['en', 'English']], x => set(['general', 'language'], x || undefined))}
+        const rows = record(this.data.grid_options).rows;
+        return b `${c.pick('Default view', str(g.default_view) || 'local', [['local', t('Local')], ['global', t('Global')]], x => set(['general', 'default_view'], x), false)}
+      <label>${t('Card height in rows')}<input type="number" step="1" min="4" placeholder=${t('Automatic')}
+        .value=${typeof rows === 'number' ? String(rows) : ''} @change=${(e) => {
+            const el = e.target;
+            if (el.reportValidity())
+                set(['grid_options', 'rows'], el.value ? el.valueAsNumber : 'auto');
+        }}></label>
+      <small>${t('Leave empty for automatic height')}</small>
       ${c.toggle(['general', 'animations'], 'Animations')}
       ${c.toggle(['appearance', 'show_address'], 'Show addresses')}${c.toggle(['appearance', 'show_connections'], 'Show connections')}
       ${c.toggle(['appearance', 'show_offline_wlan'], 'Show offline WLAN devices', false)}
@@ -2547,24 +2857,16 @@ class InfraBoardEditor extends i$3 {
         }));
         return b `<div class="tabs">${scopes.map(tab => b `<button aria-pressed=${this.tab === tab} @click=${() => {
             this.tab = tab;
-            this.batch.clear();
             this.search = '';
             this.requestUpdate();
         }}>${t(tab)} (${devices.filter(d => scope(d) === tab).length})</button>`)}</div>
     <div class="toolbar"><button @click=${() => {
-            const floor = refs(data, ['local', 'floors'])[0]?.[0];
-            const d = visibility({ id: nextId(data, 'device'), type: 'server' }, this.tab, floor);
+            const d = { id: nextId(data, 'device'), type: 'server', scope: this.tab.toLowerCase() };
             set(['devices'], [...devices, d]);
             this.go('Devices', devices.length);
         }}>+ ${t('Add')}</button></div>
     ${this.tab === 'Global' ? A : importList(c, candidates, undefined, this.tab === 'Both')}
     <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e) => { this.search = e.target.value; this.requestUpdate(); }}>
-    ${this.batch.size ? b `<div class="panel">${this.batch.size} · ${c.pick('Floor', '', refs(data, ['local', 'floors']), floor => {
-            if (!floor)
-                return;
-            set(['devices'], devices.map(d => this.batch.has(str(d.id)) && !d.parent ? { ...d, local: { ...record(d.local), placement: 'fixed', group: undefined, floor } } : d));
-            this.batch.clear();
-        })}<button @click=${() => { this.batch.clear(); this.requestUpdate(); }}>${t('Clear selection')}</button></div>` : A}
     ${devices.map((d, j) => {
             if (scope(d) !== this.tab)
                 return A;
@@ -2573,39 +2875,50 @@ class InfraBoardEditor extends i$3 {
             if (![name, id, live?.ip, ...domains].join(' ').toLowerCase().includes(this.search.toLowerCase()))
                 return A;
             return b `<div class="row" style=${d.parent ? 'margin-left:18px' : ''}>
-        ${this.tab === 'Global' ? A : b `<input type="checkbox" .checked=${this.batch.has(id)} @change=${() => { if (!this.batch.delete(id))
-                this.batch.add(id); this.requestUpdate(); }}>`}
         <button class="entry" @click=${() => this.go('Devices', j)}>
         <span class=${live?.status ?? 'unknown'} style=${live?.online === undefined ? 'color:#8995a5' : ''}>●</span>
         <ha-icon .icon=${live?.icon ?? icons[str(d.type)] ?? 'mdi:devices'}></ha-icon> ${name}
         <small>${domains.join(' · ') || t('Manual')} ${live?.ip ?? ''}</small></button></div>`;
         })}`;
     }
-    locations(c, local) {
-        const { data, t, set } = c, mode = local ? 'local' : 'global', v = record(data[mode]), ids = refs(data, ['devices']);
+    locations(c$1, local) {
+        const { data, t, set } = c$1, mode = local ? 'local' : 'global', v = record(data[mode]);
+        const devices = items(data.devices).map(record).filter(d => allowed(d, mode) && d[mode]);
+        const name = (id) => !local && id === 'home' ? str(record(v.home).name) || 'Home' :
+            this.model?.byId.get(str(id))?.name || str(devices.find(d => d.id === id)?.name) || str(id) || '?';
+        const ids = devices.map(d => [str(d.id), name(d.id)]);
+        const vpn = (role) => ids.filter(([id]) => devices.some(d => d.id === id && record(d.global).placement === role));
+        const board = this.board.render(c$1, mode, this.model, next => this.commit(next), i => this.go('Devices', i));
         const group = (key, label, create) => {
             const list = items(v[key]), opts = refs(data, [mode, 'floors']);
-            return b `<h3>${t(label)}</h3>${list.map((x, j) => {
+            const links = key === 'connections';
+            const indexed = list.map((x, j) => ({ x, j, title: `${name(record(x).from)} → ${name(record(x).to)}` }));
+            if (links)
+                indexed.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }));
+            return b `<h3>${t(label)}</h3>${c(indexed, entry => entry.j, ({ x, j, title }) => {
                 const p = [mode, key, j], item = typeof x === 'string' ? { id: x } : record(x);
                 const target = `${local ? key : 'vpns'}/${j}`;
-                const choose = (k, l, o) => c.pick(l, str(item[k]), o, x => set([...p, k], x || undefined));
+                const choose = (k, l, o) => c$1.pick(l, str(item[k]), o, x => set([...p, k], x || undefined));
                 return b `<details data-target=${target} @toggle=${(e) => {
                     if (e.target.open) {
                         this.target = target;
                         this.publish();
                     }
-                }}><summary>${str(item.name ?? item.id) || `${item.from ?? '?'} → ${item.to ?? '?'}`}</summary>
+                }}><summary>${links ? title : str(item.name ?? item.id)}</summary>
           ${key === 'connections' ? b `
-            ${choose('from', 'From', local ? ids : [['home', 'Home'], ...ids])}${choose('to', 'To', ids)}
-            ${local ? b `${choose('type', 'Type', options(['lan', 'wlan']))}${c.toggle([...p, 'poe'], 'PoE', false)}
-              ${c.input([...p, 'source_port'], 'Source port')}${c.input([...p, 'target_port'], 'Target port')}
-              ${['download', 'upload'].map(k => c.source([...p, k], k, 'source', c.input([...p, k, 'unit'], 'Unit')))}`
-                    : b `${c.input([...p, 'name'], 'Name')}${c.source([...p, 'status'], 'Status', 'mapping')}`}`
-                    : b `${typeof x === 'string' ? A : c.input([...p, 'id'], 'ID')}${c.input([...p, 'name'], 'Name')}
+            ${choose('from', 'From', local ? ids : record(v.home).enabled === false ? vpn('location') : [['home', 'Home'], ...vpn('location')])}${choose('to', 'To', local ? ids : vpn('server'))}
+            ${local ? b `${c$1.pick('Type', str(item.type) || 'lan', options(['lan', 'wlan']), x => {
+                    const next = { ...item, type: x };
+                    if (x === 'wlan')
+                        delete next.poe;
+                    set(p, next);
+                }, false)}${item.type === 'wlan' ? A : c$1.toggle([...p, 'poe'], 'PoE', false)}`
+                    : b `${c$1.input([...p, 'name'], 'Name')}${c$1.source([...p, 'status'], 'Status', 'mapping')}`}`
+                    : b `${typeof x === 'string' ? A : c$1.input([...p, 'id'], 'ID')}${c$1.input([...p, 'name'], 'Name')}
             ${key === 'groups' ? b `${choose('floor', 'Floor', opts)}${choose('parent', 'Parent', refs(data, [mode, key], str(item.id)))}` :
-                        b `${c.input([...p, 'min_height'], 'Minimum height', 'number')}${c.input([...p, 'lan_gap'], 'LAN gap', 'number')}${c.input([...p, 'wlan_gap'], 'WLAN gap', 'number')}`}`}
+                        b `${c$1.input([...p, 'min_height'], 'Minimum height', 'number')}${c$1.input([...p, 'lan_gap'], 'LAN gap', 'number')}${c$1.input([...p, 'wlan_gap'], 'WLAN gap', 'number')}`}`}
           <button @click=${() => set(p)}>${t('Remove')}</button>
-          ${[-1, 1].map(delta => b `<button ?disabled=${!list[j + delta]} @click=${() => {
+          ${links ? A : [-1, 1].map(delta => b `<button ?disabled=${!list[j + delta]} @click=${() => {
                     const copy = [...list];
                     copy.splice(j, 1);
                     copy.splice(j + delta, 0, x);
@@ -2613,21 +2926,24 @@ class InfraBoardEditor extends i$3 {
                 }}>${delta < 0 ? '↑' : '↓'}</button>`)}</details>`;
             })}<button @click=${() => set([mode, key], [...list, create])}>+ ${t('Add')}</button>`;
         };
-        return b `${local ? b `${c.input(['local', 'name'], 'Name')}${c.input(['local', 'subnet'], 'Subnet')}
-      <details><summary>${t('Roof summary')}</summary>${c.toggle(['local', 'layout', 'show_subnet'], 'Show subnet')}
-      ${counters.map(k => c.toggle(['local', 'roof', k], k, false))}</details>
-      <div class="grid">${c.input(['local', 'layout', 'lan_width'], 'LAN width', 'number')}${c.input(['local', 'layout', 'wlan_width'], 'WLAN width', 'number')}</div>
+        return b `${local ? b `<details data-building><summary>${t('Building')}</summary>
+      ${c$1.input(['local', 'name'], 'Name')}${c$1.input(['local', 'subnet'], 'Subnet')}
       ${group('floors', 'Floors', { id: nextId(data, 'floor') })}
-      ${group('groups', 'Groups', { id: nextId(data, 'rack'), floor: refs(data, ['local', 'floors'])[0]?.[0] })}
+      ${group('groups', 'Groups', { id: nextId(data, 'rack'), floor: refs(data, ['local', 'floors'])[0]?.[0] })}</details>
+      <details><summary>${t('Layout')}</summary>
+      <details><summary>${t('Roof summary')}</summary>${c$1.toggle(['local', 'layout', 'show_subnet'], 'Show subnet')}
+      ${counters.map(k => c$1.toggle(['local', 'roof', k], k, false))}</details>
+      <div class="grid">${c$1.input(['local', 'layout', 'lan_width'], 'LAN width', 'number')}${c$1.input(['local', 'layout', 'wlan_width'], 'WLAN width', 'number')}</div>
+      </details>
       <details data-target="wan"><summary>WAN</summary>
-      ${c.pick('Router', str(record(v.wan).router), ids.filter(([id]) => items(data.devices).some(x => record(x).id === id && record(x).type === 'router')), x => x ? set(['local', 'wan', 'router'], x) : set(['local', 'wan']))}
-      ${v.wan ? c.input(['local', 'wan', 'label'], 'Label') : A}</details>`
-            : b `${c.input(['global', 'name'], 'Name')}${c.toggle(['global', 'home', 'enabled'], 'Home')}${c.input(['global', 'home', 'name'], 'Home')}`}
-      ${group('connections', local ? 'Connections' : 'VPN', local ? { type: 'lan' } : { type: 'vpn' })}
-      <h3>${t('Placement')}</h3>${items(data.devices).map((x, i) => b `<details><summary>${this.model?.inventory[i]?.name ?? record(x).id}</summary>${placement(c, i, mode)}</details>`)}`;
+      ${c$1.pick('Router', str(record(v.wan).router), ids.filter(([id]) => items(data.devices).some(x => record(x).id === id && record(x).type === 'router')), x => x ? set(['local', 'wan', 'router'], x) : set(['local', 'wan']))}
+      ${v.wan ? c$1.input(['local', 'wan', 'label'], 'Label') : A}</details>`
+            : b `<details data-target="home"><summary>${t('General')}</summary>${c$1.input(['global', 'name'], 'Name')}${c$1.toggle(['global', 'home', 'enabled'], 'Home')}${c$1.input(['global', 'home', 'name'], 'Home')}</details>`}
+      ${board}
+      ${group('connections', local ? 'Connections' : 'VPN', local ? { type: 'lan' } : { type: 'vpn' })}`;
     }
     render() {
-        const t = translator(str(record(this.data.general).language) || this.ha.language);
+        const t = translator(this.ha.language ?? this.ha.locale?.language);
         const reg = new Registry(this.ha, this.registry.snapshot());
         const c = new Controls(this.data, this.ha, t, this.set, reg);
         try {
@@ -2637,7 +2953,7 @@ class InfraBoardEditor extends i$3 {
             this.model = undefined;
             this.error = String(e);
         }
-        return b `<header>${this.page ? b `<button @click=${() => this.go(this.selected >= 0 ? 'Devices' : '')}>← ${t('Back')}</button>` : A}
+        return b `<header>${this.page ? b `<button @click=${() => this.go(this.selected >= 0 ? this.returnPage : '')}>← ${t('Back')}</button>` : A}
       <strong>${t(this.page || 'InfraBoard')}</strong></header>
       ${this.error ? b `<p role="alert">${this.error}</p><button @click=${() => { this.error = ''; this.setConfig(this.saved); this.go(''); }}>${t('Discard invalid changes')}</button>` : A}
       ${reg.data.warnings?.map(w => b `<small>${w}</small>`)}
@@ -2652,7 +2968,7 @@ if (!customElements.get('infraboard-editor'))
     customElements.define('infraboard-editor', InfraBoardEditor);
 
 const settings = { offline: 'Show offline WLAN devices', address: 'Show addresses', connections: 'Show connections', roof: 'Roof summary', animations: 'Animations' };
-class InfraBoardCard extends i$3 {
+class InfraBoardCard extends i$4 {
     static styles = [styles, networkStyles];
     static getConfigElement() { return document.createElement('infraboard-editor'); }
     static getStubConfig() { return stubConfig(); }
@@ -2674,8 +2990,7 @@ class InfraBoardCard extends i$3 {
         this.previewLink = attachPreview(this, s => {
             this.selection = s;
             if (s) {
-                if (s.view !== this.view)
-                    this.table = false;
+                this.table = s.table ?? this.table;
                 this.view = s.view;
             }
             this.requestUpdate();
@@ -2714,7 +3029,7 @@ class InfraBoardCard extends i$3 {
     set hass(ha) {
         const prev = this.ha;
         this.ha = ha;
-        if (!this.model || prev.connection !== ha.connection || prev.user !== ha.user || prev.language !== ha.language ||
+        if (!this.model || prev.connection !== ha.connection || prev.user !== ha.user || prev.language !== ha.language || prev.locale?.language !== ha.locale?.language ||
             prev.entities !== ha.entities || prev.devices !== ha.devices || [...this.model.dependencies].some(id => prev.states[id] !== ha.states[id]))
             this.refresh();
     }
@@ -2758,25 +3073,25 @@ class InfraBoardCard extends i$3 {
                 return path;
         }
     }
-    getGridOptions() { return { columns: 12, rows: 12, min_columns: 6, min_rows: 4 }; }
+    getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 6, min_rows: 4 }; }
     getCardSize() { return Math.ceil((this.ratio * (this.clientWidth || 480) + 52) / 50); }
     render() {
         const m = this.model;
         if (!m)
             return A;
-        const t = translator(m.config.language ?? this.ha.language);
+        const t = translator(this.ha.language ?? this.ha.locale?.language);
         const local = this.view === 'local', path = this.editPath();
         const current = { offline: m.config.offline, address: m.show_address, connections: m.show_connections, roof: !!m.roof.length, animations: m.config.animations };
         const scene = local ? this.table ? undefined : layout(m) : topologyDiagram(resolveTopology(m));
         this.ratio = scene ? scene.height / scene.width : Math.max(.4, m.devices.length * .09);
-        return b `<nav>${['local', 'global'].map(v => b `<button aria-pressed=${this.view === v} @click=${() => {
+        return b `<nav @click=${(e) => e.stopPropagation()}>${['local', 'global'].map(v => b `<button type="button" aria-pressed=${this.view === v} @click=${() => {
             this.view = v;
             this.menu = false;
-            this.previewLink?.open({ view: v, target: v === 'local' ? 'settings' : 'home' });
+            this.previewLink?.navigate(v, this.table);
             this.requestUpdate();
-        }}>${v === 'local' ? 'Local' : 'Global'}</button>`)}
+        }}>${t(v === 'local' ? 'Local' : 'Global')}</button>`)}
       <span class="secondary-nav">${local ? [false, true].map(v => b `<button title=${t(v ? 'Table' : 'Diagram')} aria-pressed=${this.table === v}
-        @click=${() => { this.table = v; this.menu = false; this.requestUpdate(); }}><ha-icon .icon=${v ? 'mdi:table' : 'mdi:home-outline'}></ha-icon></button>`) : A}</span>
+        @click=${() => { this.table = v; this.menu = false; this.previewLink?.navigate(this.view, v); this.requestUpdate(); }}><ha-icon .icon=${v ? 'mdi:table' : 'mdi:home-outline'}></ha-icon></button>`) : A}</span>
       <button title=${t('Display options')} aria-expanded=${this.menu} @click=${() => { this.menu = !this.menu; this.requestUpdate(); }}><ha-icon icon="mdi:tune"></ha-icon></button>
       ${path ? b `<button title=${t('Edit')} @click=${() => this.dispatchEvent(new CustomEvent('ll-edit-card', { detail: { path }, bubbles: true, composed: true }))}><ha-icon icon="mdi:cog"></ha-icon></button>` : A}
       ${this.menu ? b `<div class="options">${Object.keys(settings).map(k => b `<label><input type="checkbox" .checked=${current[k]}

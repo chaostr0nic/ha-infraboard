@@ -1,5 +1,5 @@
 // HA mounts the editor and preview in separate shadow trees of one edit dialog.
-export interface Selection { view:string; target:string; metric?:string }
+export interface Selection { view:string; target:string; metric?:string; table?:boolean }
 type Listener = (selection?:Selection)=>void;
 interface Bridge {
   editor?: (selection:Selection)=>void;
@@ -46,5 +46,8 @@ export function attachPreview(node:Element,listener:Listener) {
   channel.listeners.add(listener);
   listener(channel.selection);
   return {open(selection:Selection){channel.editor?.(selection);},
+    navigate(view:string,table:boolean){
+      channel.editor?.({view,table,target:''});
+    },
     disconnect(){channel.listeners.delete(listener);}};
 }

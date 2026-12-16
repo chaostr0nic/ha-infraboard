@@ -6,15 +6,10 @@ import {items,record,str,type Data} from './model.js';
 export const scopes=['Local','Global','Both'] as const;
 export type Scope=typeof scopes[number];
 export function scope(d:Data):Scope{
-  return d.global?d.local?'Both':'Global':'Local';
+  return scopes.find(x=>x.toLowerCase()===d.scope)??(d.global?d.local?'Both':'Global':'Local');
 }
-export function visibility(d:Data,mode:Scope,floor?:string):Data{
-  const next={...d};
-  if(mode==='Global')delete next.local;
-  else next.local??=d.parent?{placement:'parent'}:floor?{floor}:{placement:'automatic',connection:'wlan'};
-  if(mode==='Local')delete next.global;
-  else next.global??={placement:['phone','laptop'].includes(str(d.type))?'mobile':mode==='Both'?'home':'server'};
-  return next;
+export function allowed(d:Data,mode:'local'|'global'){
+  return scope(d)==='Both'||scope(d).toLowerCase()===mode;
 }
 
 export type Slot=Domain|'wlan';

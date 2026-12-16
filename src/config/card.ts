@@ -11,6 +11,7 @@ export interface IntegrationSource {integration:Domain; device_id:string;drive_i
 export interface Metric extends Source {label?:string;unit?:string}
 export interface Metrics {automatic:boolean;exclude:string[];overrides:Record<string,Partial<Metric>>;custom:Metric[]}
 export interface DeviceConfig {
+  scope:'local'|'global'|'both';
   id:string;type:string;name?:string;icon?:string;parent?:string;sources:IntegrationSource[];metrics:Metrics;auto_links:boolean;
   local?:{floor?:string;group?:string;placement:'fixed'|'automatic'|'parent';connection?:'lan'|'wlan';ap?:string;ap_map:Record<string,string>};
   global?:{placement:'home'|'mobile'|'server'|'location'|'parent';parent?:string;subnet?:string;summary:string[];
@@ -26,7 +27,7 @@ export const defaultColors={lan:'#3788d8',poe:'#facc15',wlan:'#8995a5',wan:'#d97
 export interface CardConfig {
   devices:DeviceConfig[];local:Building;
   global:{name:string;home:{enabled:boolean;name:string};connections:{source:string;target:string;name:string;status?:Mapping}[]};
-  defaultView:'local'|'global';language?:string;animations:boolean;offline:boolean;colors:Partial<typeof defaultColors>;
+  defaultView:'local'|'global';animations:boolean;offline:boolean;colors:Partial<typeof defaultColors>;
 }
 function fields(input:unknown,path:string,keys:string) {
   const obj=object(input,path);
@@ -67,7 +68,9 @@ function metrics(input:unknown,path:string):Metrics {
     custom:list(m.custom??[],path+'.custom').map((v,i)=>parse(v,`${path}.custom[${i}]`) as unknown as Metric)};
 }
 function device(raw:unknown,i:number):DeviceConfig {
-  const p=`devices[${i}]`,d=fields(raw,p,'id name type icon parent sources auto_links overrides metrics local global');
+  const p=`devices[${i}]`,d=fields(raw,p,'id name type icon parent sources auto_links overrides metrics local global scope');
+  const scope=choice(d.scope??(d.global?d.local?'both':'global':'local'),p+'.scope',['local','global','both'] as const);
+  if(scope==='local'&&d.global!==undefined||scope==='global'&&d.local!==undefined)fail(p+'.scope','placement outside device scope');
   const o=fields(d.overrides??{},p+'.overrides','ip mac macs hostname domain status internet presence network_status ip_entity hostname_entity mac_entity ap_entity external_ip external_ip_entity network download upload');
   const opt=(key:string)=>optional(o[key],`${p}.overrides.${key}`);
   const source=(key:string)=>o[key]===undefined?undefined:ref(o[key],`${p}.overrides.${key}`);
@@ -85,7 +88,7 @@ function device(raw:unknown,i:number):DeviceConfig {
       role:s.role===undefined?undefined:choice(s.role,path+'.role',['wlan','tracker'] as const)};
   });
   unique(sources.map(s=>`${s.integration}:${s.role??'primary'}`),p+'.sources');
-  const result:DeviceConfig={id:text(d.id,p+'.id'),auto_links:flag(d.auto_links,p+'.auto_links',true),name:optional(d.name,p+'.name'),icon:optional(d.icon,p+'.icon'),
+  const result:DeviceConfig={scope,id:text(d.id,p+'.id'),auto_links:flag(d.auto_links,p+'.auto_links',true),name:optional(d.name,p+'.name'),icon:optional(d.icon,p+'.icon'),
     type:text(d.type,p+'.type'),parent:optional(d.parent,p+'.parent'),sources,metrics:metrics(d.metrics,p+'.metrics'),
     overrides:{ip:opt('ip'),mac:o.mac===undefined?undefined:mac(o.mac,p+'.mac'),macs:strings(o.macs,p+'.macs').map(v=>mac(v,p+'.macs')),
       hostname:opt('hostname'),domain:opt('domain'),status:m('status'),internet:m('internet'),presence:m('presence'),network_status:m('network_status'),
@@ -219,7 +222,7 @@ export function parseCard(input:unknown):CardConfig {
     return {source,target,name:optional(v.name,p+'.name')??'VPN',status:status(v.status,p+'.status')};
   });
   return {devices,colors,defaultView:choice(general.default_view??'local','default_view',['local','global'] as const),
-    language:optional(general.language,'language'),animations:flag(general.animations,'animations',true),
+    animations:flag(general.animations,'animations',true),
     offline:flag(a.show_offline_wlan,'show_offline_wlan'),global:{name:optional(global.name,'global.name')??'Global',home:{enabled,name:optional(home.name,'home.name')??'Home'},connections:vpn},
     local:{title:optional(l.name,'local.name')??'HOME NETWORK',subnet:optional(l.subnet,'subnet'),floors,groups,connections,wan,
       roof:counters.filter(key=>flag(roof[key],'roof.'+key)),lan_width:width('lan_width'),wlan_width:width('wlan_width'),

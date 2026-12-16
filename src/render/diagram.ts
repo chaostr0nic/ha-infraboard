@@ -11,7 +11,9 @@ export const icons: Record<string,string> = {
   speaker: 'mdi:speaker', laptop: 'mdi:laptop', phone: 'mdi:cellphone', vm:'mdi:desktop-classic', container:'mdi:docker'
 };
 export const styles = css`
-  :host { display:flex; flex-direction:column; height:100%; min-width:0; color:var(--primary-text-color); }
+  :host { display:flex; flex-direction:column; height:100%; min-width:0; min-height:0; color:var(--primary-text-color); }
+  .scene { overflow:auto; }
+  nav { position:relative;z-index:2; }
   .scene, ha-card { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
   nav { flex:none; }
   ha-card { overflow:hidden; }

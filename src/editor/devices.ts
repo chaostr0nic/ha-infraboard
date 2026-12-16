@@ -1,7 +1,7 @@
 import {html,nothing} from 'lit';
 import {drives,childType} from '../adapters/index.js';
 import {integrations} from '../config/card.js';
-import {applications,domainFor,isGuest,matches,scope,scopes,slotFor,slots,sourceFor,visibility,type Scope,type Slot} from './presets.js';
+import {applications,domainFor,isGuest,matches,scope,scopes,slotFor,slots,sourceFor,type Slot} from './presets.js';
 import {deviceName,type HADevice} from '../registry.js';
 import type {LiveDevice} from '../state/resolve.js';
 import {at,items,nextId,record,str,type Path,type Data} from './model.js';
@@ -28,12 +28,11 @@ export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=fa
         const type=parent?childType(d)!:'client';
         const child:Data={id:nextId({...data,devices:list},type),type,sources:[{integration:parent?'proxmoxve':'unifi',device_id:d.id}]};
         if(parent){
-          child.parent=parent.id;
-          if(parent.local)child.local={placement:'parent'};
-          if(parent.global)child.global={placement:'parent'};
+          child.scope=scope(parent).toLowerCase();
+          if(parent.local){child.parent=parent.id;child.local={placement:'parent'};}
+          if(parent.global)child.global={placement:'parent',parent:parent.id};
         }else{
-          child.local={connection:'wlan',placement:'automatic'};
-          if(both)child.global={placement:'home'};
+          child.scope=both?'both':'local';
         }
         list.push(child);
       }
@@ -49,7 +48,7 @@ export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=fa
       <button type="submit">${t('Import selection')}</button>
     </form></details>`;
 }
-export function placement(c:Controls,i:number,mode:'local'|'global',inline=false){
+export function placementOptions(c:Controls,i:number,mode:'local'|'global'){
   const {data,t,set}=c,p=['devices',i,mode],d=record(items(data.devices)[i]),v=record(d[mode]);
   const local=mode==='local';
   const pick=(key:string,label:string,opts:Option[])=>c.pick(label,str(v[key]),opts,x=>{
@@ -57,43 +56,20 @@ export function placement(c:Controls,i:number,mode:'local'|'global',inline=false
       const next={...v,[key]:x};delete next[key==='group'?'floor':'group'];set(p,next);
     }else set([...p,key],x||undefined);
   });
-  const parents=refs(data,['devices'],str(d.id)).filter(([id])=>items(data.devices).some(x=>record(x).id===id&&record(x)[mode]));
-  const pos=str(v.placement)||(local?d.parent?'parent':'fixed':'home');
-  if(inline&&!d[mode])return nothing;
-  return html`${inline?html`<h3>${t(local?'Local':'Global')}</h3>`:html`<label class="check"><input type="checkbox" .checked=${!!d[mode]} @change=${()=>{
-    const floor=refs(data,['local','floors'])[0]?.[0];
-    set(p,d[mode]?undefined:local?d.parent?{placement:'parent'}:floor?{floor}:{placement:'automatic',connection:'wlan'}:{placement:'home'});
-  }}>${t(local?'Local':'Global')}</label>`}
-  ${d[mode]?html`${c.pick('Placement',pos,options(local?['fixed','automatic','parent']:['home','mobile','location','server','parent'],t),x=>{
-    const next:Data={...v,placement:x};
-    if(x==='parent'){delete next.floor;delete next.group;delete next.ap;delete next.ap_map;delete next.connection;}
-    else delete next.parent;
-    if(x==='automatic'){delete next.group;next.connection='wlan';}
-    if(local&&x!=='parent'){
-      const changed:Data={...d,local:next};
-      const global=record(d.global);
-      if(global.placement==='parent'&&!global.parent&&d.parent)changed.global={...global,parent:d.parent};
-      delete changed.parent;
-      if(x==='fixed'&&!next.group&&!next.floor)next.floor=refs(data,['local','floors'])[0]?.[0];
-      set(['devices',i],changed);
-    }else set(p,next);
-  },false)}
-  ${local?html`${pos==='parent'?c.pick('Parent',str(d.parent),parents,x=>set(['devices',i,'parent'],x||undefined)):html`
-    ${pick('floor','Floor',refs(data,['local','floors']))}
-    ${pos==='fixed'?pick('group','Group',refs(data,['local','groups'])):nothing}
-    ${pick('connection','Connection type',[['lan','LAN'],['wlan','WLAN']])}
-    ${pick('ap','Access point',refs(data,['devices'],str(d.id)).filter(([id])=>items(data.devices).some(x=>record(x).type==='access-point'&&record(x).id===id)))}
+  if(!d[mode]||local&&d.parent)return nothing;
+  const aps=refs(data,['devices'],str(d.id)).filter(([id])=>items(data.devices).some(x=>record(x).type==='access-point'&&record(x).local&&record(x).id===id));
+  return local?html`
+    ${v.placement==='automatic'?pick('floor','Fallback floor',refs(data,['local','floors'])):pick('connection','Connection type',[['lan','LAN'],['wlan','WLAN']])}
+    ${v.connection==='lan'||d.type==='access-point'?nothing:html`${pick('ap','Access point',aps)}
     <details><summary>${t('Manual AP mappings')}</summary>
-      ${Object.keys(record(v.ap_map)).map(k=>c.pick(k,str(record(v.ap_map)[k]),refs(data,['devices']),x=>set([...p,'ap_map',k],x||undefined)))}
+      ${Object.keys(record(v.ap_map)).map(k=>c.pick(k,str(record(v.ap_map)[k]),aps,x=>set([...p,'ap_map',k],x||undefined)))}
       <label>AP MAC / ID<input @change=${(e:Event)=>{
         const el=e.target as HTMLInputElement;
-        const ap=items(data.devices).map(record).find(x=>x.type==='access-point');
-        if(ap&&el.value.trim())set([...p,'ap_map',el.value.trim()],ap.id);
+        if(aps.length&&el.value.trim())set([...p,'ap_map',el.value.trim()],aps[0][0]);
         el.value='';
       }}></label></details>`}`:html`
-    ${pos==='parent'?c.pick('Parent',str(v.parent??d.parent),parents,x=>set([...p,'parent'],x||undefined)):nothing}
     ${c.input([...p,'subnet'],'Subnet')}${c.values([...p,'summary'],'Summary')}
-    ${c.source([...p,'containers'],'Containers','containers',html`${c.input([...p,'containers','name_key'],'Name key')}${c.input([...p,'containers','domain_key'],'Domain key')}`)}`}`:nothing}`;
+    ${c.source([...p,'containers'],'Containers','containers',html`${c.input([...p,'containers','name_key'],'Name key')}${c.input([...p,'containers','domain_key'],'Domain key')}`)}`;
 }
 function sourceFields(c:Controls,i:number,d:Data,live:LiveDevice|undefined,extra:Slot[],prepare:(slots:Slot[])=>void){
   const {t,set,registry:r}=c,p=['devices',i,'sources'];
@@ -154,15 +130,14 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
     <div>${live?.name??d.id}<small>${[live?.hostname,live?.ip,live?.mac,live?.status].filter(Boolean).join(' · ')}</small></div></div>
     <div class="grid">${c.input([...p,'id'],'ID')}${c.input([...p,'name'],'Name')}
     ${c.pick('Type',str(d.type),options(types,t),x=>{prepare([]);set([...p,'type'],x);},false)}</div>
+    ${c.pick('Usage',scope(d),options(scopes.filter(x=>!(x==='Local'&&d.global||x==='Global'&&d.local)),t),x=>set([...p,'scope'],x.toLowerCase()),false)}
+    ${d.local||d.global?html`<small>${t('Unplace before restricting usage')}</small>`:nothing}
     ${sourceFields(c,i,d,live,extra,prepare)}
     ${live?html`<h3>${t('Detected automatically')}</h3>
       ${[live.out.fritz,live.out.unifi,live.out.suggested,live.ap].filter(Boolean).join(' · ')}
       ${live.readings.map(x=>html`<div>${x.text} <small>· ${t(x.key.startsWith('custom.')||record(metrics.overrides)[x.key]?'Manual':'Automatic')}</small></div>`)}
       ${(['ip','hostname','mac'] as const).map(k=>live[k]?html`<div>${live[k]} <small>· ${t(live.origins[k]!)}</small></div>`:nothing)}
       ${live.out.warnings.map(x=>html`<div class="warning">${x}</div>`)}`:nothing}
-    <details><summary>${t('Placement')} · ${t(d.local||d.global?scope(d):'No placement')}</summary>
-      ${c.pick('Visibility',d.local||d.global?scope(d):'',options([...scopes],t),x=>set(p,visibility(d,x as Scope,refs(data,['local','floors'])[0]?.[0])),false)}
-      ${placement(c,i,'local',true)}${placement(c,i,'global',true)}</details>
     <details><summary>${t('Manual overrides')}</summary>
     <details><summary>${t('Metrics')} · ${live?.readings.length??0}</summary>
       ${c.toggle([...m,'automatic'],'Automatic metrics')}
