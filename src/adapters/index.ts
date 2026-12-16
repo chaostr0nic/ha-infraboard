@@ -1,12 +1,13 @@
 import {normalizeMac,type Traffic} from '../config/building.js';
 import type {DeviceConfig,Domain,IntegrationSource,Metric} from '../config/card.js';
 import {deviceName,type Registry,type Entity,type HADevice} from '../registry.js';
-import {automatic,value} from '../state/values.js';
+import {automatic,upsStatus,value} from '../state/values.js';
 
 export interface DefaultMetric extends Metric {
   key:string;format?:'minutes'|'duration'|'volume'|'gb'|'percent'|'motion';literal?:string;
 }
 export interface Contribution extends Traffic {
+  warning?:boolean;omvChoices?:string[];
   name?:string;status?:boolean;internet?:boolean;external?:string;localIp?:string;hostname?:string;
   mac?:string;fritz?:string;unifi?:string;mobile?:string;network?:string;
   suggested?:'wlan'|'poe';metrics:DefaultMetric[];warnings:string[];dependencies:Set<string>;
@@ -15,6 +16,9 @@ export interface Contribution extends Traffic {
 const domainOf=(e:Entity)=>e.entity_id.split('.')[0];
 const keyOf=(e:Entity)=>e.translation_key??'';
 const stable=(e:Entity)=>e.id??e.unique_id??e.entity_id;
+function hasWifi(entries:Entity[]){
+  return entries.some(e=>['wifi_signal','wifi_signal_strength'].includes(keyOf(e)));
+}
 export function childType(d:HADevice){
   if(d.model==='VM'||d.identifiers?.some(([p,v])=>p==='proxmoxve'&&v.includes('_vm_')))return 'vm';
   if(d.model==='Container'||d.identifiers?.some(([p,v])=>p==='proxmoxve'&&v.includes('_container_')))return 'container';
@@ -92,8 +96,9 @@ export const adapters:Record<Domain,Adapter>={
   },
   nut(c){
     const state=c.read(c.key('ups_status','sensor',true))??c.read(c.key('ups_status_display'));
-    const tokens=state?.toUpperCase().split(/\s+/);
-    c.out.status=tokens?.includes('OFF')?false:tokens?.includes('OL')||tokens?.includes('OB')?true:automatic(state);
+    const status=upsStatus(state);
+    if(status==='warning')c.out.warning=true;
+    c.out.status=status==='unknown'?undefined:status!=='offline';
     c.metric('ups.self_test','Self-test',c.key('ups_test_result'));
     c.metric('ups.battery_charge','Battery',c.key('battery_charge'),'percent');
     c.metric('ups.runtime','Runtime',c.key('battery_runtime'),'minutes');
@@ -125,7 +130,7 @@ export const adapters:Record<Domain,Adapter>={
     const motion=binary.filter(e=>keyOf(e)==='motion'||e.unique_id?.endsWith('_motion'));
     const fallback=binary.filter(e=>(c.reg.ha.states[e.entity_id]?.attributes.device_class??e.device_class)==='motion');
     c.metric('camera.motion','Motion',c.one('motion',motion.length?motion:fallback),'motion');
-    c.out.suggested=c.entries.some(e=>keyOf(e)==='wifi_signal')?'wlan':'poe';
+    c.out.suggested=hasWifi(c.entries)?'wlan':'poe';
     const connectivity=c.one('connectivity',c.entries.filter(e=>domainOf(e)==='binary_sensor' &&
       c.reg.ha.states[e.entity_id]?.attributes.device_class==='connectivity'),true);
     c.out.status=automatic(c.read(connectivity));
@@ -138,6 +143,7 @@ export const adapters:Record<Domain,Adapter>={
       if(!matches.length)c.warn(`${key}: missing`);
       matches.forEach((e,i)=>{
         if(e.disabled_by){c.warn(`${e.entity_id}: disabled`);return;}
+        if(key!=='volume_free'&&/\b(degraded|failed|failing|failure|error|critical|faulty|unhealthy|abnormal|crashed)\b/i.test(c.read(e)??''))c.out.warning=true;
         c.metric(`nas.${key}.${stable(e)}`,matches.length>1?`${label} ${i+1}`:label,e,key==='volume_free'?'gb':undefined);
       });
     }
@@ -162,7 +168,19 @@ export const adapters:Record<Domain,Adapter>={
     const options=drives(c.reg,c.device.id);
     const selection=c.source.drive_id?options.find(d=>d.id===c.source.drive_id):options.length===1?options[0]:undefined;
     if(!selection){c.warn(options.length?'select a drive':'no connected drive with free percentage');return;}
-    const e=c.one('free percentage',c.reg.entries(selection.id,'omv').filter(e=>['disk_free_percent','filesystem_free_percent'].includes(keyOf(e))));
+    const entries=c.reg.entries(selection.id,'omv').filter(e=>!e.disabled_by&&domainOf(e)==='sensor');
+    const filesystems=entries.filter(e=>keyOf(e)==='filesystem_free_percent');
+    const optionsFree=filesystems.length?filesystems:entries.filter(e=>keyOf(e)==='disk_free_percent');
+    if(optionsFree.length>1){
+      c.out.omvChoices=optionsFree.map(e=>e.entity_id);
+      const selected=c.config.metrics.overrides['omv.free'];
+      if(selected?.entity){
+        const id=c.reg.bind({...selected,entity:selected.entity}).entity;
+        c.metric('omv.free','Free',optionsFree.find(e=>e.entity_id===id),'percent');
+        return;
+      }
+    }
+    const e=c.one('free percentage',optionsFree);
     c.metric('omv.free','Free',e,'percent');
   },
   mobile_app(c){
@@ -179,6 +197,8 @@ export function discover(config:DeviceConfig,reg:Registry):Contribution {
   if(config.auto_links&&sources.length){
     for(const integration of ['fritz','unifi'] as const){
       if(integration==='fritz'&&sources.some(s=>s.integration==='alexa_devices'))continue;
+      if(integration==='unifi'&&(config.type==='desktop'||sources.some(s=>s.integration==='reolink'&&
+        !hasWifi(reg.entries(s.device_id,'reolink')))))continue;
       if(sources.some(s=>s.integration===integration && s.role!=='wlan'))continue;
       const candidates=linkedTrackers(reg,sources,integration);
       if(candidates.length>1)out.warnings.push(`${integration}: select a linked tracker (${candidates.map(x=>deviceName(x.device)).join(', ')})`);
@@ -203,7 +223,14 @@ export function discover(config:DeviceConfig,reg:Registry):Contribution {
     }
     if(s.role!=='wlan')out.name??=d.name_by_user||d.name||d.model;
     const ctx=new AdapterContext(reg,d,s,config,out);
-    for(const entry of ctx.entries)out.dependencies.add(entry.entity_id);
+    for(const entry of ctx.entries){
+      out.dependencies.add(entry.entity_id);
+      if(domainOf(entry)!=='update'||entry.disabled_by||s.role==='wlan')continue;
+      const state=reg.ha.states[entry.entity_id];
+      const progress=state?.attributes.in_progress;
+      if(state&&!['unknown','unavailable'].includes(state.state)&&(progress===true||
+        typeof progress==='number'&&progress>=0&&progress<100))out.warning=true;
+    }
     adapters[s.integration](ctx);
     if(s.role!=='wlan')out.mac??=normalizeMac(d.connections?.find(([k])=>k==='mac')?.[1]);
   }

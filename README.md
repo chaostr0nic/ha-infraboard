@@ -51,7 +51,7 @@ Invalid paths, conflicting ports, broken references and cycles produce configura
 ## Editor and dashboard
 
 - **General**: default view, dashboard height, animations, shared appearance and Simplify configuration. InfraBoard follows the current HA user's language (German or English fallback); legacy `general.language` is ignored. In Sections dashboards, clear the height for automatic sizing or enter a row count, e.g. 22. This writes `grid_options.rows` without changing the configured column count.
-- **Devices**: Local, Global and Both filter by permitted usage. New devices inherit the active tab, without an initial placement. Device type sets the default icon and prepares optional integration selectors. Empty selectors do not create sources. For VMs, containers and services, select an application to prepare its additional source. Choose OMV storage or the UniFi controller's WLAN where applicable. WLAN import offers UniFi trackers with SSID or AP evidence.
+- **Devices**: Local, Global and Both filter by permitted usage. New devices inherit the active tab. The alphabetized list nests guests under their actual parent. Search expands matching branches without reordering YAML. Device type sets the default icon and prepares optional integration selectors. Empty selectors do not create sources. For VMs, containers and services, select an application to prepare its additional source. Choose OMV storage or the UniFi controller's WLAN where applicable. WLAN imports follow the current AP.
 - **Local / Global → Placement**: drag a device by its handle, choose a destination in the row, or check several devices to move them together. Use **+** to add eligible unplaced devices or create a new device at that destination. Moving a parent moves its children. Removing a placement detaches the branch and clears its connections in that view, including affected WAN, AP and VPN references. Devices remain in the inventory. To change permitted usage after creation, edit `scope` in YAML and remove any incompatible placements.
 - **Manual overrides → Metrics** lets you adjust, hide or supplement readings supplied by selected sources. In the native visual editor preview, click a device to edit it or click a reading to open that specific metric. Outside the editor, metric clicks still open HA more-info.
 - **Local**: floors, groups, subnet, roof counts, layout, connections, router and placement. LAN width 180–500, WLAN width 140–400, in steps of 10. Floors accept `min_height`, `lan_gap`, `wlan_gap`. Connections are sorted by resolved endpoint names in the editor. Configure endpoints, LAN/WLAN and LAN power (`poe`). Legacy port and throughput fields remain supported in YAML.
@@ -68,15 +68,15 @@ Local's table and diagram use the same visible devices. Switch views in the prev
 | Integration | Automatic data |
 |---|---|
 | `fritz` | FRITZ!Box Tools tracker hostname, MAC, IP and presence. Router Internet status, DSL link, connection uptime, WAN rates and external IP. A private IPv4 address in the configuration URL can supply the router IP. |
-| `nut` | UPS operation, self-test, battery and runtime in minutes. Battery operation is not a network outage. |
+| `nut` | UPS operation, self-test, battery and runtime in minutes. Battery operation, discharging, low battery and replacement warnings support NUT flags and English display states. |
 | `proxmoxve` | HA Core node status, CPU/RAM percentages, VM/LXC selection and running state. |
 | `unifi` | AP state, clients, tracker MAC, current AP and band. Use `role: wlan` on an actual WLAN device for SSID and total clients, `role: tracker` for tracker selection. |
-| `reolink` | Motion, connectivity if present, WLAN suggestion from Wi-Fi diagnostics. LAN/PoE is only a suggestion; configure power explicitly. |
+| `reolink` | Motion and connectivity if present. A registered Wi-Fi signal sensor, even if disabled, allows automatic UniFi linking. Without it the camera is treated as wired. Configure PoE explicitly. |
 | `asustor` | [kedube](https://github.com/kedube/ha-asustor-nas) volume free GB, volume and disk status. Storage health never determines network status. |
 | `alexa_devices` | Playback and volume percent. Add the FRITZ!Box tracker manually; UniFi can link through it. Idle is not offline. |
 | `technitiumdns` | [Atlas-Commons](https://github.com/Atlas-Commons/home-assistant-technitiumdns) Queries and Refused counters. |
 | `hassio` | Core update `installed_version`, not the available version. |
-| `omv` | [SlyBase](https://github.com/SlyBase/homeassistant-openmediavault) connected storage free percentage. Select `drive_id` when multiple devices match. |
+| `omv` | [SlyBase](https://github.com/SlyBase/homeassistant-openmediavault) connected storage free percentage. Select `drive_id` when multiple devices match. Enabled filesystem sensors take priority over disk sensors. Resolve ties under Manual overrides. |
 | `mobile_app` | Home/away zone and connection type where available. |
 
 The editor shows automatically linked FRITZ!Box and UniFi devices as read-only entries indented under the source that identified them. Changing that source refreshes the links. Matching uses HA links, hardware identifiers or normalized MACs. Explicit sources take precedence. Set `auto_links: false` in YAML to disable discovery. Connected children are separate devices, never alternate identities.
@@ -107,11 +107,15 @@ metrics:
     - {entity: "<sensor>", attribute: "<attribute>", label: Temperature, unit: "°C"}
 ```
 
-Mappings support `invert: true`. Without lists common states such as `on`/`off`, `connected`/`disconnected` and `home`/`not_home` are recognized. Green means online, red explicitly offline, gray unknown. Unavailable or missing readings never become zero. An explicit status list may map `unavailable`. `internet`, `download`, `upload` and `external_ip_entity` on the router override automatic WAN data; throughput needs a known unit such as `kB/s` or `Mbit/s`.
+Mappings support `invert: true`. Without lists common states such as `on`/`off`, `connected`/`disconnected` and `home`/`not_home` are recognized. Green means online, red explicitly offline, gray unknown. Yellow means reachable with a warning and counts as online. It pulses unless animations are off or reduced motion is requested. Add `warning: ["maintenance"]` alongside `online` and `offline` in `overrides.status` for custom warnings. Recognized UPS battery states, ASUSTOR storage faults and active HA update installations can also trigger yellow. An available update alone does not.
+
+Unavailable or missing readings never become zero. An explicit status list may map `unavailable`. `internet`, `download`, `upload` and `external_ip_entity` on the router override automatic WAN data; throughput needs a known unit such as `kB/s` or `Mbit/s`. Without a separate router status, an active Internet connection indicates an online router. A reported WAN outage warns on the router unless the router itself is offline.
 
 The editor shows stable metric keys. Override labels, display units, attributes or the entire source. A replacement entity supplies its own values; changing a unit label alone does not convert it. A custom reading for the same entity and attribute replaces a duplicate.
 
 Use `local: {placement: automatic, connection: wlan}` to follow `ap_mac`, optionally with a fallback `floor`. Set AP `overrides.mac` or `overrides.macs` for additional BSSIDs, `overrides.ap_entity` on the client for a custom binding, and `local.ap_map` for manual mapping to AP IDs. A fixed `floor` can still show the live AP. Unmatched devices without a fallback appear under Unassigned. With `global: {placement: mobile}`, Home contains the device only while home. Away and unknown locations have separate groups. Local WLAN absence alone does not make a mobile device offline.
+
+Since 0.9.4, locally eligible speakers, phones, Wi-Fi cameras and clients or laptops with WLAN evidence can follow the AP without an explicit placement. Removing a local placement sets `auto_place: false` to keep it unplaced. Desktops always use LAN and skip automatic UniFi linking. Explicit integration sources remain available.
 
 ## Development
 

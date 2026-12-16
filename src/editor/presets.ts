@@ -23,7 +23,7 @@ const guest:Slot[]=['proxmoxve','fritz'];
 const presets:Record<string,Slot[]>={
   router:['fritz'],switch:['fritz'],ups:['nut','fritz'],server:guest,nas:['asustor','fritz'],
   'access-point':['unifi','fritz'],camera,doorbell:camera,speaker:['alexa_devices',...clients],
-  phone:mobile,laptop:mobile,desktop:clients,television:clients,'nintendo-switch':clients,
+  phone:mobile,laptop:mobile,desktop:['fritz'],television:clients,'nintendo-switch':clients,
   client:clients,vm:guest,container:guest,service:guest
 };
 export const domainFor=(slot:Slot):Domain=>slot==='wlan'?'unifi':slot;

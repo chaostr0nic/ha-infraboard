@@ -4,7 +4,7 @@ import type {CardConfig,DeviceConfig} from '../config/card.js';
 import type {Mapping,Source} from '../config/shared.js';
 import {Registry} from '../registry.js';
 import {readings} from './metrics.js';
-import {automatic,mapped,statusOf,value} from './values.js';
+import {automatic,mapped,statusOf,upsStatus,value,type Status} from './values.js';
 import {bandText,rate} from './telemetry.js';
 
 function resolveDevice(d:DeviceConfig,reg:Registry,link?:Connection){
@@ -16,16 +16,36 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link?:Connection){
   const ip=o.ip??(o.ip_entity?read(o.ip_entity):network('ip')??out.localIp);
   const hostname=o.hostname??(o.hostname_entity?read(o.hostname_entity):network('host_name')??out.hostname);
   const mac=o.mac??(o.mac_entity?normalizeMac(read(o.mac_entity)):normalizeMac(network('mac'))??out.mac);
-  const wireless=d.local?.connection?d.local.connection==='wlan':!!(link||d.local?.ap||d.local?.placement==='automatic'||o.ap_entity||attr(out.unifi,'ap_mac')||out.suggested==='wlan');
+  const wlanEvidence=attr(out.unifi,'ap_mac')||attr(out.unifi,'essid')||o.ap_entity||out.suggested==='wlan';
+  const autoPlace=d.type==='speaker'||d.type==='phone'||out.suggested==='wlan'||
+    (['client','laptop'].includes(d.type)&&!!(wlanEvidence||d.sources.some(s=>s.integration==='alexa_devices')));
+  if(!d.local&&d.scope!=='global'&&d.auto_place&&!d.parent&&autoPlace){
+    d={...d,local:{connection:'wlan',placement:'automatic',ap_map:{}}};
+  }
+  const wireless=d.type!=='desktop'&&(d.local?.connection?d.local.connection==='wlan':
+    !!(link||d.local?.ap||d.local?.placement==='automatic'||(out.suggested!=='poe'&&wlanEvidence)));
   const networkOnline=o.network_status?status(o.network_status):automatic(attr(wireless?out.unifi:out.fritz))??automatic(attr(wireless?out.fritz:out.unifi));
   const location=attr(out.mobile);
   const home=o.presence?status(o.presence):location?location==='home':undefined;
   const mobile=d.global?.placement==='mobile'||['phone','laptop'].includes(d.type)||!!out.mobile;
   const operational=d.sources.some(s=>s.integration==='proxmoxve'||s.integration==='nut');
-  const online=o.status?status(o.status):operational?out.status:out.status??(mobile&&networkOnline===false?undefined:networkOnline);
+  let internet=o.internet?status(o.internet):out.internet;
+  const manual=read(o.status);
+  const ups=d.type==='ups'&&o.status?.automatic?upsStatus(manual):undefined;
+  const manualWarning=!!manual&&!!o.status?.warning?.includes(manual);
+  let online=o.status?status(o.status):operational?out.status:out.status??(mobile&&networkOnline===false?undefined:networkOnline);
+  if(ups&&ups!=='unknown')online=(ups!=='offline')!==!!o.status?.invert;
+  if(manualWarning)online=true;
+  if(d.type==='router'){
+    if(!o.status&&internet!==undefined)online=internet||networkOnline!==false;
+    if(online===false)internet=false;
+  }
+  const warning=manualWarning||ups==='warning'||out.warning||(d.type==='router'&&online&&internet===false);
+  if(warning&&online===undefined&&!o.status)online=true;
+  const displayStatus:Status=warning&&online?'warning':statusOf(online);
   const current=o.ap_entity?read(o.ap_entity):attr(out.unifi,'ap_mac');
   const apKey=normalizeMac(current)??current;
-  const ap=d.local?.ap??link?.source??(apKey&&d.local && Object.hasOwn(d.local.ap_map,apKey)?d.local.ap_map[apKey]:undefined);
+  const ap=wireless?d.local?.ap??link?.source??(apKey&&d.local && Object.hasOwn(d.local.ap_map,apKey)?d.local.ap_map[apKey]:undefined):undefined;
   if(wireless&&out.unifi&&bandText(attr(out.unifi,'radio')))out.metrics.push({key:'wifi.band',entity:out.unifi,attribute:'radio',label:'Band',literal:bandText(attr(out.unifi,'radio'))});
   const metrics=readings(d.metrics,out,reg);
   const origin=(field:string,staticValue?:string,manual?:Source)=>{
@@ -40,9 +60,9 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link?:Connection){
     if(s&&typeof s==='object'&&'entity' in s&&!read(s))out.warnings.push(`${key}: ${s.entity} unavailable`);
   }
   return {config:d,id:d.id,type:d.type,icon:d.icon,name:d.name??out.name??hostname??d.id,hostname,mac,ip,address:ip,domain:o.domain,
-    online,status:statusOf(online),home,networkOnline,network:o.network?read(o.network):out.network,wireless,
+    online,status:displayStatus,home,networkOnline,network:o.network?read(o.network):out.network,wireless,
     ap,apKey,origins,parent:d.local?.group??d.parent,floor:d.local?.floor,readings:metrics,out,
-    internet:o.internet?status(o.internet):out.internet,external:o.external_ip??(o.external_ip_entity?read(o.external_ip_entity):out.external),
+    internet,external:o.external_ip??(o.external_ip_entity?read(o.external_ip_entity):out.external),
     download:o.download??out.download,upload:o.upload??out.upload};
 }
 export type LiveDevice=ReturnType<typeof resolveDevice>;
@@ -66,7 +86,7 @@ export function resolve(config:CardConfig,reg:Registry){
   const byId=new Map(inventory.map(d=>[d.id,d]));
   const local=inventory.filter(d=>d.config.local);
   const aps=local.filter(d=>d.type==='access-point');
-  const connections=[...l.connections];
+  const connections=l.connections.filter(c=>c.type!=='wlan'||byId.get(c.target)?.type!=='desktop');
   const [base,bits]=l.subnet?.split('/')??[];
   const subnet=base&&ipv4(base);
   for(const d of inventory){

@@ -15,7 +15,7 @@ export function position(d:Data,mode:Mode){
 
 export function accepts(devices:Data[],d:Data,mode:Mode,key:string){
   if(!allowed(d,mode))return false;
-  if(key==='automatic')return d.type!=='access-point'&&d.type!=='router'&&d.type!=='switch';
+  if(key==='automatic')return !['desktop','access-point','router','switch'].includes(str(d.type));
   if(!key.startsWith('parent:'))return true;
   const seen=new Set([str(d.id)]);
   while(key.startsWith('parent:')){
@@ -50,7 +50,7 @@ export function move(input:Data,mode:Mode,ids:string[],key:string){
     for(const d of devices){
       if(removed.has(str(d.id))){
         d.scope=scope(d).toLowerCase();
-        if(mode==='local')detachLocal(d);
+        if(mode==='local'){detachLocal(d);d.auto_place=false;}
         else if(!d.local)delete d.parent;
         delete d[mode];
       }
@@ -90,6 +90,8 @@ export function move(input:Data,mode:Mode,ids:string[],key:string){
       continue;
     }
     detachLocal(d);
+    delete d.auto_place;
+    if(d.type==='desktop'){p.connection='lan';delete p.ap;delete p.ap_map;}
     delete p.group;delete p.floor;delete p.placement;
     if(key.startsWith('floor:'))p.floor=key.slice(6);
     else if(key.startsWith('group:'))p.group=key.slice(6);

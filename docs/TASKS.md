@@ -1,4 +1,12 @@
 # Implementation checklist
+## 0.9.4
+- [x] Sort the editor inventory by name and group searchable, collapsible branches by parent ID.
+- [x] Place WLAN imports and eligible unplaced clients via AP. Respect explicit removal and fixed placements.
+- [x] Use LAN for desktops and skip automatic UniFi links for desktops and wired Reolink devices.
+- [x] Prefer OMV filesystem free percentage; allow manual selection for ties.
+- [x] Separate router and WAN health and show warnings for UPS, storage, active updates and manual states.
+- [ ] Confirm placement and status behavior in a deployed Home Assistant dashboard.
+
 ## 0.9.3
 - [x] Set usage at creation and leave subsequent scope edits to YAML.
 - [x] Show automatic tracker links as read-only entries under the originating source.

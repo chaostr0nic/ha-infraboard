@@ -1,6 +1,13 @@
 import type {Mapping,Source} from '../config/shared.js';
 export type States=Record<string,{state:string;attributes:Record<string,unknown>}|undefined>;
-export type Status='online'|'offline'|'unknown';
+export type Status='online'|'offline'|'unknown'|'warning';
+export function upsStatus(state?:string):Status{
+  const text=state?.toUpperCase().replace(/[_-]/g,' ')??'';
+  if(/\b(OFF|OFFLINE)\b/.test(text))return 'offline';
+  if(/\b(OB|DISCHRG|LB|RB|ON BATTERY|DISCHARGING|LOW BATTERY|REPLACE BATTERY)\b/.test(text))return 'warning';
+  if(/\b(OL|ONLINE|CHRG|CHARGING)\b/.test(text))return 'online';
+  return statusOf(automatic(state));
+}
 export function statusOf(online?:boolean):Status{return online===undefined?'unknown':online?'online':'offline';}
 export function rawValue(source:Source|undefined,states:States){
   if(!source)return;

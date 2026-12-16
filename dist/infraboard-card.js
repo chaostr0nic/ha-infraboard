@@ -155,10 +155,12 @@ function bindings() {
             return;
         const m = typeof value === 'string' ? { entity: value } : object(value, path);
         const states = (key) => m[key] === undefined ? [] : list(m[key], `${path}.${key}`).map(s => text(s, `${path}.${key}`));
-        const online = states('online'), offline = states('offline');
+        const online = states('online'), offline = states('offline'), warning = states('warning');
+        if (warning.some(s => online.includes(s) || offline.includes(s)))
+            fail(path, 'warning values overlap online or offline values');
         if (online.some(s => offline.includes(s)))
             fail(path, 'online and offline values overlap');
-        return { ...source(m, path), online, offline, automatic: m.online === undefined && m.offline === undefined,
+        return { ...source(m, path), online, offline, warning, automatic: m.online === undefined && m.offline === undefined,
             invert: flag(m.invert, `${path}.invert`) };
     }
     return { entities, source, mapping };
@@ -201,7 +203,7 @@ function ref(v, path) {
 }
 function status(v, path) {
     if (v !== undefined && typeof v !== 'string')
-        fields(v, path, sourceKeys + ' online offline invert');
+        fields(v, path, sourceKeys + ' online offline invert' + (path.endsWith('.overrides.status') ? ' warning' : ''));
     return bindings().mapping(v, path);
 }
 function rate$1(v, path) {
@@ -226,7 +228,7 @@ function metrics(input, path) {
         custom: list(m.custom ?? [], path + '.custom').map((v, i) => parse(v, `${path}.custom[${i}]`)) };
 }
 function device(raw, i) {
-    const p = `devices[${i}]`, d = fields(raw, p, 'id name type icon parent sources auto_links overrides metrics local global scope');
+    const p = `devices[${i}]`, d = fields(raw, p, 'id name type icon parent sources auto_links auto_place overrides metrics local global scope');
     const scope = choice(d.scope ?? (d.global ? d.local ? 'both' : 'global' : 'local'), p + '.scope', ['local', 'global', 'both']);
     if (scope === 'local' && d.global !== undefined || scope === 'global' && d.local !== undefined)
         fail(p + '.scope', 'placement outside device scope');
@@ -250,7 +252,7 @@ function device(raw, i) {
             role: s.role === undefined ? undefined : choice(s.role, path + '.role', ['wlan', 'tracker']) };
     });
     unique(sources.map(s => `${s.integration}:${s.role ?? 'primary'}`), p + '.sources');
-    const result = { scope, id: text(d.id, p + '.id'), auto_links: flag(d.auto_links, p + '.auto_links', true), name: optional(d.name, p + '.name'), icon: optional(d.icon, p + '.icon'),
+    const result = { scope, id: text(d.id, p + '.id'), auto_place: flag(d.auto_place, p + '.auto_place', true), auto_links: flag(d.auto_links, p + '.auto_links', true), name: optional(d.name, p + '.name'), icon: optional(d.icon, p + '.icon'),
         type: text(d.type, p + '.type'), parent: optional(d.parent, p + '.parent'), sources, metrics: metrics(d.metrics, p + '.metrics'),
         overrides: { ip: opt('ip'), mac: o.mac === undefined ? undefined : mac(o.mac, p + '.mac'), macs: strings(o.macs, p + '.macs').map(v => mac(v, p + '.macs')),
             hostname: opt('hostname'), domain: opt('domain'), status: m('status'), internet: m('internet'), presence: m('presence'), network_status: m('network_status'),
@@ -594,6 +596,16 @@ class Registry {
     }
 }
 
+function upsStatus(state) {
+    const text = state?.toUpperCase().replace(/[_-]/g, ' ') ?? '';
+    if (/\b(OFF|OFFLINE)\b/.test(text))
+        return 'offline';
+    if (/\b(OB|DISCHRG|LB|RB|ON BATTERY|DISCHARGING|LOW BATTERY|REPLACE BATTERY)\b/.test(text))
+        return 'warning';
+    if (/\b(OL|ONLINE|CHRG|CHARGING)\b/.test(text))
+        return 'online';
+    return statusOf(automatic(state));
+}
 function statusOf(online) { return online === undefined ? 'unknown' : online ? 'online' : 'offline'; }
 function rawValue(source, states) {
     if (!source)
@@ -644,6 +656,9 @@ function metricValue(source, states) {
 const domainOf = (e) => e.entity_id.split('.')[0];
 const keyOf = (e) => e.translation_key ?? '';
 const stable = (e) => e.id ?? e.unique_id ?? e.entity_id;
+function hasWifi(entries) {
+    return entries.some(e => ['wifi_signal', 'wifi_signal_strength'].includes(keyOf(e)));
+}
 function childType(d) {
     if (d.model === 'VM' || d.identifiers?.some(([p, v]) => p === 'proxmoxve' && v.includes('_vm_')))
         return 'vm';
@@ -748,8 +763,10 @@ const adapters = {
     },
     nut(c) {
         const state = c.read(c.key('ups_status', 'sensor', true)) ?? c.read(c.key('ups_status_display'));
-        const tokens = state?.toUpperCase().split(/\s+/);
-        c.out.status = tokens?.includes('OFF') ? false : tokens?.includes('OL') || tokens?.includes('OB') ? true : automatic(state);
+        const status = upsStatus(state);
+        if (status === 'warning')
+            c.out.warning = true;
+        c.out.status = status === 'unknown' ? undefined : status !== 'offline';
         c.metric('ups.self_test', 'Self-test', c.key('ups_test_result'));
         c.metric('ups.battery_charge', 'Battery', c.key('battery_charge'), 'percent');
         c.metric('ups.runtime', 'Runtime', c.key('battery_runtime'), 'minutes');
@@ -784,7 +801,7 @@ const adapters = {
         const motion = binary.filter(e => keyOf(e) === 'motion' || e.unique_id?.endsWith('_motion'));
         const fallback = binary.filter(e => (c.reg.ha.states[e.entity_id]?.attributes.device_class ?? e.device_class) === 'motion');
         c.metric('camera.motion', 'Motion', c.one('motion', motion.length ? motion : fallback), 'motion');
-        c.out.suggested = c.entries.some(e => keyOf(e) === 'wifi_signal') ? 'wlan' : 'poe';
+        c.out.suggested = hasWifi(c.entries) ? 'wlan' : 'poe';
         const connectivity = c.one('connectivity', c.entries.filter(e => domainOf(e) === 'binary_sensor' &&
             c.reg.ha.states[e.entity_id]?.attributes.device_class === 'connectivity'), true);
         c.out.status = automatic(c.read(connectivity));
@@ -801,6 +818,8 @@ const adapters = {
                     c.warn(`${e.entity_id}: disabled`);
                     return;
                 }
+                if (key !== 'volume_free' && /\b(degraded|failed|failing|failure|error|critical|faulty|unhealthy|abnormal|crashed)\b/i.test(c.read(e) ?? ''))
+                    c.out.warning = true;
                 c.metric(`nas.${key}.${stable(e)}`, matches.length > 1 ? `${label} ${i + 1}` : label, e, key === 'volume_free' ? 'gb' : undefined);
             });
         }
@@ -828,7 +847,19 @@ const adapters = {
             c.warn(options.length ? 'select a drive' : 'no connected drive with free percentage');
             return;
         }
-        const e = c.one('free percentage', c.reg.entries(selection.id, 'omv').filter(e => ['disk_free_percent', 'filesystem_free_percent'].includes(keyOf(e))));
+        const entries = c.reg.entries(selection.id, 'omv').filter(e => !e.disabled_by && domainOf(e) === 'sensor');
+        const filesystems = entries.filter(e => keyOf(e) === 'filesystem_free_percent');
+        const optionsFree = filesystems.length ? filesystems : entries.filter(e => keyOf(e) === 'disk_free_percent');
+        if (optionsFree.length > 1) {
+            c.out.omvChoices = optionsFree.map(e => e.entity_id);
+            const selected = c.config.metrics.overrides['omv.free'];
+            if (selected?.entity) {
+                const id = c.reg.bind({ ...selected, entity: selected.entity }).entity;
+                c.metric('omv.free', 'Free', optionsFree.find(e => e.entity_id === id), 'percent');
+                return;
+            }
+        }
+        const e = c.one('free percentage', optionsFree);
         c.metric('omv.free', 'Free', e, 'percent');
     },
     mobile_app(c) {
@@ -845,6 +876,9 @@ function discover(config, reg) {
     if (config.auto_links && sources.length) {
         for (const integration of ['fritz', 'unifi']) {
             if (integration === 'fritz' && sources.some(s => s.integration === 'alexa_devices'))
+                continue;
+            if (integration === 'unifi' && (config.type === 'desktop' || sources.some(s => s.integration === 'reolink' &&
+                !hasWifi(reg.entries(s.device_id, 'reolink')))))
                 continue;
             if (sources.some(s => s.integration === integration && s.role !== 'wlan'))
                 continue;
@@ -874,8 +908,16 @@ function discover(config, reg) {
         if (s.role !== 'wlan')
             out.name ??= d.name_by_user || d.name || d.model;
         const ctx = new AdapterContext(reg, d, s, config, out);
-        for (const entry of ctx.entries)
+        for (const entry of ctx.entries) {
             out.dependencies.add(entry.entity_id);
+            if (domainOf(entry) !== 'update' || entry.disabled_by || s.role === 'wlan')
+                continue;
+            const state = reg.ha.states[entry.entity_id];
+            const progress = state?.attributes.in_progress;
+            if (state && !['unknown', 'unavailable'].includes(state.state) && (progress === true ||
+                typeof progress === 'number' && progress >= 0 && progress < 100))
+                out.warning = true;
+        }
         adapters[s.integration](ctx);
         if (s.role !== 'wlan')
             out.mac ??= normalizeMac(d.connections?.find(([k]) => k === 'mac')?.[1]);
@@ -1008,16 +1050,41 @@ function resolveDevice(d, reg, link) {
     const ip = o.ip ?? (o.ip_entity ? read(o.ip_entity) : network('ip') ?? out.localIp);
     const hostname = o.hostname ?? (o.hostname_entity ? read(o.hostname_entity) : network('host_name') ?? out.hostname);
     const mac = o.mac ?? (o.mac_entity ? normalizeMac(read(o.mac_entity)) : normalizeMac(network('mac')) ?? out.mac);
-    const wireless = d.local?.connection ? d.local.connection === 'wlan' : !!(link || d.local?.ap || d.local?.placement === 'automatic' || o.ap_entity || attr(out.unifi, 'ap_mac') || out.suggested === 'wlan');
+    const wlanEvidence = attr(out.unifi, 'ap_mac') || attr(out.unifi, 'essid') || o.ap_entity || out.suggested === 'wlan';
+    const autoPlace = d.type === 'speaker' || d.type === 'phone' || out.suggested === 'wlan' ||
+        (['client', 'laptop'].includes(d.type) && !!(wlanEvidence || d.sources.some(s => s.integration === 'alexa_devices')));
+    if (!d.local && d.scope !== 'global' && d.auto_place && !d.parent && autoPlace) {
+        d = { ...d, local: { connection: 'wlan', placement: 'automatic', ap_map: {} } };
+    }
+    const wireless = d.type !== 'desktop' && (d.local?.connection ? d.local.connection === 'wlan' :
+        !!(link || d.local?.ap || d.local?.placement === 'automatic' || (out.suggested !== 'poe' && wlanEvidence)));
     const networkOnline = o.network_status ? status(o.network_status) : automatic(attr(wireless ? out.unifi : out.fritz)) ?? automatic(attr(wireless ? out.fritz : out.unifi));
     const location = attr(out.mobile);
     const home = o.presence ? status(o.presence) : location ? location === 'home' : undefined;
     const mobile = d.global?.placement === 'mobile' || ['phone', 'laptop'].includes(d.type) || !!out.mobile;
     const operational = d.sources.some(s => s.integration === 'proxmoxve' || s.integration === 'nut');
-    const online = o.status ? status(o.status) : operational ? out.status : out.status ?? (mobile && networkOnline === false ? undefined : networkOnline);
+    let internet = o.internet ? status(o.internet) : out.internet;
+    const manual = read(o.status);
+    const ups = d.type === 'ups' && o.status?.automatic ? upsStatus(manual) : undefined;
+    const manualWarning = !!manual && !!o.status?.warning?.includes(manual);
+    let online = o.status ? status(o.status) : operational ? out.status : out.status ?? (mobile && networkOnline === false ? undefined : networkOnline);
+    if (ups && ups !== 'unknown')
+        online = (ups !== 'offline') !== !!o.status?.invert;
+    if (manualWarning)
+        online = true;
+    if (d.type === 'router') {
+        if (!o.status && internet !== undefined)
+            online = internet || networkOnline !== false;
+        if (online === false)
+            internet = false;
+    }
+    const warning = manualWarning || ups === 'warning' || out.warning || (d.type === 'router' && online && internet === false);
+    if (warning && online === undefined && !o.status)
+        online = true;
+    const displayStatus = warning && online ? 'warning' : statusOf(online);
     const current = o.ap_entity ? read(o.ap_entity) : attr(out.unifi, 'ap_mac');
     const apKey = normalizeMac(current) ?? current;
-    const ap = d.local?.ap ?? link?.source ?? (apKey && d.local && Object.hasOwn(d.local.ap_map, apKey) ? d.local.ap_map[apKey] : undefined);
+    const ap = wireless ? d.local?.ap ?? link?.source ?? (apKey && d.local && Object.hasOwn(d.local.ap_map, apKey) ? d.local.ap_map[apKey] : undefined) : undefined;
     if (wireless && out.unifi && bandText(attr(out.unifi, 'radio')))
         out.metrics.push({ key: 'wifi.band', entity: out.unifi, attribute: 'radio', label: 'Band', literal: bandText(attr(out.unifi, 'radio')) });
     const metrics = readings(d.metrics, out, reg);
@@ -1038,9 +1105,9 @@ function resolveDevice(d, reg, link) {
             out.warnings.push(`${key}: ${s.entity} unavailable`);
     }
     return { config: d, id: d.id, type: d.type, icon: d.icon, name: d.name ?? out.name ?? hostname ?? d.id, hostname, mac, ip, address: ip, domain: o.domain,
-        online, status: statusOf(online), home, networkOnline, network: o.network ? read(o.network) : out.network, wireless,
+        online, status: displayStatus, home, networkOnline, network: o.network ? read(o.network) : out.network, wireless,
         ap, apKey, origins, parent: d.local?.group ?? d.parent, floor: d.local?.floor, readings: metrics, out,
-        internet: o.internet ? status(o.internet) : out.internet, external: o.external_ip ?? (o.external_ip_entity ? read(o.external_ip_entity) : out.external),
+        internet, external: o.external_ip ?? (o.external_ip_entity ? read(o.external_ip_entity) : out.external),
         download: o.download ?? out.download, upload: o.upload ?? out.upload };
 }
 function ipv4(address) {
@@ -1068,7 +1135,7 @@ function resolve(config, reg) {
     const byId = new Map(inventory.map(d => [d.id, d]));
     const local = inventory.filter(d => d.config.local);
     const aps = local.filter(d => d.type === 'access-point');
-    const connections = [...l.connections];
+    const connections = l.connections.filter(c => c.type !== 'wlan' || byId.get(c.target)?.type !== 'desktop');
     const [base, bits] = l.subnet?.split('/') ?? [];
     const subnet = base && ipv4(base);
     for (const d of inventory) {
@@ -1408,6 +1475,11 @@ const styles = i$7 `
   .status-dot.unknown { fill:var(--infraboard-unknown,#8995a5); }
   .status-dot.online { fill:var(--infraboard-online,#42e58b); }
   .status-dot.offline { fill:var(--infraboard-offline,#ff6363); }
+  .status-dot.warning { fill:#facc15; }
+  @keyframes ib-warning { 50% {opacity:.32} }
+  @media (prefers-reduced-motion:no-preference) {
+    .scene[data-animate] .status-dot.warning { animation:ib-warning 1s ease-in-out infinite; }
+  }
   .device-lines { font:13px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
@@ -1531,6 +1603,7 @@ function diagram(g, internetLabel = 'Internet', animations = true, config) {
     ${g.wan ? w `<g data-edit="wan" transform=${`translate(${g.wan.x} ${g.wan.y})`}>
       <rect x="-13" y="-13" width="26" height="26" rx="5" fill="transparent"/>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
+      <circle cx="10" cy="-9" r="3" class=${`status-dot ${g.wan.online === undefined ? 'unknown' : g.wan.online ? 'online' : 'offline'}`}/>
       <text y="-16" font-size="10" text-anchor="middle">${internetLabel}</text>
       ${g.wan.online === false ? A : [g.wanRates?.download, g.wanRates?.upload].map((r, i) => r ?
         w `<text x=${g.wan.middle - g.wan.x} y=${i ? -6 : -19} font-size="10" text-anchor="middle">${i ? '↑' : '↓'} ${r.text}</text>` : A)}
@@ -1555,7 +1628,7 @@ function resolveTopology(model) {
         const labels = g.placement === 'mobile' ? (d.home ? [] : [d.network]) : [d.hostname !== d.name ? d.hostname : undefined, d.domain,
             show_address ? d.ip : undefined, ...d.readings.map(r => r.text)];
         const node = { target: `device/${d.id}`, name: d.name, icon: d.icon ?? icons[d.type] ?? 'mdi:devices',
-            labels: labels.filter((s) => !!s), online: d.online, summary: g.summary, children: [],
+            labels: labels.filter((s) => !!s), online: d.online, status: d.status, summary: g.summary, children: [],
             externalIp: show_address ? d.external : undefined, subnet: model.show_subnet ? g.subnet : undefined };
         if (g.placement !== 'mobile')
             node.metricKeys = d.readings.map(r => r.key);
@@ -1640,7 +1713,7 @@ function panel(n, x, y, w$1, house = false) {
         width=${w$1 / 2 - 12} height="20"><text y="13">• ${s}</text></svg>`)}
       ${n.subnet ? w `<rect x="10" y=${subnetTop - y} width=${w$1 - 20} height="18" rx="4" fill="var(--infraboard-lan,#3788d8)" fill-opacity=".09"/>
         <text x=${w$1 / 2} y=${subnetTop - y + 13} text-anchor="middle">${n.subnet}</text>` : A}
-      ${!n.target ? A : w `<circle cx=${w$1 - 10} cy=${top - y + 12} r="4" class=${n.online === undefined ? 'status-dot unknown' : n.online ? 'status-dot online' : 'status-dot offline'}><title>${n.online === undefined ? 'Unknown' : n.online ? 'Online' : 'Offline'}</title></circle>`}
+      ${!n.target ? A : w `<circle cx=${w$1 - 10} cy=${top - y + 12} r="4" class=${`status-dot ${n.status ?? statusOf(n.online)}`}><title>${n.status ?? statusOf(n.online)}</title></circle>`}
     </g>${contents}
   </svg>` };
 }
@@ -1731,7 +1804,7 @@ class NetworkTable {
         return b `<ha-card><div class="network">
       <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e) => { this.search = e.target.value; this.update(); }}>
       <select aria-label="Filter" @change=${(e) => { this.filter = e.target.value; this.update(); }}>
-        ${['', 'online', 'offline', 'unknown', 'LAN', 'WLAN'].map(v => b `<option value=${v} .selected=${this.filter === v}>${v || t('All')}</option>`)}</select>
+        ${['', 'online', 'warning', 'offline', 'unknown', 'LAN', 'WLAN'].map(v => b `<option value=${v} .selected=${this.filter === v}>${t(v || 'All')}</option>`)}</select>
       <table><thead><tr>${headers.map((h, i) => b `<th class=${i >= 3 ? 'extra' : ''}><button @click=${() => {
             this.order = this.sort === i ? -this.order : 1;
             this.sort = i;
@@ -1966,7 +2039,10 @@ class Controls {
         };
         const attrs = Object.keys(this.ha.states[id]?.attributes ?? {});
         const automatic = obj.online === undefined && obj.offline === undefined;
-        const online = kind === 'mapping' ? mapped({ ...binding, automatic, invert: obj.invert === true, online: items(obj.online).map(str), offline: items(obj.offline).map(str) }, this.ha.states) : undefined;
+        const deviceStatus = path.at(-2) === 'overrides' && path.at(-1) === 'status';
+        const ups = deviceStatus && automatic && at(this.data, ['devices', path[1], 'type']) === 'ups' ? upsStatus(reading) : undefined;
+        const warning = deviceStatus && ((!!reading && items(obj.warning).includes(reading)) || ups === 'warning');
+        const online = ups && ups !== 'unknown' ? (ups !== 'offline') !== (obj.invert === true) : kind === 'mapping' ? mapped({ ...binding, automatic, invert: obj.invert === true, online: items(obj.online).map(str), offline: items(obj.offline).map(str) }, this.ha.states) : undefined;
         const suggestion = kind === 'metric' ? metricLabel(id) : undefined;
         const fields = b `
       ${this.entity(id, 'Entity', v => {
@@ -1977,23 +2053,24 @@ class Controls {
         })}
       ${id ? this.pick('Attribute', attribute, attrs.map(a => [a, a]), v => update('attribute', v)) : A}
       ${id ? b `<small>${this.t('Current value')}: ${reading ?? '—'}</small>` : A}
-      ${kind === 'mapping' && !inline ? b `<p>${this.t('Status preview')}: ${online === undefined ? this.t('Unknown') : online ? '🟢 Online' : '🔴 Offline'}</p>` : A}
+      ${kind === 'mapping' && !inline ? b `<p>${this.t('Status preview')}: ${warning ? '🟡 ' + this.t('warning') : online === undefined ? this.t('Unknown') : online ? '🟢 Online' : '🔴 Offline'}</p>` : A}
       ${kind === 'mapping' && id ? b `${this.toggle([...path, 'invert'], 'Invert status', false)}
         <details><summary>${this.t('Manual values')} · ${this.t(automatic ? 'Automatic' : 'Manual')}</summary>
-        ${!automatic ? b `<button @click=${() => {
+        ${!automatic || obj.warning ? b `<button @click=${() => {
             const next = { ...obj };
             delete next.online;
             delete next.offline;
+            delete next.warning;
             this.set(path, next);
         }}>${this.t('Automatic')}</button>` : A}
-        ${this.values([...path, 'online'], 'Online values', reading)}${this.values([...path, 'offline'], 'Offline values', reading)}</details>` : A}
+        ${this.values([...path, 'online'], 'Online values', reading)}${deviceStatus ? this.values([...path, 'warning'], 'Warning values', reading) : A}${this.values([...path, 'offline'], 'Offline values', reading)}</details>` : A}
       ${suggestion && !obj.label ? b `<button @click=${() => update('label', this.t(suggestion))}>${this.t('Label')}: ${this.t(suggestion)}</button>` : A}
       ${extras ?? A}
       ${raw !== undefined ? b `<button @click=${() => this.set(path, undefined)}>${this.t('Remove')}</button>` : A}`;
         if (inline)
             return fields;
         return b `<details><summary>${this.t(label)} <small>${id}</small>
-      ${online === undefined ? A : b `<span class=${online ? 'online' : 'offline'}>●</span>`}</summary>${fields}</details>`;
+      ${warning ? b `<span class="warn-dot">●</span>` : online === undefined ? A : b `<span class=${online ? 'online' : 'offline'}>●</span>`}</summary>${fields}</details>`;
     }
 }
 
@@ -2014,7 +2091,7 @@ const guest = ['proxmoxve', 'fritz'];
 const presets = {
     router: ['fritz'], switch: ['fritz'], ups: ['nut', 'fritz'], server: guest, nas: ['asustor', 'fritz'],
     'access-point': ['unifi', 'fritz'], camera, doorbell: camera, speaker: ['alexa_devices', ...clients],
-    phone: mobile, laptop: mobile, desktop: clients, television: clients, 'nintendo-switch': clients,
+    phone: mobile, laptop: mobile, desktop: ['fritz'], television: clients, 'nintendo-switch': clients,
     client: clients, vm: guest, container: guest, service: guest
 };
 const domainFor = (slot) => slot === 'wlan' ? 'unifi' : slot;
@@ -2086,6 +2163,7 @@ function importList(c, candidates, parent, both = false) {
             }
             else {
                 child.scope = both ? 'both' : 'local';
+                child.local = { connection: 'wlan', placement: 'automatic' };
             }
             list.push(child);
         }
@@ -2116,6 +2194,8 @@ function placementOptions(c, i, mode) {
     });
     if (!d[mode] || local && d.parent)
         return A;
+    if (local && d.type === 'desktop')
+        return b `<small>${t('Connection type')}: LAN</small>`;
     const aps = refs(data, ['devices'], str(d.id)).filter(([id]) => items(data.devices).some(x => record(x).type === 'access-point' && record(x).local && record(x).id === id));
     return local ? b `
     ${v.placement === 'automatic' ? pick('floor', 'Fallback floor', refs(data, ['local', 'floors'])) : pick('connection', 'Connection type', [['lan', 'LAN'], ['wlan', 'WLAN']])}
@@ -2142,7 +2222,7 @@ function sourceFields(c, i, d, live, extra, prepare) {
     const app = (slot) => Object.hasOwn(applications, slot);
     const current = slots(device, extra).find(app);
     const links = live?.out.links ?? [];
-    const fields = slots(device, [...extra, ...links.map(x => x.integration)]);
+    const fields = slots(device, [...extra, ...links.map(x => x.integration)]).filter(slot => slot !== 'unifi' || live?.out.suggested !== 'poe' || extra.includes(slot) || sources.some(s => slotFor(s) === slot));
     const other = [...Object.keys(integrations), 'wlan'].filter(s => !fields.includes(s) && !(guest && app(s)));
     const picker = (list) => list.map(x => [x.id, `${deviceName(x)} (${x.id.slice(-6)})`]);
     const entityTypes = { fritz: 'device_tracker', unifi: 'device_tracker', mobile_app: 'device_tracker', alexa_devices: 'media_player', hassio: 'update' };
@@ -2200,6 +2280,7 @@ function devicePanel(c, i, live, extra, prepare) {
     const exclude = items(metrics.exclude);
     const types = Object.keys(icons);
     const fields = sourceFields(c, i, d, live, extra, prepare);
+    const omv = record(record(metrics.overrides)['omv.free']);
     const metricFields = (path) => b `${c.input([...path, 'label'], 'Label')}${c.input([...path, 'unit'], 'Unit')}`;
     const manualKeys = new Set([...live?.out.metrics.map(x => x.key) ?? [], ...Object.keys(record(metrics.overrides)), ...exclude.map(str)]);
     return b `<div class="device-heading"><ha-icon .icon=${live?.icon ?? icons[str(d.type)] ?? 'mdi:devices'}></ha-icon>
@@ -2211,9 +2292,21 @@ function devicePanel(c, i, live, extra, prepare) {
       ${[live.out.fritz, live.out.unifi, live.out.suggested, live.ap].filter(Boolean).join(' · ')}
       ${live.readings.map(x => b `<div>${x.text} <small>· ${t(x.key.startsWith('custom.') || record(metrics.overrides)[x.key] ? 'Manual' : 'Automatic')}</small></div>`)}
       ${['ip', 'hostname', 'mac'].map(k => live[k] ? b `<div>${live[k]} <small>· ${t(live.origins[k])}</small></div>` : A)}
-      ${live.out.warnings.map(x => b `<div class="warning">${x}</div>`)}` : A}
+      ${live.out.warnings.map(x => b `<div class="warning">${t(x)}</div>`)}` : A}
     <details><summary>${t('Manual overrides')}</summary>
     ${fields.manual}
+    ${live?.out.omvChoices ? c.pick('OMV · File system', str(omv.entity), options(live.out.omvChoices), x => {
+        const next = { ...omv };
+        if (x) {
+            next.entity = x;
+            next.registry_id = c.registry.entities.get(x)?.id;
+        }
+        else {
+            delete next.entity;
+            delete next.registry_id;
+        }
+        set([...m, 'overrides', 'omv.free'], Object.keys(next).length ? next : undefined);
+    }) : A}
     <details><summary>${t('Metrics')} · ${live?.readings.length ?? 0}</summary>
       ${c.toggle([...m, 'automatic'], 'Automatic metrics')}
       ${[...manualKeys].map(k => {
@@ -2257,7 +2350,7 @@ function accepts(devices, d, mode, key) {
     if (!allowed(d, mode))
         return false;
     if (key === 'automatic')
-        return d.type !== 'access-point' && d.type !== 'router' && d.type !== 'switch';
+        return !['desktop', 'access-point', 'router', 'switch'].includes(str(d.type));
     if (!key.startsWith('parent:'))
         return true;
     const seen = new Set([str(d.id)]);
@@ -2297,8 +2390,10 @@ function move(input, mode, ids, key) {
         for (const d of devices) {
             if (removed.has(str(d.id))) {
                 d.scope = scope(d).toLowerCase();
-                if (mode === 'local')
+                if (mode === 'local') {
                     detachLocal(d);
+                    d.auto_place = false;
+                }
                 else if (!d.local)
                     delete d.parent;
                 delete d[mode];
@@ -2352,6 +2447,12 @@ function move(input, mode, ids, key) {
             continue;
         }
         detachLocal(d);
+        delete d.auto_place;
+        if (d.type === 'desktop') {
+            p.connection = 'lan';
+            delete p.ap;
+            delete p.ap_map;
+        }
         delete p.group;
         delete p.floor;
         delete p.placement;
@@ -2510,6 +2611,8 @@ class PlacementBoard {
           <button class="entry" @click=${() => open(i)}><ha-icon .icon=${icons[str(d.type)] ?? 'mdi:devices'}></ha-icon> ${name(d)}</button>
           ${d[mode] ? b `<button title=${t('Unplace')} @click=${() => apply([d], unplaced)}>×</button>` : A}
         </div>
+        ${local && position(d, mode) === 'automatic' && model?.byId.get(id)?.out.warnings.includes('Unresolved AP') ?
+                b `<small class="warning">${t('Unresolved AP')}</small>` : A}
         <details><summary>${t('Placement')}</summary>${picker([d], position(d, mode))}
           ${placementOptions(c$1, i, mode)}</details>
         ${owners.includes(d) ? zone({ key: `parent:${id}`, label: t('Children') }) : A}
@@ -2539,6 +2642,8 @@ class PlacementBoard {
 }
 
 const german = {
+    warning: 'Warnung', 'Warning values': 'Warnwerte', 'Unresolved AP': 'Access Point nicht erkannt',
+    'OMV · File system': 'OMV · Dateisystem', 'Expand': 'Aufklappen', 'Collapse': 'Zuklappen',
     Both: 'Beide', Visibility: 'Sichtbarkeit', Application: 'Anwendung', 'None': 'Keine',
     'No placement': 'Ohne Platzierung',
     'Network settings': 'Netzwerkeinstellungen',
@@ -2599,6 +2704,12 @@ const editorStyles = i$7 `
   .device-heading div{flex:1;min-width:0;overflow-wrap:anywhere}
   .linked-source{margin:4px 0 10px 16px;padding-inline-start:12px;border-inline-start:2px solid var(--edge);overflow-wrap:anywhere}
   .linked-source small{display:block;color:var(--secondary-text-color)}
+  .branches{margin-inline-start:13px;border-inline-start:1px solid var(--edge);padding-inline-start:10px}
+  .fold{padding:6px;min-width:28px}
+  .unknown{color:#8995a5}
+  .warn-dot{color:#facc15}
+  @keyframes ib-warning{50%{opacity:.32}}
+  @media(prefers-reduced-motion:no-preference){:host([data-animate]) .warn-dot{animation:ib-warning 1s ease-in-out infinite}}
   .device-heading small,.suggestion small{display:block;margin-top:3px}
   .device-heading span{font-size:.85em;white-space:nowrap}
   .suggestion{width:100%;margin-top:6px;overflow-wrap:anywhere;text-align:start}
@@ -2789,8 +2900,32 @@ class InfraBoardEditor extends i$4 {
     }
     set = (path, value) => {
         const next = structuredClone(this.data);
+        // Persist inferred placement only when an edit needs a real local block.
+        if (this.page === 'Local' && this.model) {
+            for (const [i, d] of items(next.devices).map(record).entries()) {
+                if (d.local || !this.model.inventory[i]?.config.local)
+                    continue;
+                if ((path[0] === 'devices' && path[1] === i && path[2] === 'local') ||
+                    (path[1] === 'connections' && value === d.id))
+                    d.local = { placement: 'automatic', connection: 'wlan' };
+            }
+        }
         const previous = at(next, path);
         write(next, path, value === undefined ? undefined : structuredClone(value));
+        if (path[0] === 'devices' && path[2] === 'type' && value === 'desktop') {
+            const d = record(items(next.devices)[Number(path[1])]), p = record(d.local);
+            if (d.local && !d.parent) {
+                if (p.floor || p.group)
+                    d.local = { floor: p.floor, group: p.group, connection: 'lan' };
+                else {
+                    d.scope = scope(d).toLowerCase();
+                    delete d.local;
+                }
+            }
+            const local = record(next.local);
+            if (local.connections)
+                local.connections = items(local.connections).filter(x => record(x).type !== 'wlan' || record(x).to !== d.id);
+        }
         if (path[0] === 'general' && path[1] === 'default_view') {
             this.view = str(value);
             this.publish();
@@ -2861,6 +2996,7 @@ class InfraBoardEditor extends i$4 {
         })}</div></details>
       <button ?disabled=${!!this.error} @click=${() => this.commit(simplify(this.data))}>${t('Simplify configuration')}</button>`;
     }
+    collapsed = new Set();
     devices(c) {
         const { registry: r, t, set, data } = c, devices = items(data.devices).map(record), i = this.selected;
         if (i >= 0 && devices[i])
@@ -2870,6 +3006,50 @@ class InfraBoardEditor extends i$4 {
             const a = this.ha.states[e.entity_id]?.attributes;
             return e.entity_id.startsWith('device_tracker.') && !e.disabled_by && !!(a?.essid || a?.ap_mac);
         }));
+        const query = this.search.trim().toLowerCase();
+        const entries = devices.map((d, j) => {
+            const live = this.model?.inventory[j], name = live?.name ?? str(d.name ?? d.id), id = str(d.id);
+            const domains = items(d.sources).map(s => integrations[str(record(s).integration)]);
+            const g = record(d.global), parent = str(d.parent ?? (g.placement === 'parent' ? g.parent : undefined));
+            const inTab = scope(d) === this.tab;
+            return { id, j, name, live, parent, domains, inTab, match: inTab && [name, id, live?.ip, ...domains].join(' ').toLowerCase().includes(query) };
+        }).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+        const byId = new Map(entries.map(e => [e.id, e]));
+        const children = new Map(), roots = [];
+        for (const entry of entries) {
+            let owner = byId.get(entry.parent);
+            const seen = new Set([entry.id]);
+            while (owner && !seen.has(owner.id)) {
+                seen.add(owner.id);
+                owner = byId.get(owner.parent);
+            }
+            if (owner || !byId.has(entry.parent)) {
+                roots.push(entry);
+                continue;
+            }
+            const list = children.get(entry.parent) ?? [];
+            list.push(entry);
+            children.set(entry.parent, list);
+        }
+        const branch = (e) => {
+            const nested = children.get(e.id)?.map(branch).filter(Boolean) ?? [];
+            if (!nested.length && !e.match)
+                return;
+            const closed = !query && this.collapsed.has(e.id);
+            const status = e.live?.status ?? 'unknown';
+            return b `<div class="row">
+        ${nested.length ? b `<button class="fold" ?disabled=${!!query} aria-expanded=${!closed} title=${t(closed ? 'Expand' : 'Collapse')} @click=${() => {
+                if (!this.collapsed.delete(e.id))
+                    this.collapsed.add(e.id);
+                this.requestUpdate();
+            }}>${closed ? '▸' : '▾'}</button>` : A}
+        ${e.inTab ? b `<button class="entry" @click=${() => this.go('Devices', e.j)}>
+        <span class=${status === 'warning' ? 'warn-dot' : status} title=${t(status)}>●</span>
+        <ha-icon .icon=${e.live?.icon ?? icons[str(devices[e.j].type)] ?? 'mdi:devices'}></ha-icon> ${e.name}
+        <small>${e.domains.join(' · ') || t('Manual')} ${e.live?.ip ?? ''}</small></button>` :
+                b `<small>${t('Parent')}: ${e.name} · ${t(scope(devices[e.j]))}</small>`}</div>
+        ${!closed && nested.length ? b `<div class="branches">${nested}</div>` : A}`;
+        };
         return b `<div class="tabs">${scopes.map(tab => b `<button aria-pressed=${this.tab === tab} @click=${() => {
             this.tab = tab;
             this.search = '';
@@ -2882,19 +3062,7 @@ class InfraBoardEditor extends i$4 {
         }}>+ ${t('Add')}</button></div>
     ${this.tab === 'Global' ? A : importList(c, candidates, undefined, this.tab === 'Both')}
     <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e) => { this.search = e.target.value; this.requestUpdate(); }}>
-    ${devices.map((d, j) => {
-            if (scope(d) !== this.tab)
-                return A;
-            const live = this.model?.inventory[j], name = live?.name ?? str(d.name ?? d.id), id = str(d.id);
-            const domains = items(d.sources).map(s => integrations[str(record(s).integration)]);
-            if (![name, id, live?.ip, ...domains].join(' ').toLowerCase().includes(this.search.toLowerCase()))
-                return A;
-            return b `<div class="row" style=${d.parent ? 'margin-left:18px' : ''}>
-        <button class="entry" @click=${() => this.go('Devices', j)}>
-        <span class=${live?.status ?? 'unknown'} style=${live?.online === undefined ? 'color:#8995a5' : ''}>●</span>
-        <ha-icon .icon=${live?.icon ?? icons[str(d.type)] ?? 'mdi:devices'}></ha-icon> ${name}
-        <small>${domains.join(' · ') || t('Manual')} ${live?.ip ?? ''}</small></button></div>`;
-        })}`;
+    ${roots.map(branch)}`;
     }
     locations(c$1, local) {
         const { data, t, set } = c$1, mode = local ? 'local' : 'global', v = record(data[mode]);
@@ -2921,8 +3089,9 @@ class InfraBoardEditor extends i$4 {
                     }
                 }}><summary>${links ? title : str(item.name ?? item.id)}</summary>
           ${key === 'connections' ? b `
-            ${choose('from', 'From', local ? ids : record(v.home).enabled === false ? vpn('location') : [['home', 'Home'], ...vpn('location')])}${choose('to', 'To', local ? ids : vpn('server'))}
-            ${local ? b `${c$1.pick('Type', str(item.type) || 'lan', options(['lan', 'wlan']), x => {
+            ${choose('from', 'From', local ? ids : record(v.home).enabled === false ? vpn('location') : [['home', 'Home'], ...vpn('location')])}${choose('to', 'To', local ?
+                    ids.filter(([id]) => item.type !== 'wlan' || !devices.some(d => d.id === id && d.type === 'desktop')) : vpn('server'))}
+            ${local ? b `${c$1.pick('Type', str(item.type) || 'lan', options(devices.some(d => d.type === 'desktop' && (d.id === item.to || d.id === item.from)) ? ['lan'] : ['lan', 'wlan']), x => {
                     const next = { ...item, type: x };
                     if (x === 'wlan')
                         delete next.poe;
@@ -2960,7 +3129,6 @@ class InfraBoardEditor extends i$4 {
     render() {
         const t = translator(this.ha.language ?? this.ha.locale?.language);
         const reg = new Registry(this.ha, this.registry.snapshot());
-        const c = new Controls(this.data, this.ha, t, this.set, reg);
         try {
             this.model = resolve(parseCard(this.data), reg);
         }
@@ -2968,6 +3136,14 @@ class InfraBoardEditor extends i$4 {
             this.model = undefined;
             this.error = String(e);
         }
+        let data = this.data;
+        if (this.page === 'Local' && this.model) {
+            const devices = items(data.devices).map(record);
+            data = { ...data, devices: devices.map((d, i) => this.model?.inventory[i].config.local && !d.local ?
+                    { ...d, local: { placement: 'automatic', connection: 'wlan' } } : d) };
+        }
+        const c = new Controls(data, this.ha, t, this.set, reg);
+        this.toggleAttribute('data-animate', this.model?.config.animations === true);
         return b `<header>${this.page ? b `<button @click=${() => this.go(this.selected >= 0 ? this.returnPage : '')}>← ${t('Back')}</button>` : A}
       <strong>${t(this.page || 'InfraBoard')}</strong></header>
       ${this.error ? b `<p role="alert">${this.error}</p><button @click=${() => { this.error = ''; this.setConfig(this.saved); this.go(''); }}>${t('Discard invalid changes')}</button>` : A}
@@ -3112,7 +3288,7 @@ class InfraBoardCard extends i$4 {
       ${this.menu ? b `<div class="options">${Object.keys(settings).map(k => b `<label><input type="checkbox" .checked=${current[k]}
         @change=${() => { this.options[k] = !current[k]; this.save(); }}>${t(settings[k])}</label>`)}
         <button @click=${() => { this.options = {}; this.save(); }}>${t('Reset')}</button></div>` : A}</nav>
-      <div class="scene" ?data-preview=${!!this.selection} style=${o(Object.fromEntries(Object.entries(m.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}>
+      <div class="scene" ?data-animate=${m.config.animations} ?data-preview=${!!this.selection} style=${o(Object.fromEntries(Object.entries(m.config.colors).map(([k, v]) => [`--infraboard-${k}`, v])))}>
         ${!scene ? this.network.render(m, t) : 'content' in scene ? scene.content : diagram(scene, 'Internet', m.config.animations, this.selection ? m.config.local : undefined)}
       </div>`;
     }

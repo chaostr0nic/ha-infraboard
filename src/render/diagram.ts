@@ -34,6 +34,11 @@ export const styles = css`
   .status-dot.unknown { fill:var(--infraboard-unknown,#8995a5); }
   .status-dot.online { fill:var(--infraboard-online,#42e58b); }
   .status-dot.offline { fill:var(--infraboard-offline,#ff6363); }
+  .status-dot.warning { fill:#facc15; }
+  @keyframes ib-warning { 50% {opacity:.32} }
+  @media (prefers-reduced-motion:no-preference) {
+    .scene[data-animate] .status-dot.warning { animation:ib-warning 1s ease-in-out infinite; }
+  }
   .device-lines { font:13px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
@@ -156,6 +161,7 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
     ${g.wan ? svg`<g data-edit="wan" transform=${`translate(${g.wan.x} ${g.wan.y})`}>
       <rect x="-13" y="-13" width="26" height="26" rx="5" fill="transparent"/>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
+      <circle cx="10" cy="-9" r="3" class=${`status-dot ${g.wan.online===undefined?'unknown':g.wan.online?'online':'offline'}`}/>
       <text y="-16" font-size="10" text-anchor="middle">${internetLabel}</text>
       ${g.wan.online===false ? nothing : [g.wanRates?.download,g.wanRates?.upload].map((r,i)=>r ?
         svg`<text x=${g.wan!.middle-g.wan!.x} y=${i?-6:-19} font-size="10" text-anchor="middle">${i?'↑':'↓'} ${r.text}</text>` : nothing)}

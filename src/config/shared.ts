@@ -1,5 +1,5 @@
 export interface Source { entity: string; attribute?: string; registry_id?:string }
-export interface Mapping extends Source { online: string[]; offline: string[]; automatic?:boolean; invert?:boolean }
+export interface Mapping extends Source { online: string[]; offline: string[]; warning?:string[]; automatic?:boolean; invert?:boolean }
 
 export function metricLabel(entity:string) {
   const labels:Record<string,string>={cpu_usage:'CPU',memory_usage:'RAM',battery_charge:'Battery',
@@ -52,9 +52,10 @@ export function bindings() {
     if (value === undefined) return;
     const m = typeof value==='string' ? {entity:value} : object(value, path);
     const states = (key: string) => m[key] === undefined ? [] : list(m[key], `${path}.${key}`).map(s => text(s, `${path}.${key}`));
-    const online = states('online'), offline = states('offline');
+    const online = states('online'), offline = states('offline'),warning=states('warning');
+    if(warning.some(s=>online.includes(s)||offline.includes(s)))fail(path,'warning values overlap online or offline values');
     if (online.some(s => offline.includes(s))) fail(path, 'online and offline values overlap');
-    return { ...source(m, path), online, offline, automatic:m.online===undefined && m.offline===undefined,
+    return { ...source(m, path), online, offline, warning, automatic:m.online===undefined && m.offline===undefined,
       invert:flag(m.invert,`${path}.invert`) };
   }
   return { entities, source, mapping };

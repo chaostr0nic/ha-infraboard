@@ -1,10 +1,10 @@
 import type {LiveDevice,Resolved} from './resolve.js';
-import {automatic,mapped,rawValue} from './values.js';
+import {automatic,mapped,rawValue,type Status} from './values.js';
 import {icons} from '../render/diagram.js';
 
 export interface GlobalNode {
   target?:string;name:string;icon:string;labels:string[];summary:string[];children:GlobalNode[];
-  externalIp?:string;subnet?:string;online?:boolean;metricKeys?:string[];
+  externalIp?:string;subnet?:string;online?:boolean;status?:Status;metricKeys?:string[];
 }
 export function resolveTopology(model:Resolved){
   const {config,reg,inventory,router,show_address}=model;
@@ -21,7 +21,7 @@ export function resolveTopology(model:Resolved){
     const labels=g.placement==='mobile'?(d.home?[]:[d.network]):[d.hostname!==d.name?d.hostname:undefined,d.domain,
       show_address?d.ip:undefined,...d.readings.map(r=>r.text)];
     const node:GlobalNode={target:`device/${d.id}`,name:d.name,icon:d.icon??icons[d.type]??'mdi:devices',
-      labels:labels.filter((s):s is string=>!!s),online:d.online,summary:g.summary,children:[],
+      labels:labels.filter((s):s is string=>!!s),online:d.online,status:d.status,summary:g.summary,children:[],
       externalIp:show_address?d.external:undefined,subnet:model.show_subnet?g.subnet:undefined};
     if(g.placement!=='mobile')node.metricKeys=d.readings.map(r=>r.key);
     nodes.set(d,node);

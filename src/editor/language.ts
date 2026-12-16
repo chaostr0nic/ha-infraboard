@@ -1,4 +1,6 @@
 const german:Record<string,string>={
+  warning:'Warnung','Warning values':'Warnwerte','Unresolved AP':'Access Point nicht erkannt',
+  'OMV · File system':'OMV · Dateisystem','Expand':'Aufklappen','Collapse':'Zuklappen',
   Both:'Beide',Visibility:'Sichtbarkeit',Application:'Anwendung','None':'Keine',
   'No placement':'Ohne Platzierung',
   'Network settings':'Netzwerkeinstellungen',

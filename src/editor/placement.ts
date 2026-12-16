@@ -120,6 +120,8 @@ export class PlacementBoard {
           <button class="entry" @click=${()=>open(i)}><ha-icon .icon=${icons[str(d.type)]??'mdi:devices'}></ha-icon> ${name(d)}</button>
           ${d[mode]?html`<button title=${t('Unplace')} @click=${()=>apply([d],unplaced)}>×</button>`:nothing}
         </div>
+        ${local&&position(d,mode)==='automatic'&&model?.byId.get(id)?.out.warnings.includes('Unresolved AP')?
+          html`<small class="warning">${t('Unresolved AP')}</small>`:nothing}
         <details><summary>${t('Placement')}</summary>${picker([d],position(d,mode))}
           ${placementOptions(c,i,mode)}</details>
         ${owners.includes(d)?zone({key:`parent:${id}`,label:t('Children')}):nothing}

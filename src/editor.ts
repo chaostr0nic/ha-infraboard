@@ -1,4 +1,4 @@
-import {LitElement,html,nothing} from 'lit';
+import {LitElement,html,nothing,type TemplateResult} from 'lit';
 import {keyed} from 'lit/directives/keyed.js';
 import {repeat} from 'lit/directives/repeat.js';
 import {parseCard,defaultColors,integrations,type Domain} from './config/card.js';
@@ -103,8 +103,25 @@ class InfraBoardEditor extends LitElement {
   }
   private set=(path:Path,value?:Value)=>{
     const next=structuredClone(this.data);
+    // Persist inferred placement only when an edit needs a real local block.
+    if(this.page==='Local'&&this.model){
+      for(const [i,d] of items(next.devices).map(record).entries()){
+        if(d.local||!this.model.inventory[i]?.config.local)continue;
+        if((path[0]==='devices'&&path[1]===i&&path[2]==='local')||
+          (path[1]==='connections'&&value===d.id))d.local={placement:'automatic',connection:'wlan'};
+      }
+    }
     const previous=at(next,path);
     write(next,path,value===undefined?undefined:structuredClone(value));
+    if(path[0]==='devices'&&path[2]==='type'&&value==='desktop'){
+      const d=record(items(next.devices)[Number(path[1])]),p=record(d.local);
+      if(d.local&&!d.parent){
+        if(p.floor||p.group)d.local={floor:p.floor,group:p.group,connection:'lan'};
+        else{d.scope=scope(d).toLowerCase();delete d.local;}
+      }
+      const local=record(next.local);
+      if(local.connections)local.connections=items(local.connections).filter(x=>record(x).type!=='wlan'||record(x).to!==d.id);
+    }
     if(path[0]==='general'&&path[1]==='default_view'){this.view=str(value);this.publish();}
     if(path.at(-1)==='id'&&previous&&value){
       const kind=path.at(-3);
@@ -149,6 +166,7 @@ class InfraBoardEditor extends LitElement {
       })}</div></details>
       <button ?disabled=${!!this.error} @click=${()=>this.commit(simplify(this.data))}>${t('Simplify configuration')}</button>`;
   }
+  private collapsed=new Set<string>();
   private devices(c:Controls){
     const {registry:r,t,set,data}=c,devices=items(data.devices).map(record),i=this.selected;
     if(i>=0&&devices[i])return html`${devicePanel(c,i,this.model?.inventory[i],this.extra,slots=>{this.extra=slots;this.requestUpdate();})}
@@ -157,6 +175,41 @@ class InfraBoardEditor extends LitElement {
       const a=this.ha.states[e.entity_id]?.attributes;
       return e.entity_id.startsWith('device_tracker.')&&!e.disabled_by&&!!(a?.essid||a?.ap_mac);
     }));
+    const query=this.search.trim().toLowerCase();
+    const entries=devices.map((d,j)=>{
+      const live=this.model?.inventory[j],name=live?.name??str(d.name??d.id),id=str(d.id);
+      const domains=items(d.sources).map(s=>integrations[str(record(s).integration) as Domain]);
+      const g=record(d.global),parent=str(d.parent??(g.placement==='parent'?g.parent:undefined));
+      const inTab=scope(d)===this.tab;
+      return {id,j,name,live,parent,domains,inTab,match:inTab&&[name,id,live?.ip,...domains].join(' ').toLowerCase().includes(query)};
+    }).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+    type Entry=typeof entries[number];
+    const byId=new Map(entries.map(e=>[e.id,e]));
+    const children=new Map<string,Entry[]>(),roots:Entry[]=[];
+    for(const entry of entries){
+      let owner=byId.get(entry.parent);
+      const seen=new Set([entry.id]);
+      while(owner&&!seen.has(owner.id)){seen.add(owner.id);owner=byId.get(owner.parent);}
+      if(owner||!byId.has(entry.parent)){roots.push(entry);continue;}
+      const list=children.get(entry.parent)??[];
+      list.push(entry);children.set(entry.parent,list);
+    }
+    const branch=(e:Entry):TemplateResult|undefined=>{
+      const nested=children.get(e.id)?.map(branch).filter(Boolean)??[];
+      if(!nested.length&&!e.match)return;
+      const closed=!query&&this.collapsed.has(e.id);
+      const status=e.live?.status??'unknown';
+      return html`<div class="row">
+        ${nested.length?html`<button class="fold" ?disabled=${!!query} aria-expanded=${!closed} title=${t(closed?'Expand':'Collapse')} @click=${()=>{
+          if(!this.collapsed.delete(e.id))this.collapsed.add(e.id);this.requestUpdate();
+        }}>${closed?'▸':'▾'}</button>`:nothing}
+        ${e.inTab?html`<button class="entry" @click=${()=>this.go('Devices',e.j)}>
+        <span class=${status==='warning'?'warn-dot':status} title=${t(status)}>●</span>
+        <ha-icon .icon=${e.live?.icon??icons[str(devices[e.j].type)]??'mdi:devices'}></ha-icon> ${e.name}
+        <small>${e.domains.join(' · ')||t('Manual')} ${e.live?.ip??''}</small></button>`:
+          html`<small>${t('Parent')}: ${e.name} · ${t(scope(devices[e.j]))}</small>`}</div>
+        ${!closed&&nested.length?html`<div class="branches">${nested}</div>`:nothing}`;
+    };
     return html`<div class="tabs">${scopes.map(tab=>html`<button aria-pressed=${this.tab===tab} @click=${()=>{
       this.tab=tab;this.search='';this.requestUpdate();
     }}>${t(tab)} (${devices.filter(d=>scope(d)===tab).length})</button>`)}</div>
@@ -166,17 +219,7 @@ class InfraBoardEditor extends LitElement {
     }}>+ ${t('Add')}</button></div>
     ${this.tab==='Global'?nothing:importList(c,candidates,undefined,this.tab==='Both')}
     <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e:Event)=>{this.search=(e.target as HTMLInputElement).value;this.requestUpdate();}}>
-    ${devices.map((d,j)=>{
-      if(scope(d)!==this.tab)return nothing;
-      const live=this.model?.inventory[j],name=live?.name??str(d.name??d.id),id=str(d.id);
-      const domains=items(d.sources).map(s=>integrations[str(record(s).integration) as Domain]);
-      if(![name,id,live?.ip,...domains].join(' ').toLowerCase().includes(this.search.toLowerCase()))return nothing;
-      return html`<div class="row" style=${d.parent?'margin-left:18px':''}>
-        <button class="entry" @click=${()=>this.go('Devices',j)}>
-        <span class=${live?.status??'unknown'} style=${live?.online===undefined?'color:#8995a5':''}>●</span>
-        <ha-icon .icon=${live?.icon??icons[str(d.type)]??'mdi:devices'}></ha-icon> ${name}
-        <small>${domains.join(' · ')||t('Manual')} ${live?.ip??''}</small></button></div>`;
-    })}`;
+    ${roots.map(branch)}`;
   }
   private locations(c:Controls,local:boolean){
     const {data,t,set}=c,mode=local?'local':'global',v=record(data[mode]);
@@ -199,8 +242,9 @@ class InfraBoardEditor extends LitElement {
           if((e.target as HTMLDetailsElement).open){this.target=target;this.publish();}
         }}><summary>${links?title:str(item.name??item.id)}</summary>
           ${key==='connections'?html`
-            ${choose('from','From',local?ids:record(v.home).enabled===false?vpn('location'):[['home','Home'],...vpn('location')])}${choose('to','To',local?ids:vpn('server'))}
-            ${local?html`${c.pick('Type',str(item.type)||'lan',options(['lan','wlan']),x=>{
+            ${choose('from','From',local?ids:record(v.home).enabled===false?vpn('location'):[['home','Home'],...vpn('location')])}${choose('to','To',local?
+              ids.filter(([id])=>item.type!=='wlan'||!devices.some(d=>d.id===id&&d.type==='desktop')):vpn('server'))}
+            ${local?html`${c.pick('Type',str(item.type)||'lan',options(devices.some(d=>d.type==='desktop'&&(d.id===item.to||d.id===item.from))?['lan']:['lan','wlan']),x=>{
               const next:Data={...item,type:x};if(x==='wlan')delete next.poe;set(p,next);
             },false)}${item.type==='wlan'?nothing:c.toggle([...p,'poe'],'PoE',false)}`
               :html`${c.input([...p,'name'],'Name')}${c.source([...p,'status'],'Status','mapping')}`}`
@@ -233,8 +277,15 @@ class InfraBoardEditor extends LitElement {
   protected render(){
     const t=translator(this.ha.language??this.ha.locale?.language);
     const reg=new Registry(this.ha,this.registry.snapshot());
-    const c=new Controls(this.data,this.ha,t,this.set,reg);
     try{this.model=resolve(parseCard(this.data),reg);}catch(e){this.model=undefined;this.error=String(e);}
+    let data=this.data;
+    if(this.page==='Local'&&this.model){
+      const devices=items(data.devices).map(record);
+      data={...data,devices:devices.map((d,i)=>this.model?.inventory[i].config.local&&!d.local?
+        {...d,local:{placement:'automatic',connection:'wlan'}}:d)};
+    }
+    const c=new Controls(data,this.ha,t,this.set,reg);
+    this.toggleAttribute('data-animate',this.model?.config.animations===true);
     return html`<header>${this.page?html`<button @click=${()=>this.go(this.selected>=0?this.returnPage:'')}>← ${t('Back')}</button>`:nothing}
       <strong>${t(this.page||'InfraBoard')}</strong></header>
       ${this.error?html`<p role="alert">${this.error}</p><button @click=${()=>{this.error='';this.setConfig(this.saved);this.go('');}}>${t('Discard invalid changes')}</button>`:nothing}

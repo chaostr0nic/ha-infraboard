@@ -11,6 +11,7 @@ export interface IntegrationSource {integration:Domain; device_id:string;drive_i
 export interface Metric extends Source {label?:string;unit?:string}
 export interface Metrics {automatic:boolean;exclude:string[];overrides:Record<string,Partial<Metric>>;custom:Metric[]}
 export interface DeviceConfig {
+  auto_place:boolean;
   scope:'local'|'global'|'both';
   id:string;type:string;name?:string;icon?:string;parent?:string;sources:IntegrationSource[];metrics:Metrics;auto_links:boolean;
   local?:{floor?:string;group?:string;placement:'fixed'|'automatic'|'parent';connection?:'lan'|'wlan';ap?:string;ap_map:Record<string,string>};
@@ -46,7 +47,7 @@ function ref(v:unknown,path:string):Source {
   return bindings().source(v,path);
 }
 function status(v:unknown,path:string){
-  if(v!==undefined && typeof v!=='string') fields(v,path,sourceKeys+' online offline invert');
+  if(v!==undefined && typeof v!=='string') fields(v,path,sourceKeys+' online offline invert'+(path.endsWith('.overrides.status')?' warning':''));
   return bindings().mapping(v,path);
 }
 function rate(v:unknown,path:string):RateSource|undefined {
@@ -68,7 +69,7 @@ function metrics(input:unknown,path:string):Metrics {
     custom:list(m.custom??[],path+'.custom').map((v,i)=>parse(v,`${path}.custom[${i}]`) as unknown as Metric)};
 }
 function device(raw:unknown,i:number):DeviceConfig {
-  const p=`devices[${i}]`,d=fields(raw,p,'id name type icon parent sources auto_links overrides metrics local global scope');
+  const p=`devices[${i}]`,d=fields(raw,p,'id name type icon parent sources auto_links auto_place overrides metrics local global scope');
   const scope=choice(d.scope??(d.global?d.local?'both':'global':'local'),p+'.scope',['local','global','both'] as const);
   if(scope==='local'&&d.global!==undefined||scope==='global'&&d.local!==undefined)fail(p+'.scope','placement outside device scope');
   const o=fields(d.overrides??{},p+'.overrides','ip mac macs hostname domain status internet presence network_status ip_entity hostname_entity mac_entity ap_entity external_ip external_ip_entity network download upload');
@@ -88,7 +89,7 @@ function device(raw:unknown,i:number):DeviceConfig {
       role:s.role===undefined?undefined:choice(s.role,path+'.role',['wlan','tracker'] as const)};
   });
   unique(sources.map(s=>`${s.integration}:${s.role??'primary'}`),p+'.sources');
-  const result:DeviceConfig={scope,id:text(d.id,p+'.id'),auto_links:flag(d.auto_links,p+'.auto_links',true),name:optional(d.name,p+'.name'),icon:optional(d.icon,p+'.icon'),
+  const result:DeviceConfig={scope,id:text(d.id,p+'.id'),auto_place:flag(d.auto_place,p+'.auto_place',true),auto_links:flag(d.auto_links,p+'.auto_links',true),name:optional(d.name,p+'.name'),icon:optional(d.icon,p+'.icon'),
     type:text(d.type,p+'.type'),parent:optional(d.parent,p+'.parent'),sources,metrics:metrics(d.metrics,p+'.metrics'),
     overrides:{ip:opt('ip'),mac:o.mac===undefined?undefined:mac(o.mac,p+'.mac'),macs:strings(o.macs,p+'.macs').map(v=>mac(v,p+'.macs')),
       hostname:opt('hostname'),domain:opt('domain'),status:m('status'),internet:m('internet'),presence:m('presence'),network_status:m('network_status'),

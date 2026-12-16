@@ -1,5 +1,6 @@
 import { html, nothing, svg, type TemplateResult } from 'lit';
 import type { GlobalNode, resolveTopology } from '../state/topology.js';
+import {statusOf} from '../state/values.js';
 
 type Scene = ReturnType<typeof resolveTopology>;
 function panel(n: GlobalNode, x: number, y: number, w: number, house = false): { graphic: TemplateResult; bottom: number } {
@@ -43,7 +44,7 @@ function panel(n: GlobalNode, x: number, y: number, w: number, house = false): {
         width=${w/2-12} height="20"><text y="13">• ${s}</text></svg>`)}
       ${n.subnet ? svg`<rect x="10" y=${subnetTop-y} width=${w-20} height="18" rx="4" fill="var(--infraboard-lan,#3788d8)" fill-opacity=".09"/>
         <text x=${w/2} y=${subnetTop-y+13} text-anchor="middle">${n.subnet}</text>` : nothing}
-      ${!n.target ? nothing : svg`<circle cx=${w-10} cy=${top-y+12} r="4" class=${n.online===undefined?'status-dot unknown':n.online ? 'status-dot online' : 'status-dot offline'}><title>${n.online===undefined?'Unknown':n.online ? 'Online' : 'Offline'}</title></circle>`}
+      ${!n.target ? nothing : svg`<circle cx=${w-10} cy=${top-y+12} r="4" class=${`status-dot ${n.status??statusOf(n.online)}`}><title>${n.status??statusOf(n.online)}</title></circle>`}
     </g>${contents}
   </svg>` };
 }

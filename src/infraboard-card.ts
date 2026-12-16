@@ -120,7 +120,7 @@ export class InfraBoardCard extends LitElement {
       ${this.menu?html`<div class="options">${(Object.keys(settings) as (keyof Options)[]).map(k=>html`<label><input type="checkbox" .checked=${current[k]}
         @change=${()=>{this.options[k]=!current[k];this.save();}}>${t(settings[k])}</label>`)}
         <button @click=${()=>{this.options={};this.save();}}>${t('Reset')}</button></div>`:nothing}</nav>
-      <div class="scene" ?data-preview=${!!this.selection} style=${styleMap(Object.fromEntries(Object.entries(m.config.colors).map(([k,v])=>[`--infraboard-${k}`,v])))}>
+      <div class="scene" ?data-animate=${m.config.animations} ?data-preview=${!!this.selection} style=${styleMap(Object.fromEntries(Object.entries(m.config.colors).map(([k,v])=>[`--infraboard-${k}`,v])))}>
         ${!scene?this.network.render(m,t):'content' in scene?scene.content:diagram(scene,'Internet',m.config.animations,this.selection?m.config.local:undefined)}
       </div>`;
   }

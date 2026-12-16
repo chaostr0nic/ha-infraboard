@@ -21,6 +21,12 @@ export const editorStyles = css`
   .device-heading div{flex:1;min-width:0;overflow-wrap:anywhere}
   .linked-source{margin:4px 0 10px 16px;padding-inline-start:12px;border-inline-start:2px solid var(--edge);overflow-wrap:anywhere}
   .linked-source small{display:block;color:var(--secondary-text-color)}
+  .branches{margin-inline-start:13px;border-inline-start:1px solid var(--edge);padding-inline-start:10px}
+  .fold{padding:6px;min-width:28px}
+  .unknown{color:#8995a5}
+  .warn-dot{color:#facc15}
+  @keyframes ib-warning{50%{opacity:.32}}
+  @media(prefers-reduced-motion:no-preference){:host([data-animate]) .warn-dot{animation:ib-warning 1s ease-in-out infinite}}
   .device-heading small,.suggestion small{display:block;margin-top:3px}
   .device-heading span{font-size:.85em;white-space:nowrap}
   .suggestion{width:100%;margin-top:6px;overflow-wrap:anywhere;text-align:start}

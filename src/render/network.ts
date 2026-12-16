@@ -38,7 +38,7 @@ export class NetworkTable {
     return html`<ha-card><div class="network">
       <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e:Event)=>{this.search=(e.target as HTMLInputElement).value;this.update();}}>
       <select aria-label="Filter" @change=${(e:Event)=>{this.filter=(e.target as HTMLSelectElement).value;this.update();}}>
-        ${['','online','offline','unknown','LAN','WLAN'].map(v=>html`<option value=${v} .selected=${this.filter===v}>${v||t('All')}</option>`)}</select>
+        ${['','online','warning','offline','unknown','LAN','WLAN'].map(v=>html`<option value=${v} .selected=${this.filter===v}>${t(v||'All')}</option>`)}</select>
       <table><thead><tr>${headers.map((h,i)=>html`<th class=${i>=3?'extra':''}><button @click=${()=>{
         this.order=this.sort===i?-this.order:1;this.sort=i;this.update();
       }}>${t(h)}${this.sort===i?this.order===1?' ↑':' ↓':''}</button></th>`)}</tr></thead>
