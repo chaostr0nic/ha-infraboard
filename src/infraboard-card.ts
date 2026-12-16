@@ -169,7 +169,7 @@ export class InfraBoardCard extends LitElement {
     this.ratio=scene?scene.height/scene.width:Math.max(.4,m.devices.length*.09);
     const full=this.expanded||!!this.shadowRoot?.fullscreenElement;
     const fullLabel=t(full?'Exit fullscreen':'Fullscreen');
-    return html`<div class=${this.expanded?'board expanded':'board'} @fullscreenchange=${()=>this.requestUpdate()}>
+    return html`<div class=${this.expanded?'board expanded':'board'} style=${`--ib-font-scale:${m.config.fontScale}`} @fullscreenchange=${()=>this.requestUpdate()}>
     <nav @click=${(e:Event)=>e.stopPropagation()}>${['Local','Table','Global'].map(label=>{
       const v=label.toLowerCase();
       return html`<button type="button" aria-pressed=${this.view===v} @click=${()=>{

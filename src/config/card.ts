@@ -27,7 +27,9 @@ export interface DeviceConfig {
   };
 }
 export const defaultColors={lan:'#3788d8',poe:'#facc15',wlan:'#8995a5',wan:'#d97706',online:'#42e58b',offline:'#ff6363',unknown:'#8995a5'};
+export const fontScaleRange={min:80,max:150,step:5,initial:100};
 export interface CardConfig {
+  fontScale:number;
   devices:DeviceConfig[];local:Building;
   global:{name:string;home:{enabled:boolean;name:string};connections:{source:string;target:string;name:string;status?:Mapping}[]};
   defaultView:'local'|'table'|'global';animations:boolean;offline:boolean;colors:Partial<typeof defaultColors>;
@@ -122,7 +124,11 @@ export function parseCard(input:unknown):CardConfig {
   if(raw.views!==undefined || raw.schema!==2) fail('schema','InfraBoard 0.9 requires schema: 2 and a central devices list. Convert 0.8 views manually; see README.');
   const c=fields(raw,'config','type schema devices general appearance local global grid_options layout_options visibility card_mod view_layout');
   const general=fields(c.general??{},'general','default_view language animations');
-  const a=fields(c.appearance??{},'appearance','colors show_address show_connections show_offline_wlan');
+  const a=fields(c.appearance??{},'appearance','colors font_scale show_address show_connections show_offline_wlan');
+  const {min,max,step,initial}=fontScaleRange;
+  const percent=a.font_scale??initial;
+  if(typeof percent!=='number'||percent<min||percent>max||percent%step!==0)
+    fail('appearance.font_scale',`expected ${min}-${max} in steps of ${step}`);
   const colors=fields(a.colors??{},'colors',Object.keys(defaultColors).join(' '));
   for(const [key,v] of Object.entries(colors))if(!/^#[a-f0-9]{6}$/i.test(text(v,key)))fail(key,'expected #RRGGBB');
   const l=fields(c.local??{},'local','name subnet floors groups layout roof connections wan');
@@ -232,7 +238,7 @@ export function parseCard(input:unknown):CardConfig {
     return {source,target,name:optional(v.name,p+'.name')??'VPN',status:status(v.status,p+'.status')};
   });
   return {devices,colors,defaultView:choice(general.default_view??'local','default_view',['local','table','global'] as const),
-    animations:flag(general.animations,'animations',true),
+    animations:flag(general.animations,'animations',true),fontScale:percent/100,
     offline:flag(a.show_offline_wlan,'show_offline_wlan'),global:{name:optional(global.name,'global.name')??'Global',home:{enabled,name:optional(home.name,'home.name')??'Home'},connections:vpn},
     local:{title:optional(l.name,'local.name')??'HOME NETWORK',subnet:optional(l.subnet,'subnet'),floors,groups,connections,wan,
       roof:counters.filter(key=>flag(roof[key],'roof.'+key)),lan_width:width('lan_width'),wlan_width:width('wlan_width'),

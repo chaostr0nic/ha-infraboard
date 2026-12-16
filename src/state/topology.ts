@@ -81,5 +81,5 @@ export function resolveTopology(model:Resolved,t=(key:string)=>key){
   const vpns=connections.map(v=>({name:v.name,source:v.source==='home'?home.name:model.byId.get(v.source)!.name,
     target:model.byId.get(v.target)!.name,from:v.source==='home'?'home':`device/${v.source}`,to:`device/${v.target}`,
     online:mapped(v.status&&reg.bind(v.status),reg.ha.states)}));
-  return {homes,servers,mobiles,unknown,vpns,title:config.global.name,showConnections:model.show_connections};
+  return {homes,servers,mobiles,unknown,vpns,title:config.global.name,showConnections:model.show_connections,scale:config.fontScale};
 }

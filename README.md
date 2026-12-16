@@ -61,6 +61,10 @@ Since 0.9.2, `scope: local`, `scope: global` or `scope: both` controls where a d
 
 **Local | Table | Global** are independent tabs. Local and Table share the same visible devices. Table sorts by numeric IP, with missing addresses last and names breaking ties. Local uses this order within each access point and for unassigned wireless clients. Click a heading to sort, filter or search, and expand a row for readings, diagnostics and fields hidden on narrow screens. **Columns** and display preferences are saved in the browser per user, dashboard path and building title. Switch views in the preview without changing the default dashboard view. The gear uses the native editor for administrators on storage dashboards with a discoverable card path. Otherwise use HA's dashboard editor.
 
+### Font size
+
+Use **General → Appearance → Font size** to scale the text in Local, Table and Global from 80% to 150% in 5% steps. Reset restores 100%. This setting is independent of diagram zoom. In YAML, set `font_scale` under `appearance` to a number such as `120`.
+
 ### Responsive WLAN columns
 
 Under **Local → Layout**, choose **Automatic** (default) or a fixed 1–4 WLAN columns. Automatic uses the actual card width, including fullscreen, with up to three columns by default. It reserves no more columns than the busiest AP or unassigned group needs. If the dashboard leaves empty space beside the card, widen its Home Assistant section or use panel view.

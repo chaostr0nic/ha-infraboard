@@ -14,26 +14,26 @@ export const networkStyles=css`
   .network button,.network input,.network select {font:inherit;color:inherit;cursor:pointer;background:none;border:0}
   .tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;position:relative}
   .tools input[type=search],.tools select,.tools summary {box-sizing:border-box;border:1px solid var(--edge);
-    border-radius:8px;padding:8px;background:var(--surface);font-size:13px}
+    border-radius:8px;padding:8px;background:var(--surface);font-size:calc(13px * var(--ib-font-scale))}
   .tools input[type=search] {flex:1;min-width:100px;cursor:text}
   .tools summary {cursor:pointer;white-space:nowrap}
   .tools details[open] {flex-basis:100%}
   .columns {padding:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px;
-    max-height:25vh;overflow:auto;font-size:13px}
+    max-height:25vh;overflow:auto;font-size:calc(13px * var(--ib-font-scale))}
   .columns input {accent-color:var(--primary-color);vertical-align:middle}
   .columns button {color:var(--primary-color);padding:6px}
   .scroll {overflow:auto;min-height:0}
-  .network table {width:100%;font-size:13px;border-spacing:0;table-layout:fixed}
+  .network table {width:100%;font-size:calc(13px * var(--ib-font-scale));border-spacing:0;table-layout:fixed}
   .network th,.network td {box-sizing:border-box;text-align:start;padding:10px 8px;border-bottom:1px solid var(--edge);
     white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
   .network th {position:sticky;top:0;z-index:1;background:var(--card-background-color,#fff);color:var(--secondary-text-color);font-weight:600}
   .network th button {width:100%;text-align:start;padding:0;overflow:hidden;text-overflow:ellipsis}
   .network th[aria-sort]:not([aria-sort=none]) {color:var(--primary-color)}
   .network th.device {width:25%}
-  .network th.ip {width:142px}
-  .network th.mac {width:162px}
-  .network th.connection {width:116px}
-  .network td.ip,.network td.mac,.values dd.ip,.values dd.mac {font:12.5px ui-monospace,Consolas,monospace}
+  .network th.ip {width:calc(16px + 126px * var(--ib-font-scale))}
+  .network th.mac {width:calc(16px + 146px * var(--ib-font-scale))}
+  .network th.connection {width:calc(16px + 100px * var(--ib-font-scale))}
+  .network td.ip,.network td.mac,.values dd.ip,.values dd.mac {font:calc(12.5px * var(--ib-font-scale)) ui-monospace,Consolas,monospace}
   .network tr.entry {cursor:pointer}
   .network tr.entry:is(:hover,[data-selected],[data-open]) {background:var(--secondary-background-color,#8882)}
   .network .identity {display:flex;align-items:center;gap:7px;width:100%;padding:0;--mdc-icon-size:17px}
@@ -41,14 +41,14 @@ export const networkStyles=css`
   .identity svg,.identity ha-icon {flex:none}
   .network .values {white-space:normal;padding:12px 20px}
   .values dl {margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:12px}
-  .values dt {color:var(--secondary-text-color);font-size:12px}
+  .values dt {color:var(--secondary-text-color);font-size:calc(12px * var(--ib-font-scale))}
   .values dd {margin:3px 0;overflow-wrap:anywhere;width:auto}
   .values p {margin:8px 0 0;overflow-wrap:anywhere}
   @container(max-width:850px){.network tr>.hostname {display:none}}
   @container(max-width:700px){.network tr>.ap {display:none}}
   @container(max-width:570px){.network tr>.floor {display:none}}
   @container(max-width:480px){.network tr>.connection {display:none}.network th.device {width:auto}
-    .tools{padding:8px;gap:5px}.tools input[type=search]{flex-basis:100%}.network th.ip{width:134px}}
+    .tools{padding:8px;gap:5px}.tools input[type=search]{flex-basis:100%}.network th.ip{width:calc(16px + 118px * var(--ib-font-scale))}}
   @container(max-width:900px){.network tr>:is(.mac,.type,.parent,.integration){display:none}}
 `;
 

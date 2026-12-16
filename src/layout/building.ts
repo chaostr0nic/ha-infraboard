@@ -1,37 +1,21 @@
 import type { LiveDevice, Resolved } from '../state/resolve.js';
 import {dockerGroups} from '../state/docker.js';
+import {textLines,textWidth} from './text.js';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Row extends Box { device: LiveDevice; style: 'ap' | 'card' | 'rack' | 'child'; metricLines:LiveDevice['readings'][]; headerHeight:number; stackedAddress:boolean; address?:string; textInset:number; rightInset:number }
 interface Frame extends Box { id:string; label: string }
 type Ink = 'lan' | 'logical' | 'wan';
-export const metricLineHeight = 15;
-const textContext = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
-
-function labelWidth(text:string, bold:boolean) {
-  if (!textContext) return text.length * (bold ? 8 : 7);
-  textContext.font = bold ? 'bold 13px Arial' : '12px Arial';
-  return Math.ceil(textContext.measureText(text).width);
-}
 
 // Pack complete readings first. Only split text if one reading exceeds a full line.
-function wrapMetrics(readings:LiveDevice['readings'], available:number) {
+function wrapMetrics(readings:LiveDevice['readings'], available:number,size:number) {
   const lines:LiveDevice['readings'][]=[];
-  const separator=readings.length>1 ? labelWidth('·',false)+8 : 0;
+  const separator=readings.length>1 ? textWidth('·',size)+8 : 0;
   let used=0;
   for (const reading of readings) {
-    const width=labelWidth(reading.text,false);
+    const width=textWidth(reading.text,size);
     if (width>available) {
-      const parts:string[]=[];
-      let part='';
-      for (const char of reading.text) {
-        if (part && labelWidth(part+char,false)>available) {
-          parts.push(part);
-          part='';
-        }
-        part+=char;
-      }
-      parts.push(part);
+      const parts=textLines(reading.text,available,size);
       lines.push([{...reading,text:parts.join('\n')}]);
       used=available;
     } else if (lines.length && used+separator+width<=available) {
@@ -46,6 +30,8 @@ function wrapMetrics(readings:LiveDevice['readings'], available:number) {
 }
 
 export function layout(model: Resolved,availableWidth=0) {
+  const scale=model.config.fontScale,metricLineHeight=Math.ceil(15*scale);
+  const extra=Math.max(0,scale-1);
   const rows = new Map<string, Row>();
   const floors: Frame[] = [], groups: Frame[] = [];
   const paths: { d: string; ink: Ink; flow?:'forward'|'reverse'; reversed?:boolean; link?:Resolved['connections'][number] }[] = [];
@@ -108,13 +94,13 @@ export function layout(model: Resolved,availableWidth=0) {
     const textInset = style==='child' ? 23 : style==='rack' ? 30 : 35;
     const rightInset = 20;
     const available = Math.max(12, w-textInset-rightInset);
-    const addressWidth = address ? labelWidth(address,false) : 0;
-    const stackedAddress = Boolean(address && available-addressWidth-4 < 38);
+    const addressWidth = address ? textWidth(address,12*scale) : 0;
+    const stackedAddress = Boolean(address && available-addressWidth-4 < 38*scale);
     const nameSpace = !address || stackedAddress ? available : available-addressWidth-4;
-    const headerLines = Math.max(1,Math.ceil(labelWidth(device.name,true)/nameSpace))
-      + (stackedAddress ? Math.ceil(addressWidth/available) : 0);
-    headerHeight += (headerLines-1)*17;
-    const metricLines=wrapMetrics(device.readings,available);
+    const headerLines=textLines(device.name,nameSpace,13*scale,true).length
+      +(stackedAddress&&address?textLines(address,available,12*scale).length:0);
+    headerHeight+=Math.ceil(17*extra)+(headerLines-1)*Math.ceil(17*scale);
+    const metricLines=wrapMetrics(device.readings,available,12*scale);
     const lineCount=metricLines.reduce((count,line)=>count+line[0].text.split('\n').length,0);
     const h = headerHeight + (lineCount ? lineCount * metricLineHeight + 7 : 0);
     rows.set(device.id, { device, x, y, w, h, style, metricLines, headerHeight, stackedAddress, address, textInset, rightInset });
@@ -143,7 +129,7 @@ export function layout(model: Resolved,availableWidth=0) {
   function group(id: string, label: string, x: number, top: number, right: number): Frame {
     const frame = { id, x, y: top, w: right-x, h: 0, label };
     groups.push(frame);
-    let y = top + 22;
+    let y = top + 22+12*extra;
     const members = sorted(children(id));
     const laneCount = connections.filter(c => members.some(d => d.id === c.source) && members.some(d => d.id === c.target)).length;
     const rowEnd = right-13-Math.max(10,(laneCount-1)*5);
@@ -159,11 +145,11 @@ export function layout(model: Resolved,availableWidth=0) {
     return frame;
   }
 
-  const roofHeight=model.roof.length ? 91 : 65;
+  const roofHeight=(model.roof.length ? 91 : 65)+40*extra;
   let top = roofHeight;
   const waves: { x: number; y: number; active:boolean }[] = [];
   for (const floor of model.floors) {
-    let y = top+25, wirelessY = y;
+    let y = top+25+14*extra, wirelessY = y;
     const members = devices.filter(d => d.floor === floor.id && !d.parent);
     const placeWireless = (batch:LiveDevice[]) => {
       const clients=sorted(batch,'name');
@@ -270,7 +256,7 @@ export function layout(model: Resolved,availableWidth=0) {
   }
   const wan = router && model.wan ? routeWan(router,model.wan.label) : undefined;
   return { width, height: top+8, labelX: left-4, title: model.title, floors, groups, rows: [...rows.values()],
-    roofHeight,roof:model.roof,counts:model.counts,traffic:model.traffic,wanRates:model.wanRates,
+    scale,extra,metricLineHeight,roofHeight,roof:model.roof,counts:model.counts,traffic:model.traffic,wanRates:model.wanRates,
     measured:!!(model.wan?.download || model.wan?.upload),
     showAddress: model.show_address, subnet:model.show_subnet ? model.subnet : undefined,
     paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined };

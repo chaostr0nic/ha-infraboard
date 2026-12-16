@@ -1,4 +1,9 @@
 # Implementation checklist
+## 1.0.1
+- [x] Add a live font size slider (80–150%, reset to 100%) for Local, Table and Global.
+- [x] Adapt device heights, metric wrapping, Global panel spacing and table address widths to the selected scale.
+- [ ] Confirm large text in deployed mobile and desktop dashboards.
+
 ## 1.0.0
 - [x] Adapt Local WLAN columns to the available card width, including fullscreen.
 - [x] Balance clients per AP and unassigned floor group in numeric IP order, preserving nested devices.

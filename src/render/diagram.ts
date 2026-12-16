@@ -1,5 +1,5 @@
 import { css, html, nothing, svg } from 'lit';
-import { metricLineHeight, type Geometry, type Row } from '../layout/building.js';
+import type { Geometry, Row } from '../layout/building.js';
 import type { Building } from '../config/building.js';
 import type { Rate } from '../state/telemetry.js';
 
@@ -41,15 +41,15 @@ export const styles = css`
   @media (prefers-reduced-motion:no-preference) {
     .scene[data-animate] .status-dot.warning { animation:ib-warning 1s ease-in-out infinite; }
   }
-  .device-lines { font:13px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
+  .device-lines { font:calc(13px * var(--ib-font-scale))/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
-  .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:12px; }
+  .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:calc(12px * var(--ib-font-scale)); }
   .device-header.stacked { flex-direction:column; align-items:stretch; justify-content:center; gap:1px; }
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
-  .metric-line { font-size:12px; }
-  .roof-count { display:flex; align-items:center; justify-content:center; gap:4px; height:100%; font-size:10px; white-space:nowrap; }
+  .metric-line { font-size:calc(12px * var(--ib-font-scale)); }
+  .roof-count { display:flex; align-items:center; justify-content:center; gap:4px; height:100%; font-size:calc(10px * var(--ib-font-scale)); white-space:nowrap; }
   .roof-count ha-icon { --mdc-icon-size:14px; line-height:14px; }
   .roof-count i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 .6px #10182070; }
   .roof-count .online { background:var(--infraboard-online,#42e58b); }
@@ -97,7 +97,7 @@ function renderRow(r: Row, g: Geometry, target?:string) {
     <foreignObject x=${textX} y=${y} width=${Math.max(1,x+w-textX-inset)} height=${h}>
       ${html`<div class="device-lines" title=${d.hostname ?? d.id}><div class=${r.stackedAddress?'device-header stacked':'device-header'} style=${`height:${r.headerHeight}px`}>
         <strong>${d.name}</strong>${r.address ? html`<span>${r.address}</span>` : nothing}
-      </div>${r.metricLines.map(line=>html`<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
+      </div>${r.metricLines.map(line=>html`<div class="metric-line" style=${`line-height:${g.metricLineHeight}px`}>
         ${line.map((m,i)=>html`${i ? html`<span aria-hidden="true">·</span>` : nothing}
           <button type="button" data-metric=${m.key} @click=${(e:Event)=>m.entity&&e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info',
             {detail:{entityId:m.entity},bubbles:true,composed:true}))}>${m.text}</button>`)}
@@ -125,11 +125,11 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
     wan:g.wan?.online===false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };
   return html`<ha-card><svg class=${animations?'animated':''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <g data-edit="settings"><path d=${`M5 ${g.roofHeight} L${g.width/2} 5 L${g.width-5} ${g.roofHeight} Z`} fill="transparent" stroke="#64748b"/>
-    <text x=${g.width/2} y=${g.subnet ? 40 : 46} font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
-    ${g.subnet ? svg`<text class="secondary" x=${g.width/2} y="56" font-size="10" text-anchor="middle">${g.subnet}</text>` : nothing}
+    <text x=${g.width/2} y=${(g.subnet ? 40 : 46)+20*g.extra} font-size=${13*g.scale} font-weight="bold" text-anchor="middle">${g.title}</text>
+    ${g.subnet ? svg`<text class="secondary" x=${g.width/2} y=${56+34*g.extra} font-size=${10*g.scale} text-anchor="middle">${g.subnet}</text>` : nothing}
     ${g.roof.map((key,i)=>{
-      const step=Math.min(80,(g.width-85)/g.roof.length);
-      return svg`<foreignObject x=${g.width/2+(i-g.roof.length/2)*step} y="64" width=${step} height="20">
+      const step=Math.min(80*(1+g.extra),(g.width-85)/g.roof.length);
+      return svg`<foreignObject x=${g.width/2+(i-g.roof.length/2)*step} y=${g.roofHeight-27} width=${step} height="20">
         ${html`<div class="roof-count">${key==='online'||key==='offline' ? html`<i class=${key}></i>` :
           html`<ha-icon .icon=${roofIcons[key]}></ha-icon>`}${roofLabels[key]} ${g.counts[key]}</div>`}
       </foreignObject>`;
@@ -137,9 +137,9 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
     </g>
     ${g.floors.map((f,i) => svg`<g data-edit=${config?.floors[i] ? `floors/${i}` : nothing}>
       <rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
-      <text x=${g.labelX} y=${f.y+18} font-size="12" font-weight="bold">${f.label}</text></g>`)}
+      <text x=${g.labelX} y=${f.y+18+12*g.extra} font-size=${12*g.scale} font-weight="bold">${f.label}</text></g>`)}
     ${g.groups.map(f => svg`<g data-edit=${targets.get(f.id) ?? nothing}><rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="4" fill="#64748b" fill-opacity=".12"/>
-      <text x=${f.x+13} y=${f.y+15} font-size="10" font-weight="bold">${f.label}</text></g>`)}
+      <text x=${f.x+13} y=${f.y+15+10*g.extra} font-size=${10*g.scale} font-weight="bold">${f.label}</text></g>`)}
     ${g.paths.map(p => {
       const index=config && p.link ? config.connections.indexOf(p.link) : -1;
       const target=p.ink==='wan' ? 'wan' : index>=0 ? `connections/${index}` : nothing;
@@ -164,9 +164,9 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
       <rect x="-13" y="-13" width="26" height="26" rx="5" fill="transparent"/>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <circle cx="10" cy="-9" r="3" class=${`status-dot ${g.wan.online===undefined?'unknown':g.wan.online?'online':'offline'}`}/>
-      <text y="-16" font-size="10" text-anchor="middle">${internetLabel}</text>
+      <text y="-16" font-size=${10*g.scale} text-anchor="middle">${internetLabel}</text>
       ${g.wan.online===false ? nothing : [g.wanRates?.download,g.wanRates?.upload].map((r,i)=>r ?
-        svg`<text x=${g.wan!.middle-g.wan!.x} y=${i?-6:-19} font-size="10" text-anchor="middle">${i?'↑':'↓'} ${r.text}</text>` : nothing)}
-      <text x=${g.wan.middle-g.wan.x} y="16" style="fill:var(--infraboard-wan,#d97706)" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : nothing}
+        svg`<text x=${g.wan!.middle-g.wan!.x} y=${i?-6:-19-13*g.extra} font-size=${10*g.scale} text-anchor="middle">${i?'↑':'↓'} ${r.text}</text>` : nothing)}
+      <text x=${g.wan.middle-g.wan.x} y=${16+9*g.extra} style="fill:var(--infraboard-wan,#d97706)" font-size=${9*g.scale} text-anchor="middle">${g.wan.label}</text></g>` : nothing}
   </svg></ha-card>`;
 }

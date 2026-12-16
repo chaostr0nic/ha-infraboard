@@ -184,6 +184,7 @@ const integrations = {
     overkiz: 'Overkiz'
 };
 const defaultColors = { lan: '#3788d8', poe: '#facc15', wlan: '#8995a5', wan: '#d97706', online: '#42e58b', offline: '#ff6363', unknown: '#8995a5' };
+const fontScaleRange = { min: 80, max: 150, step: 5, initial: 100 };
 function fields(input, path, keys) {
     const obj = object(input, path);
     for (const key of Object.keys(obj))
@@ -286,7 +287,11 @@ function parseCard(input) {
         fail('schema', 'InfraBoard 0.9 requires schema: 2 and a central devices list. Convert 0.8 views manually; see README.');
     const c = fields(raw, 'config', 'type schema devices general appearance local global grid_options layout_options visibility card_mod view_layout');
     const general = fields(c.general ?? {}, 'general', 'default_view language animations');
-    const a = fields(c.appearance ?? {}, 'appearance', 'colors show_address show_connections show_offline_wlan');
+    const a = fields(c.appearance ?? {}, 'appearance', 'colors font_scale show_address show_connections show_offline_wlan');
+    const { min, max, step, initial } = fontScaleRange;
+    const percent = a.font_scale ?? initial;
+    if (typeof percent !== 'number' || percent < min || percent > max || percent % step !== 0)
+        fail('appearance.font_scale', `expected ${min}-${max} in steps of ${step}`);
     const colors = fields(a.colors ?? {}, 'colors', Object.keys(defaultColors).join(' '));
     for (const [key, v] of Object.entries(colors))
         if (!/^#[a-f0-9]{6}$/i.test(text(v, key)))
@@ -424,7 +429,7 @@ function parseCard(input) {
         return { source, target, name: optional(v.name, p + '.name') ?? 'VPN', status: status(v.status, p + '.status') };
     });
     return { devices, colors, defaultView: choice(general.default_view ?? 'local', 'default_view', ['local', 'table', 'global']),
-        animations: flag(general.animations, 'animations', true),
+        animations: flag(general.animations, 'animations', true), fontScale: percent / 100,
         offline: flag(a.show_offline_wlan, 'show_offline_wlan'), global: { name: optional(global.name, 'global.name') ?? 'Global', home: { enabled, name: optional(home.name, 'home.name') ?? 'Home' }, connections: vpn },
         local: { title: optional(l.name, 'local.name') ?? 'HOME NETWORK', subnet: optional(l.subnet, 'subnet'), floors, groups, connections, wan,
             roof: counters.filter(key => flag(roof[key], 'roof.' + key)), lan_width: width('lan_width'), wlan_width: width('wlan_width'),
@@ -1373,32 +1378,38 @@ function dockerGroups(containers) {
     return result.sort((a, b) => compare.compare(a.name, b.name));
 }
 
-const metricLineHeight = 15;
-const textContext = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
-function labelWidth(text, bold) {
-    if (!textContext)
-        return text.length * (bold ? 8 : 7);
-    textContext.font = bold ? 'bold 13px Arial' : '12px Arial';
-    return Math.ceil(textContext.measureText(text).width);
+const context = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+function textWidth(text, size, bold = false) {
+    if (!context)
+        return Math.ceil(text.length * size * (bold ? .62 : .59));
+    context.font = `${bold ? 'bold ' : ''}${size}px Arial`;
+    return Math.ceil(context.measureText(text).width);
 }
-// Pack complete readings first. Only split text if one reading exceeds a full line.
-function wrapMetrics(readings, available) {
+function textLines(text, width, size, bold = false) {
+    if (textWidth(text, size, bold) <= width)
+        return [text];
     const lines = [];
-    const separator = readings.length > 1 ? labelWidth('·', false) + 8 : 0;
+    let part = '';
+    for (const char of text) {
+        if (part && textWidth(part + char, size, bold) > width) {
+            lines.push(part);
+            part = '';
+        }
+        part += char;
+    }
+    lines.push(part);
+    return lines;
+}
+
+// Pack complete readings first. Only split text if one reading exceeds a full line.
+function wrapMetrics(readings, available, size) {
+    const lines = [];
+    const separator = readings.length > 1 ? textWidth('·', size) + 8 : 0;
     let used = 0;
     for (const reading of readings) {
-        const width = labelWidth(reading.text, false);
+        const width = textWidth(reading.text, size);
         if (width > available) {
-            const parts = [];
-            let part = '';
-            for (const char of reading.text) {
-                if (part && labelWidth(part + char, false) > available) {
-                    parts.push(part);
-                    part = '';
-                }
-                part += char;
-            }
-            parts.push(part);
+            const parts = textLines(reading.text, available, size);
             lines.push([{ ...reading, text: parts.join('\n') }]);
             used = available;
         }
@@ -1414,6 +1425,8 @@ function wrapMetrics(readings, available) {
     return lines;
 }
 function layout(model, availableWidth = 0) {
+    const scale = model.config.fontScale, metricLineHeight = Math.ceil(15 * scale);
+    const extra = Math.max(0, scale - 1);
     const rows = new Map();
     const floors = [], groups = [];
     const paths = [];
@@ -1477,13 +1490,13 @@ function layout(model, availableWidth = 0) {
         const textInset = style === 'child' ? 23 : style === 'rack' ? 30 : 35;
         const rightInset = 20;
         const available = Math.max(12, w - textInset - rightInset);
-        const addressWidth = address ? labelWidth(address, false) : 0;
-        const stackedAddress = Boolean(address && available - addressWidth - 4 < 38);
+        const addressWidth = address ? textWidth(address, 12 * scale) : 0;
+        const stackedAddress = Boolean(address && available - addressWidth - 4 < 38 * scale);
         const nameSpace = !address || stackedAddress ? available : available - addressWidth - 4;
-        const headerLines = Math.max(1, Math.ceil(labelWidth(device.name, true) / nameSpace))
-            + (stackedAddress ? Math.ceil(addressWidth / available) : 0);
-        headerHeight += (headerLines - 1) * 17;
-        const metricLines = wrapMetrics(device.readings, available);
+        const headerLines = textLines(device.name, nameSpace, 13 * scale, true).length
+            + (stackedAddress && address ? textLines(address, available, 12 * scale).length : 0);
+        headerHeight += Math.ceil(17 * extra) + (headerLines - 1) * Math.ceil(17 * scale);
+        const metricLines = wrapMetrics(device.readings, available, 12 * scale);
         const lineCount = metricLines.reduce((count, line) => count + line[0].text.split('\n').length, 0);
         const h = headerHeight + (lineCount ? lineCount * metricLineHeight + 7 : 0);
         rows.set(device.id, { device, x, y, w, h, style, metricLines, headerHeight, stackedAddress, address, textInset, rightInset });
@@ -1512,7 +1525,7 @@ function layout(model, availableWidth = 0) {
     function group(id, label, x, top, right) {
         const frame = { id, x, y: top, w: right - x, h: 0, label };
         groups.push(frame);
-        let y = top + 22;
+        let y = top + 22 + 12 * extra;
         const members = sorted(children(id));
         const laneCount = connections.filter(c => members.some(d => d.id === c.source) && members.some(d => d.id === c.target)).length;
         const rowEnd = right - 13 - Math.max(10, (laneCount - 1) * 5);
@@ -1527,11 +1540,11 @@ function layout(model, availableWidth = 0) {
         frame.h = y - top + 4;
         return frame;
     }
-    const roofHeight = model.roof.length ? 91 : 65;
+    const roofHeight = (model.roof.length ? 91 : 65) + 40 * extra;
     let top = roofHeight;
     const waves = [];
     for (const floor of model.floors) {
-        let y = top + 25, wirelessY = y;
+        let y = top + 25 + 14 * extra, wirelessY = y;
         const members = devices.filter(d => d.floor === floor.id && !d.parent);
         const placeWireless = (batch) => {
             const clients = sorted(batch, 'name');
@@ -1643,7 +1656,7 @@ function layout(model, availableWidth = 0) {
     }
     const wan = router && model.wan ? routeWan(router, model.wan.label) : undefined;
     return { width, height: top + 8, labelX: left - 4, title: model.title, floors, groups, rows: [...rows.values()],
-        roofHeight, roof: model.roof, counts: model.counts, traffic: model.traffic, wanRates: model.wanRates,
+        scale, extra, metricLineHeight, roofHeight, roof: model.roof, counts: model.counts, traffic: model.traffic, wanRates: model.wanRates,
         measured: !!(model.wan?.download || model.wan?.upload),
         showAddress: model.show_address, subnet: model.show_subnet ? model.subnet : undefined,
         paths: model.show_connections ? paths : [], waves: model.show_connections ? waves : [], wan: model.show_connections ? wan : undefined };
@@ -1687,15 +1700,15 @@ const styles = i$7 `
   @media (prefers-reduced-motion:no-preference) {
     .scene[data-animate] .status-dot.warning { animation:ib-warning 1s ease-in-out infinite; }
   }
-  .device-lines { font:13px/1.2 Arial,sans-serif; color:var(--primary-text-color); }
+  .device-lines { font:calc(13px * var(--ib-font-scale))/1.2 Arial,sans-serif; color:var(--primary-text-color); }
   .device-header,.metric-line { display:flex; align-items:center; gap:4px; white-space:nowrap; }
   .device-header strong,.device-header span { white-space:normal; word-break:break-all; }
-  .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:12px; }
+  .device-header span { margin-inline-start:auto; flex-shrink:0; max-width:100%; font-size:calc(12px * var(--ib-font-scale)); }
   .device-header.stacked { flex-direction:column; align-items:stretch; justify-content:center; gap:1px; }
   .device-header.stacked span { text-align:right; }
   .metric-line,.device-header span { color:var(--secondary-text-color,#8995a5); }
-  .metric-line { font-size:12px; }
-  .roof-count { display:flex; align-items:center; justify-content:center; gap:4px; height:100%; font-size:10px; white-space:nowrap; }
+  .metric-line { font-size:calc(12px * var(--ib-font-scale)); }
+  .roof-count { display:flex; align-items:center; justify-content:center; gap:4px; height:100%; font-size:calc(10px * var(--ib-font-scale)); white-space:nowrap; }
   .roof-count ha-icon { --mdc-icon-size:14px; line-height:14px; }
   .roof-count i { width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 .6px #10182070; }
   .roof-count .online { background:var(--infraboard-online,#42e58b); }
@@ -1743,7 +1756,7 @@ function renderRow(r, g, target) {
     <foreignObject x=${textX} y=${y} width=${Math.max(1, x + w$1 - textX - inset)} height=${h}>
       ${b `<div class="device-lines" title=${d.hostname ?? d.id}><div class=${r.stackedAddress ? 'device-header stacked' : 'device-header'} style=${`height:${r.headerHeight}px`}>
         <strong>${d.name}</strong>${r.address ? b `<span>${r.address}</span>` : A}
-      </div>${r.metricLines.map(line => b `<div class="metric-line" style=${`line-height:${metricLineHeight}px`}>
+      </div>${r.metricLines.map(line => b `<div class="metric-line" style=${`line-height:${g.metricLineHeight}px`}>
         ${line.map((m, i) => b `${i ? b `<span aria-hidden="true">·</span>` : A}
           <button type="button" data-metric=${m.key} @click=${(e) => m.entity && e.currentTarget?.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: m.entity }, bubbles: true, composed: true }))}>${m.text}</button>`)}
       </div>`)}</div>`}
@@ -1772,11 +1785,11 @@ function diagram(g, internetLabel = 'Internet', animations = true, config) {
         wan: g.wan?.online === false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };
     return b `<ha-card><svg class=${animations ? 'animated' : ''} viewBox=${`0 0 ${g.width} ${g.height}`} role="group" aria-label=${g.title}>
     <g data-edit="settings"><path d=${`M5 ${g.roofHeight} L${g.width / 2} 5 L${g.width - 5} ${g.roofHeight} Z`} fill="transparent" stroke="#64748b"/>
-    <text x=${g.width / 2} y=${g.subnet ? 40 : 46} font-size="13" font-weight="bold" text-anchor="middle">${g.title}</text>
-    ${g.subnet ? w `<text class="secondary" x=${g.width / 2} y="56" font-size="10" text-anchor="middle">${g.subnet}</text>` : A}
+    <text x=${g.width / 2} y=${(g.subnet ? 40 : 46) + 20 * g.extra} font-size=${13 * g.scale} font-weight="bold" text-anchor="middle">${g.title}</text>
+    ${g.subnet ? w `<text class="secondary" x=${g.width / 2} y=${56 + 34 * g.extra} font-size=${10 * g.scale} text-anchor="middle">${g.subnet}</text>` : A}
     ${g.roof.map((key, i) => {
-        const step = Math.min(80, (g.width - 85) / g.roof.length);
-        return w `<foreignObject x=${g.width / 2 + (i - g.roof.length / 2) * step} y="64" width=${step} height="20">
+        const step = Math.min(80 * (1 + g.extra), (g.width - 85) / g.roof.length);
+        return w `<foreignObject x=${g.width / 2 + (i - g.roof.length / 2) * step} y=${g.roofHeight - 27} width=${step} height="20">
         ${b `<div class="roof-count">${key === 'online' || key === 'offline' ? b `<i class=${key}></i>` :
             b `<ha-icon .icon=${roofIcons[key]}></ha-icon>`}${roofLabels[key]} ${g.counts[key]}</div>`}
       </foreignObject>`;
@@ -1784,9 +1797,9 @@ function diagram(g, internetLabel = 'Internet', animations = true, config) {
     </g>
     ${g.floors.map((f, i) => w `<g data-edit=${config?.floors[i] ? `floors/${i}` : A}>
       <rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} fill="#64748b" fill-opacity=".04"/>
-      <text x=${g.labelX} y=${f.y + 18} font-size="12" font-weight="bold">${f.label}</text></g>`)}
+      <text x=${g.labelX} y=${f.y + 18 + 12 * g.extra} font-size=${12 * g.scale} font-weight="bold">${f.label}</text></g>`)}
     ${g.groups.map(f => w `<g data-edit=${targets.get(f.id) ?? A}><rect class="frame" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="4" fill="#64748b" fill-opacity=".12"/>
-      <text x=${f.x + 13} y=${f.y + 15} font-size="10" font-weight="bold">${f.label}</text></g>`)}
+      <text x=${f.x + 13} y=${f.y + 15 + 10 * g.extra} font-size=${10 * g.scale} font-weight="bold">${f.label}</text></g>`)}
     ${g.paths.map(p => {
         const index = config && p.link ? config.connections.indexOf(p.link) : -1;
         const target = p.ink === 'wan' ? 'wan' : index >= 0 ? `connections/${index}` : A;
@@ -1811,10 +1824,10 @@ function diagram(g, internetLabel = 'Internet', animations = true, config) {
       <rect x="-13" y="-13" width="26" height="26" rx="5" fill="transparent"/>
       <g fill="none" stroke="var(--infraboard-wan,#d97706)" stroke-width="1.4"><circle r="11"/><ellipse rx="5" ry="11"/><path d="M-11 0 H11 M-9 -6 H9 M-9 6 H9"/></g>
       <circle cx="10" cy="-9" r="3" class=${`status-dot ${g.wan.online === undefined ? 'unknown' : g.wan.online ? 'online' : 'offline'}`}/>
-      <text y="-16" font-size="10" text-anchor="middle">${internetLabel}</text>
+      <text y="-16" font-size=${10 * g.scale} text-anchor="middle">${internetLabel}</text>
       ${g.wan.online === false ? A : [g.wanRates?.download, g.wanRates?.upload].map((r, i) => r ?
-        w `<text x=${g.wan.middle - g.wan.x} y=${i ? -6 : -19} font-size="10" text-anchor="middle">${i ? '↑' : '↓'} ${r.text}</text>` : A)}
-      <text x=${g.wan.middle - g.wan.x} y="16" style="fill:var(--infraboard-wan,#d97706)" font-size="9" text-anchor="middle">${g.wan.label}</text></g>` : A}
+        w `<text x=${g.wan.middle - g.wan.x} y=${i ? -6 : -19 - 13 * g.extra} font-size=${10 * g.scale} text-anchor="middle">${i ? '↑' : '↓'} ${r.text}</text>` : A)}
+      <text x=${g.wan.middle - g.wan.x} y=${16 + 9 * g.extra} style="fill:var(--infraboard-wan,#d97706)" font-size=${9 * g.scale} text-anchor="middle">${g.wan.label}</text></g>` : A}
   </svg></ha-card>`;
 }
 
@@ -1905,30 +1918,43 @@ function resolveTopology(model, t = (key) => key) {
     const vpns = connections.map(v => ({ name: v.name, source: v.source === 'home' ? home.name : model.byId.get(v.source).name,
         target: model.byId.get(v.target).name, from: v.source === 'home' ? 'home' : `device/${v.source}`, to: `device/${v.target}`,
         online: mapped(v.status && reg.bind(v.status), reg.ha.states) }));
-    return { homes, servers, mobiles, unknown, vpns, title: config.global.name, showConnections: model.show_connections };
+    return { homes, servers, mobiles, unknown, vpns, title: config.global.name, showConnections: model.show_connections, scale: config.fontScale };
 }
 
-function panel(n, x, y, w$1, house = false) {
+function panel(n, x, y, w$1, scale, house = false) {
     const top = y + (house ? 36 : 0);
-    let cursor = top + 28;
+    const extra = Math.max(0, scale - 1);
+    const titleWidth = Math.max(12, w$1 - 48 - (n.count ? textWidth(n.count, 10 * scale) + 6 : 0));
+    const title = textLines(n.name, titleWidth, 12 * scale, true);
+    const titleY = top - y + 17 + 8 * extra;
+    let cursor = top + 28 + 10 * extra + (title.length - 1) * 15 * scale;
     const ipTop = cursor;
-    if (n.externalIp)
-        cursor += 30;
+    const external = n.externalIp ? textLines(n.externalIp, w$1 - 24, 10 * scale, true) : [];
+    if (external.length)
+        cursor += (30 + (external.length - 1) * 14) * scale;
     const labels = n.labels.map((line, i) => {
-        const baseline = cursor + 8;
-        cursor += 14;
         const key = n.metricKeys?.[i - n.labels.length + n.metricKeys.length];
-        return w `<text class="secondary" data-metric=${key ?? A} x="12" y=${baseline - y}>${line}</text>`;
+        return textLines(line, w$1 - 24, 10 * scale).map(part => {
+            const baseline = cursor + 8 * scale;
+            cursor += 14 * scale;
+            return w `<text class="secondary" data-metric=${key ?? A} x="12" y=${baseline - y}>${part}</text>`;
+        });
     });
-    const summaryTop = cursor;
-    cursor += Math.ceil(n.summary.length / 2) * 21;
+    const summary = [];
+    for (let i = 0; i < n.summary.length; i += 2) {
+        const pair = n.summary.slice(i, i + 2).map(s => textLines(`• ${s}`, w$1 / 2 - 12, 10 * scale));
+        const baseline = cursor - y + 13 * scale;
+        summary.push(pair.map((lines, col) => lines.map((part, j) => w `<text x=${10 + col * w$1 / 2}
+      y=${baseline + j * 13 * scale}>${part}</text>`)));
+        cursor += (8 + 13 * Math.max(...pair.map(lines => lines.length))) * scale;
+    }
     const subnetTop = cursor;
     if (n.subnet)
-        cursor += 21;
+        cursor += 21 * scale;
     const childrenTop = cursor;
     const contents = n.children.map(child => {
         const inset = Math.min(10, Math.max(0, (w$1 - 100) / 2));
-        const block = panel(child, inset, cursor - y, w$1 - 2 * inset);
+        const block = panel(child, inset, cursor - y, w$1 - 2 * inset, scale);
         const branch = w `<path d=${`M${inset / 2} ${childrenTop - y} V${cursor - y + 16} H${inset}`}
       fill="none" stroke="var(--infraboard-wlan,#8995a5)" stroke-width="1"/>`;
         cursor = y + block.bottom + 5;
@@ -1943,15 +1969,14 @@ function panel(n, x, y, w$1, house = false) {
       <foreignObject x="10" y=${top - y + 6} width="16" height="16">
         ${b `<ha-icon style="--mdc-icon-size:16px" .icon=${n.icon}></ha-icon>`}
       </foreignObject>
-      <svg x="32" y=${top - y} width=${w$1 - 48 - (n.count ? n.count.length * 6 + 5 : 0)} height="25"><text y="17" font-size="12" font-weight="bold">${n.name}</text></svg>
-      ${n.count ? w `<text class="secondary" x=${w$1 - 19} y=${top - y + 17} text-anchor="end">${n.count}</text>` : A}
+      ${title.map((line, i) => w `<text x="32" y=${titleY + i * 15 * scale} font-size=${12 * scale} font-weight="bold">${line}</text>`)}
+      ${n.count ? w `<text class="secondary" x=${w$1 - 19} y=${titleY} text-anchor="end">${n.count}</text>` : A}
       ${labels}
-      ${n.externalIp ? w `<text class="secondary" x="12" y=${ipTop - y + 6} font-size="9">EXTERNAL IP</text>
-        <text x="12" y=${ipTop - y + 22} font-weight="bold">${n.externalIp}</text>` : A}
-      ${n.summary.map((s, i) => w `<svg x=${10 + (i % 2) * (w$1 / 2)} y=${summaryTop - y + Math.floor(i / 2) * 21}
-        width=${w$1 / 2 - 12} height="20"><text y="13">• ${s}</text></svg>`)}
-      ${n.subnet ? w `<rect x="10" y=${subnetTop - y} width=${w$1 - 20} height="18" rx="4" fill="var(--infraboard-lan,#3788d8)" fill-opacity=".09"/>
-        <text x=${w$1 / 2} y=${subnetTop - y + 13} text-anchor="middle">${n.subnet}</text>` : A}
+      ${n.externalIp ? w `<text class="secondary" x="12" y=${ipTop - y + 6 * scale} font-size=${9 * scale}>EXTERNAL IP</text>
+        ${external.map((line, i) => w `<text x="12" y=${ipTop - y + (22 + 14 * i) * scale} font-weight="bold">${line}</text>`)}` : A}
+      ${summary}
+      ${n.subnet ? w `<rect x="10" y=${subnetTop - y} width=${w$1 - 20} height=${18 * scale} rx="4" fill="var(--infraboard-lan,#3788d8)" fill-opacity=".09"/>
+        <text x=${w$1 / 2} y=${subnetTop - y + 13 * scale} text-anchor="middle">${n.subnet}</text>` : A}
       ${!n.target ? A : w `<circle cx=${w$1 - 10} cy=${top - y + 12} r="4" class=${`status-dot ${n.status ?? statusOf(n.online)}`}><title>${n.status ?? statusOf(n.online)}</title></circle>`}
     </g>${contents}
   </svg>` };
@@ -1959,11 +1984,18 @@ function panel(n, x, y, w$1, house = false) {
 function topologyDiagram(scene, internetLabel = 'Internet', t = (key) => key) {
     const blocks = [], cables = [];
     const ports = new Map();
-    const offset = scene.vpns.length * 20;
+    const { scale } = scene;
+    let offset = 0;
+    const vpns = scene.vpns.map(vpn => {
+        const lines = textLines(`${vpn.name} · ${vpn.source} → ${vpn.target}`, 204, 10 * scale);
+        const y = 63 + offset, height = (18 + (lines.length - 1) * 13) * scale;
+        offset += height + 2 * scale;
+        return { vpn, lines, y, height };
+    });
     function column(nodes, x, top, house) {
         let y = top;
         for (const [i, n] of nodes.entries()) {
-            const block = panel(n, x, y, 204, house);
+            const block = panel(n, x, y, 204, scale, house);
             if (n.target)
                 ports.set(n.target, y + (house ? 60 : 28));
             blocks.push(block.graphic);
@@ -1981,31 +2013,31 @@ function topologyDiagram(scene, internetLabel = 'Internet', t = (key) => key) {
         for (const device of children) {
             const side = ends[0] <= ends[1] ? 0 : 1, x = side ? 268 : 8;
             if (!labelled.has(side)) {
-                blocks.push(w `<text class="secondary" x=${x + 4} y=${ends[side] + 12} font-size="10">${t(children === scene.mobiles ? 'Mobile devices · away' : 'Location unknown')}</text>`);
-                ends[side] += 18;
+                blocks.push(w `<text class="secondary" x=${x + 4} y=${ends[side] + 12 * scale}>${t(children === scene.mobiles ? 'Mobile devices · away' : 'Location unknown')}</text>`);
+                ends[side] += 18 * scale;
                 labelled.add(side);
             }
-            const block = panel(device, x, ends[side], 204);
+            const block = panel(device, x, ends[side], 204, scale);
             blocks.push(block.graphic);
             ends[side] = block.bottom + 10;
         }
     }
     const bottom = Math.max(...ends);
-    return { width: 480, height: bottom, content: b `<ha-card><svg viewBox=${`0 0 480 ${bottom}`} role="group" aria-label=${scene.title} font-size="10">
+    return { width: 480, height: bottom, content: b `<ha-card><svg viewBox=${`0 0 480 ${bottom}`} role="group" aria-label=${scene.title} font-size=${10 * scale}>
     ${scene.showConnections ? cables.map(d => w `<path d=${d} fill="none" stroke="var(--infraboard-lan,#3788d8)" stroke-width="1.7" stroke-linejoin="round"/>`) : A}
     <g data-edit="appearance"><rect x="165" y="12" width="150" height="48" rx="4" class="frame" fill="#64748b" fill-opacity=".1"/>
     <foreignObject x="183" y="23" width="24" height="24">${b `<ha-icon .icon=${'mdi:web'}></ha-icon>`}</foreignObject>
-    <text x="215" y="34" font-size="12" font-weight="bold">${internetLabel}</text><text x="215" y="48" class="secondary">WAN</text>
+    <text x="215" y="33" font-size=${12 * scale} font-weight="bold">${internetLabel}</text><text x="215" y=${35 + 13 * scale} class="secondary">WAN</text>
     </g>${blocks}
-    ${(scene.showConnections ? scene.vpns : []).map((vpn, i) => {
+    ${(scene.showConnections ? vpns : []).map(({ vpn, lines, y, height }, i) => {
             const color = vpn.online === undefined ? '#8995a5' : vpn.online ? 'var(--infraboard-online,#42e58b)' : 'var(--infraboard-offline,#ff6363)';
             const lane = 218 + 18 * (i + 1) / (scene.vpns.length + 1);
             return w `<g data-edit=${`vpns/${i}`}>
         <title>${vpn.name}: ${vpn.source} → ${vpn.target}</title>
         <path d=${`M212 ${ports.get(vpn.from)} H${lane} V${ports.get(vpn.to)} H268`} fill="none" stroke=${color} stroke-dasharray="4 3" stroke-width="1.8"/>
-        <rect x="10" y=${63 + i * 20} width="220" height="18" rx="4" fill=${color} fill-opacity=".12"/>
-        <svg x="14" y=${63 + i * 20} width="210" height="18"><text y="13">${vpn.name} · ${vpn.source} → ${vpn.target}</text></svg>
-        ${vpn.online === undefined ? A : w `<circle cx="224" cy=${72 + i * 20} r="3" fill=${color}/>`}
+        <rect x="10" y=${y} width="220" height=${height} rx="4" fill=${color} fill-opacity=".12"/>
+        ${lines.map((line, j) => w `<text x="14" y=${y + (j + 1) * 13 * scale}>${line}</text>`)}
+        ${vpn.online === undefined ? A : w `<circle cx="224" cy=${y + height / 2} r="3" fill=${color}/>`}
       </g>`;
         })}</svg></ha-card>` };
 }
@@ -2021,26 +2053,26 @@ const networkStyles = i$7 `
   .network button,.network input,.network select {font:inherit;color:inherit;cursor:pointer;background:none;border:0}
   .tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;position:relative}
   .tools input[type=search],.tools select,.tools summary {box-sizing:border-box;border:1px solid var(--edge);
-    border-radius:8px;padding:8px;background:var(--surface);font-size:13px}
+    border-radius:8px;padding:8px;background:var(--surface);font-size:calc(13px * var(--ib-font-scale))}
   .tools input[type=search] {flex:1;min-width:100px;cursor:text}
   .tools summary {cursor:pointer;white-space:nowrap}
   .tools details[open] {flex-basis:100%}
   .columns {padding:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px;
-    max-height:25vh;overflow:auto;font-size:13px}
+    max-height:25vh;overflow:auto;font-size:calc(13px * var(--ib-font-scale))}
   .columns input {accent-color:var(--primary-color);vertical-align:middle}
   .columns button {color:var(--primary-color);padding:6px}
   .scroll {overflow:auto;min-height:0}
-  .network table {width:100%;font-size:13px;border-spacing:0;table-layout:fixed}
+  .network table {width:100%;font-size:calc(13px * var(--ib-font-scale));border-spacing:0;table-layout:fixed}
   .network th,.network td {box-sizing:border-box;text-align:start;padding:10px 8px;border-bottom:1px solid var(--edge);
     white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
   .network th {position:sticky;top:0;z-index:1;background:var(--card-background-color,#fff);color:var(--secondary-text-color);font-weight:600}
   .network th button {width:100%;text-align:start;padding:0;overflow:hidden;text-overflow:ellipsis}
   .network th[aria-sort]:not([aria-sort=none]) {color:var(--primary-color)}
   .network th.device {width:25%}
-  .network th.ip {width:142px}
-  .network th.mac {width:162px}
-  .network th.connection {width:116px}
-  .network td.ip,.network td.mac,.values dd.ip,.values dd.mac {font:12.5px ui-monospace,Consolas,monospace}
+  .network th.ip {width:calc(16px + 126px * var(--ib-font-scale))}
+  .network th.mac {width:calc(16px + 146px * var(--ib-font-scale))}
+  .network th.connection {width:calc(16px + 100px * var(--ib-font-scale))}
+  .network td.ip,.network td.mac,.values dd.ip,.values dd.mac {font:calc(12.5px * var(--ib-font-scale)) ui-monospace,Consolas,monospace}
   .network tr.entry {cursor:pointer}
   .network tr.entry:is(:hover,[data-selected],[data-open]) {background:var(--secondary-background-color,#8882)}
   .network .identity {display:flex;align-items:center;gap:7px;width:100%;padding:0;--mdc-icon-size:17px}
@@ -2048,14 +2080,14 @@ const networkStyles = i$7 `
   .identity svg,.identity ha-icon {flex:none}
   .network .values {white-space:normal;padding:12px 20px}
   .values dl {margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:12px}
-  .values dt {color:var(--secondary-text-color);font-size:12px}
+  .values dt {color:var(--secondary-text-color);font-size:calc(12px * var(--ib-font-scale))}
   .values dd {margin:3px 0;overflow-wrap:anywhere;width:auto}
   .values p {margin:8px 0 0;overflow-wrap:anywhere}
   @container(max-width:850px){.network tr>.hostname {display:none}}
   @container(max-width:700px){.network tr>.ap {display:none}}
   @container(max-width:570px){.network tr>.floor {display:none}}
   @container(max-width:480px){.network tr>.connection {display:none}.network th.device {width:auto}
-    .tools{padding:8px;gap:5px}.tools input[type=search]{flex-basis:100%}.network th.ip{width:134px}}
+    .tools{padding:8px;gap:5px}.tools input[type=search]{flex-basis:100%}.network th.ip{width:calc(16px + 118px * var(--ib-font-scale))}}
   @container(max-width:900px){.network tr>:is(.mac,.type,.parent,.integration){display:none}}
 `;
 const headers = { device: 'Device', ip: 'IP address', hostname: 'Hostname', connection: 'Connection', ap: 'Access point',
@@ -2363,7 +2395,7 @@ function simplify(input, defaults = true, empty = true) {
                     continue;
             }
             else if (!defaults || !['automatic', 'auto_links', 'auto_place', 'manual_name', 'animations', 'show_connections', 'show_address', 'show_subnet', 'show_offline_wlan', 'enabled', 'invert', 'poe',
-                'default_view', 'lan_width', 'wlan_width', 'wlan_columns', 'max_wlan_columns', 'placement'].includes(k))
+                'default_view', 'font_scale', 'lan_width', 'wlan_width', 'wlan_columns', 'max_wlan_columns', 'placement'].includes(k))
                 continue;
             delete obj[k];
             try {
@@ -3274,6 +3306,7 @@ function suggestions(inventory) {
 }
 
 const german = {
+    Appearance: 'Darstellung', 'Font size': 'Schriftgröße',
     'Wi-Fi': 'WLAN', Cellular: 'Mobilfunk', Battery: 'Akku', Charging: 'Wird geladen',
     'Zoom in': 'Vergrößern', 'Zoom out': 'Verkleinern', 'Reset zoom': 'Zoom zurücksetzen',
     Fullscreen: 'Vollbild', 'Exit fullscreen': 'Vollbild verlassen',
@@ -3699,6 +3732,8 @@ class InfraBoardEditor extends i$4 {
     }
     general(c) {
         const { t, set } = c, g = record(this.data.general);
+        const { min, max, step, initial } = fontScaleRange;
+        const path = ['appearance', 'font_scale'], size = at(this.data, path) ?? initial;
         const rows = record(this.data.grid_options).rows;
         return b `${c.pick('Default view', str(g.default_view) || 'local', [['local', t('Local')], ['table', t('Table')], ['global', t('Global')]], x => set(['general', 'default_view'], x), false)}
       <label>${t('Card height in rows')}<input type="number" step="1" min="4" placeholder=${t('Automatic')}
@@ -3709,6 +3744,14 @@ class InfraBoardEditor extends i$4 {
         }}></label>
       <small>${t('Leave empty for automatic height')}</small>
       ${c.toggle(['general', 'animations'], 'Animations')}
+      <h3>${t('Appearance')}</h3>
+      <div class="width-slider">
+        <label><span>${t('Font size')} <span class="width-value">${size} %</span></span>
+          <input type="range" min=${min} max=${max} step=${step} .value=${str(size)}
+            aria-valuetext=${`${size} %`} @input=${(e) => set(path, e.target.valueAsNumber)}>
+        </label>
+        <button type="button" ?disabled=${size === initial} @click=${() => set(path)}>${t('Reset')}</button>
+      </div>
       ${c.toggle(['appearance', 'show_address'], 'Show addresses')}${c.toggle(['appearance', 'show_connections'], 'Show connections')}
       ${c.toggle(['appearance', 'show_offline_wlan'], 'Show offline WLAN devices', false)}
       <details><summary>${t('Colors')}</summary><div class="grid">${Object.entries(defaultColors).map(([k, v]) => {
@@ -4128,7 +4171,7 @@ class InfraBoardCard extends i$4 {
         this.ratio = scene ? scene.height / scene.width : Math.max(.4, m.devices.length * .09);
         const full = this.expanded || !!this.shadowRoot?.fullscreenElement;
         const fullLabel = t(full ? 'Exit fullscreen' : 'Fullscreen');
-        return b `<div class=${this.expanded ? 'board expanded' : 'board'} @fullscreenchange=${() => this.requestUpdate()}>
+        return b `<div class=${this.expanded ? 'board expanded' : 'board'} style=${`--ib-font-scale:${m.config.fontScale}`} @fullscreenchange=${() => this.requestUpdate()}>
     <nav @click=${(e) => e.stopPropagation()}>${['Local', 'Table', 'Global'].map(label => {
             const v = label.toLowerCase();
             return b `<button type="button" aria-pressed=${this.view === v} @click=${() => {

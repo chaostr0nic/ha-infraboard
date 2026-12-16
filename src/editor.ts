@@ -1,7 +1,7 @@
 import {LitElement,html,nothing,type TemplateResult} from 'lit';
 import {keyed} from 'lit/directives/keyed.js';
 import {repeat} from 'lit/directives/repeat.js';
-import {parseCard,defaultColors,integrations,type Domain} from './config/card.js';
+import {parseCard,defaultColors,fontScaleRange,integrations,type Domain} from './config/card.js';
 import {columnLimits,counters,deviceWidths} from './config/building.js';
 import {Registry,RegistryAccess,type HA} from './registry.js';
 import {resolve,type Resolved} from './state/resolve.js';
@@ -205,6 +205,8 @@ class InfraBoardEditor extends LitElement {
   }
   private general(c:Controls){
     const {t,set}=c,g=record(this.data.general);
+    const {min,max,step,initial}=fontScaleRange;
+    const path=['appearance','font_scale'],size=at(this.data,path)??initial;
     const rows=record(this.data.grid_options).rows;
     return html`${c.pick('Default view',str(g.default_view)||'local',[['local',t('Local')],['table',t('Table')],['global',t('Global')]],x=>set(['general','default_view'],x),false)}
       <label>${t('Card height in rows')}<input type="number" step="1" min="4" placeholder=${t('Automatic')}
@@ -214,6 +216,14 @@ class InfraBoardEditor extends LitElement {
         }}></label>
       <small>${t('Leave empty for automatic height')}</small>
       ${c.toggle(['general','animations'],'Animations')}
+      <h3>${t('Appearance')}</h3>
+      <div class="width-slider">
+        <label><span>${t('Font size')} <span class="width-value">${size} %</span></span>
+          <input type="range" min=${min} max=${max} step=${step} .value=${str(size)}
+            aria-valuetext=${`${size} %`} @input=${(e:Event)=>set(path,(e.target as HTMLInputElement).valueAsNumber)}>
+        </label>
+        <button type="button" ?disabled=${size===initial} @click=${()=>set(path)}>${t('Reset')}</button>
+      </div>
       ${c.toggle(['appearance','show_address'],'Show addresses')}${c.toggle(['appearance','show_connections'],'Show connections')}
       ${c.toggle(['appearance','show_offline_wlan'],'Show offline WLAN devices',false)}
       <details><summary>${t('Colors')}</summary><div class="grid">${Object.entries(defaultColors).map(([k,v])=>{
