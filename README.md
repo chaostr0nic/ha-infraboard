@@ -40,7 +40,7 @@ Complete examples: [static four-floor building](examples/home.yaml), [combined i
 
 ## Moving from 0.8.x
 
-- Replace `views` with `local`, `global` and a single `devices` list. Move the initial view to `general.default_view` (`local` or `global`).
+- Replace `views` with `local`, `global` and a single `devices` list. Move the initial view to `general.default_view` (`local`, `table` or `global`).
 - Merge old devices and clients by identity. Assign each a unique logical `id` and `type`. Use the same entry for both views instead of `from_view` or `from_device`. Do not copy integration peers into the inventory.
 - Move floor or rack references into `device.local.floor` or `device.local.group`. Use `parent` for logical nesting and `local.placement: parent` for guests. Rename floor `label` to `name`. Change connection endpoints from `source`/`target` to `from`/`to`.
 - Move static addresses, manual entity mappings and status lists under `overrides`. Move manual metrics into `metrics.custom`. `local.wan.router` references the logical router. Move WAN sources to that router's overrides and remove `inherit_status`.
@@ -59,11 +59,13 @@ Invalid paths, conflicting ports, broken references and cycles produce configura
 
 Since 0.9.2, `scope: local`, `scope: global` or `scope: both` controls where a device may be placed. Without `scope`, usage is inferred from the existing `local` and `global` blocks (Local if neither exists). For example, `{id: laptop, type: laptop, scope: both, local: {placement: automatic}}` follows the current AP in Local and is available for placement in Global. No schema 2 migration is needed.
 
-Local's table and diagram use the same visible devices. Switch views in the preview without changing the default dashboard view. Sort by column, filter or search, and select a row's name for details and diagnostics. The display menu saves browser preferences per user, dashboard path and building title. Reset restores YAML defaults. The gear uses the native editor for administrators on storage dashboards with a discoverable card path. Otherwise use HA's dashboard editor.
+**Local | Table | Global** are independent tabs. Local and Table share the same visible devices. Table sorts by numeric IP, with missing addresses last and names breaking ties. Local uses this order within each access point and for unassigned wireless clients. Click a heading to sort, filter or search, and expand a row for readings, diagnostics and fields hidden on narrow screens. **Columns** and display preferences are saved in the browser per user, dashboard path and building title. Switch views in the preview without changing the default dashboard view. The gear uses the native editor for administrators on storage dashboards with a discoverable card path. Otherwise use HA's dashboard editor.
 
 ## Device identity and cleanup
 
 New and imported devices use the FRITZ!Box Tools hostname as their local InfraBoard ID when available. Provisional IDs (`id_mode: generated`) can be replaced when a source is selected. Conflicts receive numeric suffixes. Established IDs stay stable during dashboard updates.
+
+Global-only devices skip automatic FRITZ!Box and UniFi tracker linking and AP discovery. IDs use a hostname reported by the selected integration when available. Explicit tracker sources remain accessible in manual overrides.
 
 Automatic names follow the device's primary integration, independently of source order. Examples include Alexa Devices for speakers, UniFi Network for APs, Proxmox VE for guests and Mobile App for phones. A hostname or ID provides the fallback. The device header is read-only. Edit or restore each field under **Manual overrides → Device identity**. Explicit editor choices are protected from cleanup by `id_mode: manual` and `manual_name: true`.
 
@@ -78,11 +80,11 @@ For existing configurations, open **General → CleanUp Config...**. Review indi
 | `fritz` | FRITZ!Box Tools tracker hostname, MAC, IP and presence. Router Internet status, DSL link, connection uptime, WAN rates and external IP. A private IPv4 address in the configuration URL can supply the router IP. |
 | `nut` | UPS operation, self-test, battery and runtime in minutes. Battery operation, discharging, low battery and replacement warnings support NUT flags and English display states. |
 | `proxmoxve` | HA Core node status, CPU/RAM percentages, VM/LXC selection and running state. |
-| `portainer` | [HA Core Portainer](https://www.home-assistant.io/integrations/portainer/) endpoints, stacks and containers. Host running/total counts, stack container count, container status, health and RAM percentage when available. |
+| `portainer` | [HA Core Portainer](https://www.home-assistant.io/integrations/portainer/) endpoints and containers. Host running/total counts, container status, health and RAM percentage when available. |
 | `overkiz` | Choose **TaHoma** (`tahoma`) and select the Overkiz gateway. The optional `tahoma.shutters` metric counts distinct connected roller shutter devices, not individual entities. Shutters are not imported as devices. A tracker or manual status mapping can supply gateway reachability. |
 | `unifi` | AP state, clients, tracker MAC, current AP and band. Use `role: wlan` on an actual WLAN device for SSID and total clients, `role: tracker` for tracker selection. |
 | `reolink` | Motion and connectivity if present. A registered Wi-Fi signal sensor, even if disabled, allows automatic UniFi linking. Without it the camera is treated as wired. Configure PoE explicitly. |
-| `asustor` | [kedube](https://github.com/kedube/ha-asustor-nas) volume free GB, volume and disk status. Storage health never determines network status. |
+| `asustor` | [kedube](https://github.com/kedube/ha-asustor-nas) volume free GB and volume status. Disk faults still trigger warnings; individual disk readings can be added manually. |
 | `alexa_devices` | Device name, playback and volume percent. Unique FRITZ!Box and UniFi trackers can link automatically. Idle is not offline. |
 | `technitiumdns` | [Atlas-Commons](https://github.com/Atlas-Commons/home-assistant-technitiumdns) Queries and Refused counters. |
 | `hassio` | Core update `installed_version`, not the available version. |
@@ -95,9 +97,11 @@ InfraBoard selects a unique enabled entity of the relevant type automatically. F
 
 ### Docker via Portainer
 
-Open **Devices → Import Docker stacks and containers** in Local, Global or Both. Choose an endpoint, check the desired items and apply the selection. Missing hosts and required stacks are added with the selected children. Choose a floor for a new local host; new global hosts start under external servers. Configured hosts and stacks appear in their own usage tab. Already imported items are excluded.
+Open **Devices → Import Docker containers** in Local, Global or Both. Choose an endpoint and select containers. Missing hosts are added automatically. Choose a floor for a new local host; new global hosts start under external servers. Configured hosts appear in their own usage tab. Already imported items are excluded.
 
-Select **Docker Host** (`docker`) or add a Portainer endpoint to a server. For a VM or LXC guest, choose **Application → Docker (Portainer)**. Place the host in Local, Global or both, then open its device editor and select **Import Docker devices**. Selecting a nested container also imports its stack. Open an existing stack to import additional containers. Children inherit the parent's placements and can be edited individually as **Docker Stack** (`docker-stack`) or **Docker Container** (`docker-container`). The existing `container` type remains available for Proxmox LXC.
+Alternatively, select **Docker Host** (`docker`) or add a Portainer endpoint to a server. For a VM or LXC guest, choose **Application → Docker (Portainer)**. Place the host, then select **Import Docker containers** in its editor. Children inherit the host's placements and remain individually editable as **Docker Container** (`docker-container`). The `container` type remains available for Proxmox LXC.
+
+Local and Global group two or more containers on the same host when their names share the same prefix before the first `-` or `_`. The group shows the prefix and combined status; children show the remaining name. Singletons and table rows keep full names. No stack configuration is needed. Older nested stack imports remain readable without rewriting YAML.
 
 InfraBoard reads the HA device hierarchy and existing states only. Restarting or unhealthy running containers show a warning, paused and stopped containers show offline, and missing status is unknown. The legacy `global.containers` list is independent; avoid listing the same containers twice.
 
@@ -136,6 +140,8 @@ Use `local: {placement: automatic, connection: wlan}` to follow `ap_mac`, option
 Since 0.9.4, locally eligible speakers, phones, Wi-Fi cameras and clients or laptops with WLAN evidence can follow the AP without an explicit placement. Removing a local placement sets `auto_place: false` to keep it unplaced. Desktops always use LAN and skip automatic UniFi linking. Explicit integration sources remain available.
 
 In Global, away devices occupy free space outside Home, below the shorter column. Unknown locations are shown separately. Phones and Mobile App devices placed in Home also follow presence, as do laptops with a presence mapping. WLAN connectivity alone does not determine location.
+
+Select the phone's **Mobile App** device to show its HA zone in Global and the editor. The tracker state is matched against HA zone names. Outside a recognized zone the label is Away; unavailable location data shows Unknown. Addresses and coordinates are not displayed.
 
 ## Development
 

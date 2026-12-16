@@ -36,7 +36,6 @@ class InfraBoardEditor extends LitElement {
   private search='';
   private error='';
   private board=new PlacementBoard(()=>this.requestUpdate());
-  private table=false;
   private initialized=false;
   private returnPage='';
   private model?:Resolved;
@@ -68,12 +67,12 @@ class InfraBoardEditor extends LitElement {
     if(this.isConnected)this.registry.update(this.ha,items(this.data.devices).flatMap(d=>items(record(d).sources).map(s=>str(record(s).device_id))).filter(Boolean));
   }
   private publish(){
-    this.bridge?.publish({view:this.view,target:this.target,table:this.table});
+    this.bridge?.publish({view:this.view,target:this.target});
   }
   private open(s:Selection){
     this.view=s.view;
     if(!s.target){
-      this.table=!!s.table;this.target='';this.publish();return;
+      this.target='';this.publish();return;
     }
     const device=s.target.startsWith('device/');
     this.go(device?'Devices':s.target==='appearance'?'General':s.view==='global'?'Global':'Local',
@@ -101,7 +100,7 @@ class InfraBoardEditor extends LitElement {
     if(i>=0){
       const d=record(items(this.data.devices)[i]);
       this.tab=scope(d);
-      if(this.tab!=='Both')this.view=this.tab.toLowerCase();
+      if(this.tab!=='Both'&&!(this.view==='table'&&this.tab==='Local'))this.view=this.tab.toLowerCase();
       target=`device/${d.id}`;
     }
     this.target=target;this.publish();this.requestUpdate();
@@ -123,7 +122,7 @@ class InfraBoardEditor extends LitElement {
       let replacement=str(value).trim();
       if(replacement)d.id_mode='manual';
       else{
-        const host=this.model?.byId.get(id)?.fritzHostname;
+        const host=this.model?.byId.get(id)?.identityHostname;
         if(host){
           replacement=allocateIds(next,new Map([[id,host]])).get(id)??id;
           delete d.id_mode;
@@ -174,8 +173,8 @@ class InfraBoardEditor extends LitElement {
     for(const id of this.pendingIds){
       const live=model.byId.get(id);
       if(live?.config.id_mode!=='generated'){this.pendingIds.delete(id);continue;}
-      if(!live.fritzHostname)continue;
-      requested.set(id,live.fritzHostname);
+      if(!live.identityHostname)continue;
+      requested.set(id,live.identityHostname);
       delete record(items(next.devices)[model.inventory.indexOf(live)]).id_mode;
       this.pendingIds.delete(id);
     }
@@ -189,7 +188,7 @@ class InfraBoardEditor extends LitElement {
   }
   protected updated(){
     if(!this.model||this.error||this.cleanup||!this.pendingIds.size)return;
-    if([...this.pendingIds].some(id=>this.model?.byId.get(id)?.fritzHostname)){
+    if([...this.pendingIds].some(id=>this.model?.byId.get(id)?.identityHostname)){
       const next=structuredClone(this.data);
       if(this.assignIds(next,this.model))this.commit(next);
     }
@@ -207,7 +206,7 @@ class InfraBoardEditor extends LitElement {
   private general(c:Controls){
     const {t,set}=c,g=record(this.data.general);
     const rows=record(this.data.grid_options).rows;
-    return html`${c.pick('Default view',str(g.default_view)||'local',[['local',t('Local')],['global',t('Global')]],x=>set(['general','default_view'],x),false)}
+    return html`${c.pick('Default view',str(g.default_view)||'local',[['local',t('Local')],['table',t('Table')],['global',t('Global')]],x=>set(['general','default_view'],x),false)}
       <label>${t('Card height in rows')}<input type="number" step="1" min="4" placeholder=${t('Automatic')}
         .value=${typeof rows==='number'?String(rows):''} @change=${(e:Event)=>{
           const el=e.target as HTMLInputElement;

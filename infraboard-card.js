@@ -417,7 +417,7 @@ function parseCard(input) {
             fail(p, 'expected home or location → global server');
         return { source, target, name: optional(v.name, p + '.name') ?? 'VPN', status: status(v.status, p + '.status') };
     });
-    return { devices, colors, defaultView: choice(general.default_view ?? 'local', 'default_view', ['local', 'global']),
+    return { devices, colors, defaultView: choice(general.default_view ?? 'local', 'default_view', ['local', 'table', 'global']),
         animations: flag(general.animations, 'animations', true),
         offline: flag(a.show_offline_wlan, 'show_offline_wlan'), global: { name: optional(global.name, 'global.name') ?? 'Global', home: { enabled, name: optional(home.name, 'home.name') ?? 'Home' }, connections: vpn },
         local: { title: optional(l.name, 'local.name') ?? 'HOME NETWORK', subnet: optional(l.subnet, 'subnet'), floors, groups, connections, wan,
@@ -874,16 +874,20 @@ const adapters = {
         const items = [...c.entries, ...children.flatMap(d => c.reg.entries(d.id, 'asustor'))];
         for (const [key, label] of [['volume_free', 'Free'], ['volume_status', 'Volume'], ['disk_status', 'HDD']]) {
             const matches = items.filter(e => keyOf(e) === key && domainOf(e) === 'sensor');
-            if (!matches.length)
+            if (!matches.length && key !== 'disk_status')
                 c.warn(`${key}: missing`);
             matches.forEach((e, i) => {
                 if (e.disabled_by) {
-                    c.warn(`${e.entity_id}: disabled`);
+                    if (key !== 'disk_status')
+                        c.warn(`${e.entity_id}: disabled`);
                     return;
                 }
+                c.out.dependencies.add(e.entity_id);
                 if (key !== 'volume_free' && /\b(degraded|failed|failing|failure|error|critical|faulty|unhealthy|abnormal|crashed)\b/i.test(c.read(e) ?? ''))
                     c.out.warning = true;
-                c.metric(`nas.${key}.${stable(e)}`, matches.length > 1 ? `${label} ${i + 1}` : label, e, key === 'volume_free' ? 'gb' : undefined);
+                const metric = `nas.${key}.${stable(e)}`;
+                if (key !== 'disk_status' || c.config.metrics.overrides[metric])
+                    c.metric(metric, matches.length > 1 ? `${label} ${i + 1}` : label, e, key === 'volume_free' ? 'gb' : undefined);
             });
         }
     },
@@ -943,7 +947,7 @@ const preferredName = {
 function discover(config, reg) {
     const out = { metrics: [], warnings: [], links: [], dependencies: new Set() };
     const sources = [...config.sources];
-    if (config.auto_links && sources.length) {
+    if (config.scope !== 'global' && config.auto_links && sources.length) {
         for (const integration of ['fritz', 'unifi']) {
             if (integration === 'unifi' && (config.type === 'desktop' || sources.some(s => s.integration === 'reolink' &&
                 !hasWifi(reg.entries(s.device_id, 'reolink')))))
@@ -1119,15 +1123,18 @@ function bandText(raw) {
         return '6 GHz';
 }
 
-function resolveDevice(d, reg, link) {
+function resolveDevice(d, reg, link, zones) {
     const out = discover(d, reg), o = d.overrides, states = reg.ha.states;
     const read = (s) => s ? value(reg.bind(s), states) : undefined;
     const status = (s) => mapped(reg.bind(s), states);
     const attr = (entity, attribute) => entity ? value({ entity, attribute }, states) : undefined;
     const network = (key) => attr(out.fritz, key) ?? attr(out.unifi, key);
     const ip = o.ip ?? (o.ip_entity ? read(o.ip_entity) : network('ip') ?? out.localIp);
-    const fritzHostname = [attr(out.fritz, 'host_name'), attr(out.fritz, 'hostname'), out.hostname].find(name => name && /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(name) && !ipv4(name) && !/^(unknown|unavailable)$/i.test(name));
-    const hostname = o.hostname ?? (o.hostname_entity ? read(o.hostname_entity) : fritzHostname ?? attr(out.unifi, 'host_name'));
+    const candidates = d.scope === 'global' ? d.sources.filter(s => !['fritz', 'unifi'].includes(s.integration))
+        .flatMap(s => reg.entries(s.device_id, s.integration).flatMap(e => [attr(e.entity_id, 'hostname'), attr(e.entity_id, 'host_name')])) :
+        [attr(out.fritz, 'host_name'), attr(out.fritz, 'hostname'), out.hostname];
+    const identityHostname = candidates.find(name => name && /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(name) && !ipv4(name) && !/^(unknown|unavailable)$/i.test(name));
+    const hostname = o.hostname ?? (o.hostname_entity ? read(o.hostname_entity) : identityHostname ?? attr(out.fritz, 'host_name') ?? attr(out.unifi, 'host_name'));
     const automaticName = out.name ?? hostname;
     const mac = o.mac ?? (o.mac_entity ? normalizeMac(read(o.mac_entity)) : normalizeMac(network('mac')) ?? out.mac);
     const wlanEvidence = attr(out.unifi, 'ap_mac') || attr(out.unifi, 'essid') || o.ap_entity || out.suggested === 'wlan';
@@ -1136,11 +1143,13 @@ function resolveDevice(d, reg, link) {
     if (!d.local && d.scope !== 'global' && d.auto_place && !d.parent && autoPlace) {
         d = { ...d, local: { connection: 'wlan', placement: 'automatic', ap_map: {} } };
     }
-    const wireless = d.type !== 'desktop' && (d.local?.connection ? d.local.connection === 'wlan' :
+    const wireless = d.scope !== 'global' && d.type !== 'desktop' && (d.local?.connection ? d.local.connection === 'wlan' :
         !!(link || d.local?.ap || d.local?.placement === 'automatic' || (out.suggested !== 'poe' && wlanEvidence)));
     const networkOnline = o.network_status ? status(o.network_status) : automatic(attr(wireless ? out.unifi : out.fritz)) ?? automatic(attr(wireless ? out.fritz : out.unifi));
     const location = attr(out.mobile);
     const home = o.presence ? status(o.presence) : location ? location === 'home' : undefined;
+    // Only expose a registered HA zone, never arbitrary location text or GPS attributes.
+    const zone = home === false && location && location !== 'not_home' && location !== 'home' ? zones.get(location.toLowerCase()) : undefined;
     const mobile = d.global?.placement === 'mobile' || ['phone', 'laptop'].includes(d.type) || !!out.mobile;
     const operational = d.sources.some(s => s.integration === 'proxmoxve' || s.integration === 'nut');
     let internet = o.internet ? status(o.internet) : out.internet;
@@ -1162,7 +1171,7 @@ function resolveDevice(d, reg, link) {
     if (warning && online === undefined && !o.status)
         online = true;
     const displayStatus = warning && online ? 'warning' : statusOf(online);
-    const current = o.ap_entity ? read(o.ap_entity) : attr(out.unifi, 'ap_mac');
+    const current = d.scope === 'global' ? undefined : o.ap_entity ? read(o.ap_entity) : attr(out.unifi, 'ap_mac');
     const apKey = normalizeMac(current) ?? current;
     const ap = wireless ? d.local?.ap ?? link?.source ?? (apKey && d.local && Object.hasOwn(d.local.ap_map, apKey) ? d.local.ap_map[apKey] : undefined) : undefined;
     if (wireless && out.unifi && bandText(attr(out.unifi, 'radio')))
@@ -1184,11 +1193,14 @@ function resolveDevice(d, reg, link) {
         if (s && typeof s === 'object' && 'entity' in s && !read(s))
             out.warnings.push(`${key}: ${s.entity} unavailable`);
     }
-    return { config: d, id: d.id, type: d.type, icon: d.icon, name: d.name ?? automaticName ?? d.id, automaticName, fritzHostname, hostname, mac, ip, address: ip, domain: o.domain,
-        online, status: displayStatus, home, networkOnline, network: o.network ? read(o.network) : out.network, wireless,
+    return { config: d, id: d.id, type: d.type, icon: d.icon, name: d.name ?? automaticName ?? d.id, automaticName, identityHostname, hostname, mac, ip, address: ip, domain: o.domain,
+        online, status: displayStatus, home, zone, networkOnline, network: o.network ? read(o.network) : out.network, wireless,
         ap, apKey, origins, parent: d.local?.group ?? d.parent, floor: d.local?.floor, readings: metrics, out,
         internet, external: o.external_ip ?? (o.external_ip_entity ? read(o.external_ip_entity) : out.external),
         download: o.download ?? out.download, upload: o.upload ?? out.upload };
+}
+function zoneLabel(d, t) {
+    return `${t('Zone')}: ${d.home === undefined ? t('Unknown') : d.home ? t('home') : d.zone ?? t('Away')}`;
 }
 function ipv4(address) {
     const parts = address.split('.');
@@ -1198,7 +1210,7 @@ function ipv4(address) {
 function resolve(config, reg) {
     const l = config.local, states = reg.ha.states;
     const dependencies = new Set();
-    if (config.devices.some(d => d.sources.length))
+    if (config.devices.some(d => d.scope !== 'global' && d.sources.length && d.auto_links))
         for (const e of reg.entities.values()) {
             if (e.entity_id.startsWith('device_tracker.') && ['unifi', 'fritz'].includes(e.platform ?? ''))
                 dependencies.add(e.entity_id);
@@ -1211,16 +1223,35 @@ function resolve(config, reg) {
         Object.values(x).forEach(collect);
     }
     collect(config);
-    const inventory = config.devices.map(d => resolveDevice(d, reg, l.connections.find(c => c.type === 'wlan' && c.target === d.id)));
+    const zones = new Map();
+    if (config.devices.some(d => d.sources.some(s => s.integration === 'mobile_app'))) {
+        for (const id of Object.keys(states)) {
+            if (!id.startsWith('zone.') || id === 'zone.home')
+                continue;
+            dependencies.add(id);
+            const name = states[id]?.attributes.friendly_name;
+            const label = typeof name === 'string' && name.trim() ? name.trim() : id.slice(5);
+            for (const key of [id, id.slice(5), label])
+                zones.set(key.toLowerCase(), label);
+        }
+    }
+    const inventory = config.devices.map(d => resolveDevice(d, reg, l.connections.find(c => c.type === 'wlan' && c.target === d.id), zones));
     const byId = new Map(inventory.map(d => [d.id, d]));
-    const local = inventory.filter(d => d.config.local);
+    // Flatten legacy Portainer imports in the view, retaining their original YAML and IDs.
+    const legacy = new Set(inventory.filter(d => d.type === 'docker-stack' && d.config.local && d.config.parent).map(d => d.id));
+    const local = inventory.filter(d => d.config.local && !legacy.has(d.id)).map(d => {
+        let parent = d.parent;
+        while (parent && legacy.has(parent))
+            parent = byId.get(parent).config.parent;
+        return parent === d.parent ? d : { ...d, parent };
+    });
     const aps = local.filter(d => d.type === 'access-point');
     const connections = l.connections.filter(c => c.type !== 'wlan' || byId.get(c.target)?.type !== 'desktop');
     const [base, bits] = l.subnet?.split('/') ?? [];
     const subnet = base && ipv4(base);
     for (const d of inventory) {
         d.out.dependencies.forEach(id => dependencies.add(id));
-        if (!d.config.local)
+        if (!d.config.local || legacy.has(d.id))
             continue;
         if (d.ip && local.some(x => x !== d && x.ip === d.ip))
             d.out.warnings.push('Duplicate IP');
@@ -1282,6 +1313,36 @@ function resolve(config, reg) {
     const visible = new Set(devices.map(d => d.id));
     return { ...l, config, reg, dependencies, inventory, byId, devices, floors, counts, router, wan, wanOnline: router?.internet, wanRates: wan && rates(wan),
         connections: connections.filter(c => visible.has(c.source) && visible.has(c.target)), traffic: new Map(connections.map(c => [c, rates(c)])) };
+}
+
+const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+// Called once per host. Only the displayed names change; IDs and targets stay intact.
+function dockerGroups(containers) {
+    const prefixes = new Map(), result = [];
+    for (const item of containers) {
+        const prefix = /^([^-_]+)[-_].+/.exec(item.name)?.[1];
+        if (!prefix) {
+            result.push(item);
+            continue;
+        }
+        const list = prefixes.get(prefix) ?? [];
+        list.push(item);
+        prefixes.set(prefix, list);
+    }
+    for (const [name, list] of prefixes) {
+        if (list.length < 2) {
+            result.push(list[0]);
+            continue;
+        }
+        const states = list.map(item => item.status ?? statusOf(item.online));
+        const status = states.every(s => s === 'offline') ? 'offline' :
+            states.includes('warning') || states.includes('offline') && states.includes('online') ? 'warning' :
+                states.includes('unknown') ? 'unknown' : 'online';
+        const members = list.map(item => ({ ...item, name: item.name.slice(name.length + 1) }));
+        members.sort((a, b) => compare.compare(a.name, b.name));
+        result.push({ name, status, members });
+    }
+    return result.sort((a, b) => compare.compare(a.name, b.name));
 }
 
 const metricLineHeight = 15;
@@ -1381,16 +1442,22 @@ function layout(model) {
         return y + h;
     }
     const collator = new Intl.Collator('en', { numeric: true });
-    function sorted(items) {
+    function sorted(items, tieBreak = 'id') {
         return [...items].sort((a, b) => Number(!a.address) - Number(!b.address) ||
-            collator.compare(a.address ?? '', b.address ?? '') || collator.compare(a.id, b.id));
+            collator.compare(a.address ?? '', b.address ?? '') || collator.compare(a[tieBreak], b[tieBreak]));
     }
-    function logical(parent, x, y, right) {
+    function logical(parent, x, y, right, members) {
         let next = y;
-        for (const child of sorted(children(parent.id))) {
+        const items = members ?? children(parent.id);
+        const containers = items.filter(d => d.type === 'docker-container');
+        const others = sorted(items.filter(d => d.type !== 'docker-container'));
+        for (const item of members ?? [...others, ...dockerGroups(containers)]) {
+            const child = 'members' in item ? { ...parent, id: `stack/${parent.id}/${item.name}`, name: item.name,
+                type: 'docker-stack', icon: 'mdi:layers-triple-outline', status: item.status, readings: [],
+                address: undefined, domain: undefined, hostname: item.name } : item;
             const bottom = row(child, x + 20, next, right - x - 20, 20, 'child');
             addPath(`M${x + 10} ${y} V${(next + bottom) / 2} H${x + 20}`, 'logical');
-            next = logical(child, x + 12, bottom, right);
+            next = logical(child, x + 12, bottom, right, 'members' in item ? item.members : undefined);
         }
         return next;
     }
@@ -1426,7 +1493,7 @@ function layout(model) {
             y = Math.max(y, wirelessY);
             wirelessY = y;
             const clients = members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id));
-            for (const d of clients)
+            for (const d of sorted(clients, 'name'))
                 placeWireless(d);
             const bottom = row(ap, left, y, wiredWidth, 30, 'ap');
             waves.push({ x: left + wiredWidth + 16, y: (y + bottom) / 2, active: clients.some(d => (d.networkOnline ?? d.online) === true) });
@@ -1443,7 +1510,7 @@ function layout(model) {
             }
             y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
         }
-        for (const d of members.filter(d => !rows.has(d.id) && d.wireless))
+        for (const d of sorted(members.filter(d => !rows.has(d.id) && d.wireless), 'name'))
             placeWireless(d);
         for (const d of members.filter(d => !rows.has(d.id))) {
             const bottom = row(d, left, y, wiredWidth, 30, 'card');
@@ -1641,7 +1708,7 @@ function diagram(g, internetLabel = 'Internet', animations = true, config) {
     if (config) {
         config.groups.forEach((item, i) => targets.set(item.id, `groups/${i}`));
         for (const r of g.rows)
-            targets.set(r.device.id, `device/${r.device.id}`);
+            targets.set(r.device.id, `device/${r.device.config.id}`);
     }
     const colors = { lan: 'var(--infraboard-lan,#3788d8)', logical: 'var(--infraboard-wlan,#8995a5)',
         wan: g.wan?.online === false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };
@@ -1693,7 +1760,7 @@ function diagram(g, internetLabel = 'Internet', animations = true, config) {
   </svg></ha-card>`;
 }
 
-function resolveTopology(model) {
+function resolveTopology(model, t = (key) => key) {
     const { config, reg, inventory, router, show_address } = model;
     const { home, connections } = config.global;
     const homes = [], servers = [], mobiles = [], unknown = [];
@@ -1710,9 +1777,10 @@ function resolveTopology(model) {
         const mobile = g.placement === 'mobile' || (g.placement === 'home' &&
             (d.type === 'phone' || d.config.sources.some(s => s.integration === 'mobile_app') ||
                 d.type === 'laptop' && !!d.config.overrides.presence));
-        const labels = mobile ? (d.home ? [] : [d.network]) : [d.hostname !== d.name ? d.hostname : undefined, d.domain,
+        const labels = mobile ? [zoneLabel(d, t), d.home ? undefined : d.network] : [d.hostname !== d.name ? d.hostname : undefined, d.domain,
             show_address ? d.ip : undefined, ...d.readings.map(r => r.text)];
         const node = { target: `device/${d.id}`, name: d.name, icon: d.icon ?? icons[d.type] ?? 'mdi:devices',
+            container: d.type === 'docker-container',
             labels: labels.filter((s) => !!s), online: d.online, status: d.status, summary: g.summary, children: [],
             externalIp: show_address ? d.external : undefined, subnet: model.show_subnet ? g.subnet : undefined };
         if (!mobile)
@@ -1729,7 +1797,7 @@ function resolveTopology(model) {
                     const name = typeof item === 'string' ? item : item?.[c.name_key] ?? (c.name_key === 'name' ? item?.Name ?? item?.Names?.[0] : undefined);
                     const domain = c.domain_key && item?.[c.domain_key], state = item?.State ?? item?.state;
                     if (typeof name === 'string' && name.trim())
-                        node.children.push({ target: node.target, name: name.replace(/^\//, ''), icon: 'mdi:docker',
+                        node.children.push({ container: true, target: node.target, name: name.replace(/^\//, ''), icon: 'mdi:docker',
                             labels: typeof domain === 'string' ? [domain] : [], online: typeof state === 'string' ?
                                 ['exited', 'dead', 'paused'].includes(state) ? false : automatic(state) : undefined, summary: [], children: [] });
                 }
@@ -1744,7 +1812,25 @@ function resolveTopology(model) {
             case 'location':
                 homes.push(node);
                 break;
-            case 'parent': nodes.get(model.byId.get((g.parent ?? d.config.parent))).children.push(node);
+            case 'parent': {
+                let parent = model.byId.get((g.parent ?? d.config.parent));
+                // Older imports persisted Portainer stack devices. Project their children onto the host.
+                while (parent.type === 'docker-stack' && parent.config.global?.placement === 'parent') {
+                    parent = model.byId.get((parent.config.global.parent ?? parent.config.parent));
+                }
+                if (d.type !== 'docker-stack')
+                    nodes.get(parent).children.push(node);
+            }
+        }
+    }
+    for (const node of nodes.values()) {
+        const containers = node.children.filter(n => n.container);
+        if (!containers.length)
+            continue;
+        node.children = node.children.filter(n => !n.container);
+        for (const group of dockerGroups(containers)) {
+            node.children.push('members' in group ? { target: node.target, name: group.name, status: group.status,
+                icon: 'mdi:layers-triple-outline', labels: [], summary: [], children: group.members } : group);
         }
     }
     const vpns = connections.map(v => ({ name: v.name, source: v.source === 'home' ? home.name : model.byId.get(v.source).name,
@@ -1856,59 +1942,144 @@ function topologyDiagram(scene, internetLabel = 'Internet', t = (key) => key) {
 
 const networkStyles = i$7 `
   nav {align-items:center;position:relative;z-index:2}
-  nav .secondary-nav {margin-inline-start:auto;font-size:12px}
+  nav .secondary-nav {margin-inline-start:auto}
   nav ha-icon {--mdc-icon-size:19px}
   .options {position:absolute;top:100%;right:0;background:var(--card-background-color,#fff);padding:12px;border-radius:10px;box-shadow:0 3px 14px #0004}
   .options label {display:block;padding:6px}
-  .network {overflow:auto;container-type:inline-size}
-  .network input,.network select,.network button {font:inherit;color:inherit;background:var(--card-background-color,#fff);border:0;padding:7px;cursor:pointer}
-  .network input {cursor:text;width:48%}
-  table {width:100%;font-size:13px;border-collapse:collapse}
-  td,th {text-align:start;padding:6px;border-bottom:1px solid var(--divider-color,#8884);overflow-wrap:anywhere}
-  td ha-icon {--mdc-icon-size:17px}
-  .details {display:none}
-  @container(max-width:900px){.extra {display:none}.details {display:table-row}}
+  .network {container-type:inline-size;display:flex;flex-direction:column;min-height:0;max-height:80vh;
+    --edge:var(--divider-color,#8884);--surface:var(--ha-card-background,var(--card-background-color,#fff))}
+  .network button,.network input,.network select {font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+  .tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;position:relative}
+  .tools input[type=search],.tools select,.tools summary {box-sizing:border-box;border:1px solid var(--edge);
+    border-radius:8px;padding:8px;background:var(--surface);font-size:13px}
+  .tools input[type=search] {flex:1;min-width:100px;cursor:text}
+  .tools summary {cursor:pointer;white-space:nowrap}
+  .tools details[open] {flex-basis:100%}
+  .columns {padding:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px;
+    max-height:25vh;overflow:auto;font-size:13px}
+  .columns input {accent-color:var(--primary-color);vertical-align:middle}
+  .columns button {color:var(--primary-color);padding:6px}
+  .scroll {overflow:auto;min-height:0}
+  .network table {width:100%;font-size:13px;border-spacing:0;table-layout:fixed}
+  .network th,.network td {box-sizing:border-box;text-align:start;padding:10px 8px;border-bottom:1px solid var(--edge);
+    white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  .network th {position:sticky;top:0;z-index:1;background:var(--card-background-color,#fff);color:var(--secondary-text-color);font-weight:600}
+  .network th button {width:100%;text-align:start;padding:0;overflow:hidden;text-overflow:ellipsis}
+  .network th[aria-sort]:not([aria-sort=none]) {color:var(--primary-color)}
+  .network th.device {width:25%}
+  .network th.ip {width:142px}
+  .network th.mac {width:162px}
+  .network th.connection {width:116px}
+  .network td.ip,.network td.mac,.values dd.ip,.values dd.mac {font:12.5px ui-monospace,Consolas,monospace}
+  .network tr.entry {cursor:pointer}
+  .network tr.entry:is(:hover,[data-selected],[data-open]) {background:var(--secondary-background-color,#8882)}
+  .network .identity {display:flex;align-items:center;gap:7px;width:100%;padding:0;--mdc-icon-size:17px}
+  .identity span {overflow:hidden;text-overflow:ellipsis}
+  .identity svg,.identity ha-icon {flex:none}
+  .network .values {white-space:normal;padding:12px 20px}
+  .values dl {margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:12px}
+  .values dt {color:var(--secondary-text-color);font-size:12px}
+  .values dd {margin:3px 0;overflow-wrap:anywhere;width:auto}
+  .values p {margin:8px 0 0;overflow-wrap:anywhere}
+  @container(max-width:850px){.network tr>.hostname {display:none}}
+  @container(max-width:700px){.network tr>.ap {display:none}}
+  @container(max-width:570px){.network tr>.floor {display:none}}
+  @container(max-width:480px){.network tr>.connection {display:none}.network th.device {width:auto}
+    .tools{padding:8px;gap:5px}.tools input[type=search]{flex-basis:100%}.network th.ip{width:134px}}
+  @container(max-width:900px){.network tr>:is(.mac,.type,.parent,.integration){display:none}}
 `;
+const headers = { device: 'Device', ip: 'IP address', hostname: 'Hostname', connection: 'Connection', ap: 'Access point',
+    floor: 'Floor', mac: 'MAC', type: 'Type', parent: 'Parent', integration: 'Integration' };
+const columns = Object.keys(headers);
+const defaults = ['device', 'ip', 'hostname', 'connection', 'ap', 'floor'];
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 class NetworkTable {
     update;
     search = '';
     filter = '';
-    sort = 0;
+    sort = 'ip';
     order = 1;
     expanded = new Set();
+    visible = new Set(defaults);
+    key = '';
     constructor(update) {
         this.update = update;
     }
+    load(key) {
+        this.key = key ? `${key}:columns` : '';
+        this.visible = new Set(defaults);
+        try {
+            const saved = this.key && JSON.parse(localStorage.getItem(this.key) ?? 'null');
+            if (Array.isArray(saved))
+                this.visible = new Set(columns.filter(k => k === 'device' || saved.includes(k)));
+        }
+        catch { /* Browser storage is optional. */ }
+    }
+    save() {
+        try {
+            if (this.key)
+                localStorage.setItem(this.key, JSON.stringify([...this.visible]));
+        }
+        catch { /* Session only. */ }
+        this.update();
+    }
     render(model, t) {
-        const headers = ['Device', 'Status', 'IP address', 'Hostname', 'MAC', 'Type', 'Network', 'Access point', 'Floor', 'Parent', 'Integration'];
+        const shown = columns.filter(k => this.visible.has(k) && (k !== 'ip' || model.show_address));
+        const query = this.search.trim().toLowerCase();
         const rows = model.devices.map(d => {
             const name = (key) => key ? model.byId.get(key)?.name ?? model.groups.find(g => g.id === key)?.name ?? key : '';
-            const fields = [d.name, d.status, model.show_address ? d.ip : '', d.hostname, d.mac, d.type, d.config.parent ? '' : d.wireless ? 'WLAN' : 'LAN',
-                name(d.ap), model.floors.find(f => f.id === d.floor)?.label, name(d.parent),
-                [...new Set([...d.config.sources.map(s => integrations[s.integration]), ...d.out.fritz ? [integrations.fritz] : [], ...d.out.unifi ? [integrations.unifi] : []])].join(', ')];
+            const fields = {
+                device: d.name, ip: model.show_address ? d.ip ?? '' : '', hostname: d.hostname ?? '', mac: d.mac ?? '', type: t(d.type),
+                connection: d.config.parent ? t('Virtual') : d.wireless ? 'WLAN' : 'LAN', ap: name(d.ap),
+                floor: model.floors.find(f => f.id === d.floor)?.label ?? '', parent: name(d.parent),
+                integration: [...new Set([...d.config.sources.map(s => integrations[s.integration]), ...d.out.links.map(l => integrations[l.integration])])].join(', ')
+            };
             return { d, fields };
-        }).filter(({ fields }) => (!this.filter || fields[1] === this.filter || fields[6] === this.filter) && fields.join(' ').toLowerCase().includes(this.search.toLowerCase()));
-        rows.sort((a, b) => this.order * (a.fields[this.sort] ?? '').localeCompare(b.fields[this.sort] ?? '', undefined, { numeric: true }));
+        }).filter(({ d, fields }) => (!this.filter || d.status === this.filter || fields.connection === this.filter) &&
+            [...Object.values(fields), t(d.status)].join(' ').toLowerCase().includes(query));
+        rows.sort((a, b) => {
+            const x = a.fields[this.sort], y = b.fields[this.sort];
+            return Number(!x) - Number(!y) || this.order * collator.compare(x, y) || collator.compare(a.d.name, b.d.name);
+        });
+        const toggle = (id) => { if (!this.expanded.delete(id))
+            this.expanded.add(id); this.update(); };
         return b `<ha-card><div class="network">
-      <input type="search" placeholder=${t('Search')} .value=${this.search} @input=${(e) => { this.search = e.target.value; this.update(); }}>
-      <select aria-label="Filter" @change=${(e) => { this.filter = e.target.value; this.update(); }}>
-        ${['', 'online', 'warning', 'offline', 'unknown', 'LAN', 'WLAN'].map(v => b `<option value=${v} .selected=${this.filter === v}>${t(v || 'All')}</option>`)}</select>
-      <table><thead><tr>${headers.map((h, i) => b `<th class=${i >= 3 ? 'extra' : ''}><button @click=${() => {
-            this.order = this.sort === i ? -this.order : 1;
-            this.sort = i;
+      <div class="tools">
+        <input type="search" aria-label=${t('Search')} placeholder=${t('Search')} .value=${this.search}
+          @input=${(e) => { this.search = e.target.value; this.update(); }}>
+        <select aria-label="Filter" @change=${(e) => { this.filter = e.target.value; this.update(); }}>
+          ${['', 'online', 'warning', 'offline', 'unknown', 'LAN', 'WLAN', t('Virtual')].map(v => b `<option value=${v} .selected=${this.filter === v}>${t(v || 'All')}</option>`)}</select>
+        <details @keydown=${(e) => { if (e.key === 'Escape')
+            e.currentTarget.open = false; }}>
+          <summary>${t('Columns')}</summary><div class="columns">
+          ${columns.map(k => b `<label><input type="checkbox" .checked=${this.visible.has(k)}
+            ?disabled=${k === 'device' || (k === 'ip' && !model.show_address)} @change=${() => {
+            if (!this.visible.delete(k))
+                this.visible.add(k);
+            this.save();
+        }}>${t(headers[k])}</label>`)}
+          <button @click=${() => { this.visible = new Set(defaults); this.save(); }}>${t('Reset')}</button></div>
+        </details>
+      </div>
+      <div class="scroll"><table><thead><tr>${shown.map(k => b `<th scope="col" class=${k}
+        aria-sort=${this.sort !== k ? 'none' : this.order === 1 ? 'ascending' : 'descending'}><button @click=${() => {
+            this.order = this.sort === k ? -this.order : 1;
+            this.sort = k;
             this.update();
-        }}>${t(h)}${this.sort === i ? this.order === 1 ? ' ↑' : ' ↓' : ''}</button></th>`)}</tr></thead>
-      <tbody>${rows.map(({ d, fields }) => b `<tr data-edit=${`device/${d.id}`}>
-        <td><button aria-expanded=${this.expanded.has(d.id)} @click=${() => {
-            if (!this.expanded.delete(d.id))
-                this.expanded.add(d.id);
-            this.update();
-        }}><ha-icon .icon=${d.icon ?? icons[d.type] ?? 'mdi:devices'}></ha-icon> ${d.name} ${d.out.warnings.length ? '⚠' : ''}</button></td>
-        <td><svg width="12" height="12"><circle cx="6" cy="6" r="5" class=${`status-dot ${d.status}`}><title>${d.status}</title></circle></svg></td>
-        ${fields.slice(2).map((v, i) => b `<td class=${i ? 'extra' : ''}>${v || '—'}</td>`)}</tr>
-        ${this.expanded.has(d.id) ? b `<tr><td colspan="11">${fields.slice(3).map((v, i) => v ? b `${t(headers[i + 3])}: ${v} · ` : A)}
-          ${d.readings.map(r => b `<div data-edit=${`device/${d.id}`} data-metric=${r.key}>${r.text}</div>`)}${d.out.warnings.map(w => b `<div>⚠ ${w}</div>`)}</td></tr>` : A}`)}</tbody></table>
-      </div></ha-card>`;
+        }}>${t(headers[k])}${this.sort === k ? this.order === 1 ? ' ↑' : ' ↓' : ''}</button></th>`)}</tr></thead>
+      <tbody>${rows.map(({ d, fields }) => {
+            const open = this.expanded.has(d.id);
+            return b `<tr class="entry" data-edit=${`device/${d.id}`} ?data-open=${open} @click=${() => toggle(d.id)}>
+          <td class="device"><button class="identity" aria-expanded=${open} title=${d.name}>
+            <svg width="12" height="12" role="img" aria-label=${t(d.status)}><circle cx="6" cy="6" r="5" class=${`status-dot ${d.status}`}><title>${t(d.status)}</title></circle></svg>
+            <ha-icon .icon=${d.icon ?? icons[d.type] ?? 'mdi:devices'}></ha-icon><span>${d.name}</span>${d.out.warnings.length ? '⚠' : ''}</button></td>
+          ${shown.slice(1).map(k => b `<td class=${k} title=${fields[k]}>${fields[k] || '—'}</td>`)}</tr>
+          ${open ? b `<tr><td class="values" colspan=${shown.length}>
+            <dl>${columns.map(k => fields[k] ? b `<div><dt>${t(headers[k])}</dt><dd class=${k}>${fields[k]}</dd></div>` : A)}</dl>
+            ${d.readings.map(r => b `<p data-edit=${`device/${d.id}`} data-metric=${r.key}>${r.text}</p>`)}
+            ${d.out.warnings.map(w => b `<p>⚠ ${t(w)}</p>`)}</td></tr>` : A}`;
+        })}</tbody></table></div>
+    </div></ha-card>`;
     }
 }
 
@@ -2195,7 +2366,8 @@ function slotFor(s) {
 }
 function slots(d, extra = []) {
     const defaults = Object.hasOwn(presets, str(d.type)) ? presets[str(d.type)] : [];
-    return [...new Set([...defaults, ...items(d.sources).map(s => slotFor(record(s))), ...extra])];
+    const suggested = scope(d) === 'Global' ? defaults.filter(s => s !== 'fritz' && s !== 'unifi') : defaults;
+    return [...new Set([...suggested, ...items(d.sources).map(s => slotFor(record(s))), ...extra])];
 }
 function sourceFor(slot, id) {
     return slot === 'wlan' ? { integration: 'unifi', role: 'wlan', device_id: id } : { integration: slot, device_id: id };
@@ -2237,10 +2409,9 @@ function refs(data, path, except) {
         .map(x => [str(x.id), str(x.name) || str(x.id)]);
 }
 function dockerChildren(c, id) {
-    return c.registry.children(id, 'portainer').filter(x => {
-        const type = dockerType(c.registry, x);
-        return type === 'docker-stack' || type === 'docker-container';
-    });
+    const r = c.registry;
+    const containers = r.children(id, 'portainer').flatMap(x => dockerType(r, x) === 'docker-stack' ? r.children(x.id, 'portainer') : [x]);
+    return [...new Set(containers)].filter(x => dockerType(r, x) === 'docker-container');
 }
 function dockerImports(c$1, tab) {
     const { data, registry: r, t } = c$1;
@@ -2255,7 +2426,7 @@ function dockerImports(c$1, tab) {
         if (device.disabled_by)
             continue;
         const type = dockerType(r, device), existing = owners.get(device.id);
-        if (type !== 'docker' && !(type === 'docker-stack' && existing))
+        if (type !== 'docker')
             continue;
         if (existing && scope(existing) !== tab)
             continue;
@@ -2266,47 +2437,30 @@ function dockerImports(c$1, tab) {
         if (group !== A)
             groups.push({ id: device.id, group });
     }
-    return groups.length ? b `<details><summary>${t('Import Docker stacks and containers')}</summary>
+    return groups.length ? b `<details><summary>${t('Import Docker containers')}</summary>
     ${c(groups, x => x.id, x => x.group)}</details>` : A;
 }
 function importList(c$1, candidates, parent, both = false, portainer) {
     const { data, t, registry: r } = c$1;
     const devices = items(data.devices);
     const used = new Set(devices.flatMap(d => items(record(d).sources).map(s => record(s).device_id)));
-    const stacks = new Map();
     const available = candidates.filter(d => !used.has(d.id) && !d.disabled_by);
-    if (portainer) {
-        for (const stack of [...available]) {
-            if (dockerType(r, stack) !== 'docker-stack')
-                continue;
-            for (const child of r.children(stack.id, 'portainer')) {
-                if (used.has(child.id) || dockerType(r, child) !== 'docker-container')
-                    continue;
-                stacks.set(child.id, stack);
-                available.push(child);
-            }
-        }
-        const path = (x) => stacks.has(x.id) ? `${deviceName(stacks.get(x.id))} / ${deviceName(x)}` : deviceName(x);
-        available.sort((a, b) => path(a).localeCompare(path(b)));
-    }
+    if (portainer)
+        available.sort((a, b) => deviceName(a).localeCompare(deviceName(b)));
     if (!available.length)
         return A;
     const create = portainer?.create && parent;
     const floors = refs(data, ['local', 'floors']);
     const needsFloor = create && scope(create) !== 'Global';
     if (portainer && !create && !parent?.local && !parent?.global)
-        return b `<small>${portainer.title ?? ''} ${t('Place the Docker host or stack before importing children.')}</small>`;
+        return b `<small>${portainer.title ?? ''} ${t('Place the Docker host before importing containers.')}</small>`;
     const typeOf = (d) => portainer ? dockerType(r, d) : parent ? childType(d) : 'client';
-    return b `<details><summary>${portainer?.title ?? t(portainer ? 'Import Docker devices' : parent ? 'Children' : 'Import WLAN devices')} · ${available.length}</summary>
-    ${stacks.size ? b `<small>${t('Selecting a container also imports its stack.')}</small>` : A}
+    return b `<details><summary>${portainer?.title ?? t(portainer ? 'Import Docker containers' : parent ? 'Children' : 'Import WLAN devices')} · ${available.length}</summary>
     <form @submit=${(e) => {
         e.preventDefault();
         const form = new FormData(e.target), selected = new Set(form.getAll('selected'));
         if (!selected.size)
             return;
-        for (const [id, stack] of stacks)
-            if (selected.has(id))
-                selected.add(stack.id);
         const list = [...devices];
         let root = parent;
         if (create) {
@@ -2321,10 +2475,8 @@ function importList(c$1, candidates, parent, both = false, portainer) {
                 root.global = { placement: 'server' };
             list.push(root);
         }
-        const imported = new Map();
-        const chosen = available.filter(d => selected.has(d.id)).sort((a, b) => Number(stacks.has(a.id)) - Number(stacks.has(b.id)));
-        for (const d of chosen) {
-            const type = typeOf(d), stack = stacks.get(d.id), owner = stack ? imported.get(stack.id) : root;
+        for (const d of available.filter(d => selected.has(d.id))) {
+            const type = typeOf(d), owner = root;
             const child = { id: nextId({ ...data, devices: list }, type), id_mode: 'generated', type, sources: [{ integration: portainer ? 'portainer' : parent ? 'proxmoxve' : 'unifi', device_id: d.id }] };
             if (owner) {
                 child.scope = scope(owner).toLowerCase();
@@ -2339,7 +2491,6 @@ function importList(c$1, candidates, parent, both = false, portainer) {
                 child.scope = both ? 'both' : 'local';
                 child.local = { connection: 'wlan', placement: 'automatic' };
             }
-            imported.set(d.id, child);
             list.push(child);
         }
         e.target.reset();
@@ -2355,7 +2506,7 @@ function importList(c$1, candidates, parent, both = false, portainer) {
         inputs.forEach(x => x.checked = checked);
     }}>${t('Select all')} / ${t('Clear selection')}</button>
       <div class="scroll batch">${c(available, d => d.id, d => b `<label class="check"><input name="selected" type="checkbox" value=${d.id}>
-        ${stacks.has(d.id) ? `${deviceName(stacks.get(d.id))} / ` : ''}${deviceName(d)} · ${parent ? t(typeOf(d)) : r.entries(d.id, 'unifi').find(e => e.entity_id.startsWith('device_tracker.'))?.entity_id}</label>`)}</div>
+        ${deviceName(d)} · ${parent ? t(typeOf(d)) : r.entries(d.id, 'unifi').find(e => e.entity_id.startsWith('device_tracker.'))?.entity_id}</label>`)}</div>
       <button type="submit" ?disabled=${needsFloor && !floors.length}>${t('Import selection')}</button>
     </form></details>`;
 }
@@ -2414,14 +2565,9 @@ function sourceFields(c, i, d, live, extra, prepare) {
             return A;
         return c.pick(`${label(slot)} · ${t('Entity')}`, str(record(s.entity).entity ?? s.entity), options(entities.map(e => e.entity_id)), x => set([...p, j, 'entity'], x ? { entity: x, registry_id: r.entities.get(x)?.id } : undefined));
     });
-    const main = b `<h3>${t('Data sources')}</h3>
-    ${guest ? c.pick('Application', current ?? '', [['', t('None')], ...Object.entries(applications)], x => {
-        const rest = extra.filter(s => s !== current);
-        prepare(x ? [...rest, x] : rest);
-        if (current && sources.some(s => slotFor(s) === current))
-            set(p, sources.filter(s => slotFor(s) !== current));
-    }, false) : A}
-    ${fields.filter(slot => !links.some(x => x.integration === slot)).map(slot => {
+    const manualOnly = (slot) => scope(d) === 'Global' && (slot === 'fritz' || slot === 'unifi');
+    const selectors = fields.filter(slot => !links.some(x => x.integration === slot));
+    const selector = (slot) => {
         const j = sources.findIndex(s => slotFor(s) === slot), s = sources[j] ?? {}, path = [...p, j];
         const id = str(s.device_id);
         const devices = [...r.devices.values()].filter(x => matches(r, x, slot, str(d.type)) || x.id === id);
@@ -2445,11 +2591,19 @@ function sourceFields(c, i, d, live, extra, prepare) {
           <small>${label(x.integration)}</small>${deviceName(x.device)}</div>`)}
         ${j >= 0 && slot === 'omv' ? c.pick('Drive', str(s.drive_id), picker(drives(r, id)), x => set([...path, 'drive_id'], x || undefined)) : A}
         ${id && slot === 'proxmoxve' ? importList(c, r.children(id, slot).filter(x => childType(x)), d) : A}
-        ${id && slot === 'portainer' ? importList(c, dockerChildren(c, id), d, false, {}) : A}
+        ${id && slot === 'portainer' && d.type !== 'docker-stack' ? importList(c, dockerChildren(c, id), d, false, {}) : A}
         ${j < 0 && extra.includes(slot) && !app(slot) ? b `<button @click=${() => prepare(extra.filter(x => x !== slot))}>${t('Remove')}</button>` : A}
       </div>`;
-    })}`;
-    const manual = b `${overrides}
+    };
+    const main = b `<h3>${t('Data sources')}</h3>
+    ${guest ? c.pick('Application', current ?? '', [['', t('None')], ...Object.entries(applications)], x => {
+        const rest = extra.filter(s => s !== current);
+        prepare(x ? [...rest, x] : rest);
+        if (current && sources.some(s => slotFor(s) === current))
+            set(p, sources.filter(s => slotFor(s) !== current));
+    }, false) : A}
+    ${selectors.filter(s => !manualOnly(s)).map(selector)}`;
+    const manual = b `${selectors.filter(manualOnly).map(selector)}${overrides}
     ${other.length ? b `<details><summary>+ ${t('Add source')}</summary>
       ${other.map(s => b `<button @click=${() => prepare([...extra, s])}>${label(s)}</button>`)}</details>` : A}`;
     return { main, manual };
@@ -2459,7 +2613,7 @@ function devicePanel(c, i, live, extra, prepare) {
     const o = [...p, 'overrides'], m = [...p, 'metrics'], metrics = record(d.metrics);
     const exclude = items(metrics.exclude);
     const collator = new Intl.Collator(c.ha.language ?? c.ha.locale?.language ?? 'en', { sensitivity: 'base' });
-    const types = Object.keys(icons).sort((a, b) => collator.compare(t(a), t(b)));
+    const types = Object.keys(icons).filter(x => x !== 'docker-stack').sort((a, b) => collator.compare(t(a), t(b)));
     const fields = sourceFields(c, i, d, live, extra, prepare);
     const omv = record(record(metrics.overrides)['omv.free']);
     const metricFields = (path) => b `${c.input([...path, 'label'], 'Label')}${c.input([...path, 'unit'], 'Unit')}`;
@@ -2471,6 +2625,7 @@ function devicePanel(c, i, live, extra, prepare) {
     ${c.pick('Type', str(d.type), options(types, t), x => { prepare([]); set([...p, 'type'], x); }, false)}</div>
     ${fields.main}
     ${live ? b `<h3>${t('Detected automatically')}</h3>
+      ${live.out.mobile || live.config.global?.placement === 'mobile' ? b `<div>${zoneLabel(live, t)}</div>` : A}
       ${[live.out.fritz, live.out.unifi, live.out.suggested, live.ap].filter(Boolean).join(' · ')}
       ${live.readings.map(x => b `<div>${x.text} <small>· ${t(x.key.startsWith('custom.') || record(metrics.overrides)[x.key] ? 'Manual' : 'Automatic')}</small></div>`)}
       ${['ip', 'hostname', 'mac'].map(k => live[k] ? b `<div>${live[k]} <small>· ${t(live.origins[k])}</small></div>` : A)}
@@ -2488,7 +2643,7 @@ function devicePanel(c, i, live, extra, prepare) {
         }
         set([...p, 'id'], id || undefined);
     }}></label>
-      <small>${t('Automatic')}: ${live?.fritzHostname ?? t('Generated ID')}</small>
+      <small>${t('Automatic')}: ${live?.identityHostname ?? t('Generated ID')}</small>
       <label>${t('Name')}<input .value=${str(d.name)} placeholder=${live?.automaticName ?? str(d.id)}
         @change=${(e) => set([...p, 'name'], e.target.value.trim() || undefined)}></label>
       <small>${t('Automatic')}: ${live?.automaticName ?? d.id}</small>
@@ -2892,8 +3047,8 @@ function renameDevices(data, changes) {
 function suggestions(inventory) {
     const ids = new Map(), names = new Map();
     for (const d of inventory) {
-        if (d.fritzHostname && d.config.id_mode !== 'manual' && d.fritzHostname !== d.id)
-            ids.set(d.id, d.fritzHostname);
+        if (d.identityHostname && d.config.id_mode !== 'manual' && d.identityHostname !== d.id)
+            ids.set(d.id, d.identityHostname);
         if (d.config.name && !d.config.manual_name && d.automaticName)
             names.set(d.id, d.automaticName);
     }
@@ -2901,14 +3056,14 @@ function suggestions(inventory) {
 }
 
 const german = {
-    'Import Docker stacks and containers': 'Docker-Stacks und Container importieren',
+    Away: 'Unterwegs',
+    'Import Docker containers': 'Docker-Container importieren',
+    Columns: 'Spalten', Connection: 'Verbindung', Virtual: 'Virtuell', unknown: 'Unbekannt',
     'The Docker host will also be added.': 'Der Docker-Host wird ebenfalls hinzugefügt.',
     'Create a floor in Local first.': 'Lege zuerst unter Lokal ein Stockwerk an.',
     tahoma: 'TaHoma (Rollladensteuerung)',
     'Mobile devices · away': 'Mobile Geräte · unterwegs', 'Location unknown': 'Standort unbekannt',
-    'Import Docker devices': 'Docker-Geräte importieren',
-    'Selecting a container also imports its stack.': 'Bei Auswahl eines Containers wird sein Stack mit importiert.',
-    'Place the Docker host or stack before importing children.': 'Platziere den Docker-Host oder Stack vor dem Import der Untergeräte.',
+    'Place the Docker host before importing containers.': 'Platziere den Docker-Host vor dem Import der Container.',
     warning: 'Warnung', 'Warning values': 'Warnwerte', 'Unresolved AP': 'Access Point nicht erkannt',
     'OMV · File system': 'OMV · Dateisystem', 'Expand': 'Aufklappen', 'Collapse': 'Zuklappen',
     Both: 'Beide', Visibility: 'Sichtbarkeit', Application: 'Anwendung', 'None': 'Keine',
@@ -3056,8 +3211,8 @@ function attachPreview(node, listener) {
     channel.listeners.add(listener);
     listener(channel.selection);
     return { open(selection) { channel.editor?.(selection); },
-        navigate(view, table) {
-            channel.editor?.({ view, table, target: '' });
+        navigate(view) {
+            channel.editor?.({ view, target: '' });
         },
         disconnect() { channel.listeners.delete(listener); } };
 }
@@ -3082,7 +3237,6 @@ class InfraBoardEditor extends i$4 {
     search = '';
     error = '';
     board = new PlacementBoard(() => this.requestUpdate());
-    table = false;
     initialized = false;
     returnPage = '';
     model;
@@ -3131,12 +3285,11 @@ class InfraBoardEditor extends i$4 {
             this.registry.update(this.ha, items(this.data.devices).flatMap(d => items(record(d).sources).map(s => str(record(s).device_id))).filter(Boolean));
     }
     publish() {
-        this.bridge?.publish({ view: this.view, target: this.target, table: this.table });
+        this.bridge?.publish({ view: this.view, target: this.target });
     }
     open(s) {
         this.view = s.view;
         if (!s.target) {
-            this.table = !!s.table;
             this.target = '';
             this.publish();
             return;
@@ -3176,7 +3329,7 @@ class InfraBoardEditor extends i$4 {
         if (i >= 0) {
             const d = record(items(this.data.devices)[i]);
             this.tab = scope(d);
-            if (this.tab !== 'Both')
+            if (this.tab !== 'Both' && !(this.view === 'table' && this.tab === 'Local'))
                 this.view = this.tab.toLowerCase();
             target = `device/${d.id}`;
         }
@@ -3204,7 +3357,7 @@ class InfraBoardEditor extends i$4 {
             if (replacement)
                 d.id_mode = 'manual';
             else {
-                const host = this.model?.byId.get(id)?.fritzHostname;
+                const host = this.model?.byId.get(id)?.identityHostname;
                 if (host) {
                     replacement = allocateIds(next, new Map([[id, host]])).get(id) ?? id;
                     delete d.id_mode;
@@ -3276,9 +3429,9 @@ class InfraBoardEditor extends i$4 {
                 this.pendingIds.delete(id);
                 continue;
             }
-            if (!live.fritzHostname)
+            if (!live.identityHostname)
                 continue;
-            requested.set(id, live.fritzHostname);
+            requested.set(id, live.identityHostname);
             delete record(items(next.devices)[model.inventory.indexOf(live)]).id_mode;
             this.pendingIds.delete(id);
         }
@@ -3297,7 +3450,7 @@ class InfraBoardEditor extends i$4 {
     updated() {
         if (!this.model || this.error || this.cleanup || !this.pendingIds.size)
             return;
-        if ([...this.pendingIds].some(id => this.model?.byId.get(id)?.fritzHostname)) {
+        if ([...this.pendingIds].some(id => this.model?.byId.get(id)?.identityHostname)) {
             const next = structuredClone(this.data);
             if (this.assignIds(next, this.model))
                 this.commit(next);
@@ -3324,7 +3477,7 @@ class InfraBoardEditor extends i$4 {
     general(c) {
         const { t, set } = c, g = record(this.data.general);
         const rows = record(this.data.grid_options).rows;
-        return b `${c.pick('Default view', str(g.default_view) || 'local', [['local', t('Local')], ['global', t('Global')]], x => set(['general', 'default_view'], x), false)}
+        return b `${c.pick('Default view', str(g.default_view) || 'local', [['local', t('Local')], ['table', t('Table')], ['global', t('Global')]], x => set(['general', 'default_view'], x), false)}
       <label>${t('Card height in rows')}<input type="number" step="1" min="4" placeholder=${t('Automatic')}
         .value=${typeof rows === 'number' ? String(rows) : ''} @change=${(e) => {
             const el = e.target;
@@ -3570,7 +3723,6 @@ class InfraBoardCard extends i$4 {
     previewLink;
     selection;
     view = 'local';
-    table = false;
     menu = false;
     options = {};
     key = '';
@@ -3580,10 +3732,8 @@ class InfraBoardCard extends i$4 {
         super.connectedCallback();
         this.previewLink = attachPreview(this, s => {
             this.selection = s;
-            if (s) {
-                this.table = s.table ?? this.table;
+            if (s)
                 this.view = s.view;
-            }
             this.requestUpdate();
         });
         this.addEventListener('click', this.edit, true);
@@ -3632,6 +3782,7 @@ class InfraBoardCard extends i$4 {
         if (key !== this.key) {
             this.key = key;
             this.options = {};
+            this.network.load(key);
             try {
                 if (key)
                     this.options = JSON.parse(localStorage.getItem(key) ?? '{}') ?? {};
@@ -3673,16 +3824,18 @@ class InfraBoardCard extends i$4 {
         const t = translator(this.ha.language ?? this.ha.locale?.language);
         const local = this.view === 'local', path = this.editPath();
         const current = { offline: m.config.offline, address: m.show_address, connections: m.show_connections, roof: !!m.roof.length, animations: m.config.animations };
-        const scene = local ? this.table ? undefined : layout(m) : topologyDiagram(resolveTopology(m), 'Internet', t);
+        const scene = local ? layout(m) : this.view === 'table' ? undefined : topologyDiagram(resolveTopology(m, t), 'Internet', t);
         this.ratio = scene ? scene.height / scene.width : Math.max(.4, m.devices.length * .09);
-        return b `<nav @click=${(e) => e.stopPropagation()}>${['local', 'global'].map(v => b `<button type="button" aria-pressed=${this.view === v} @click=${() => {
-            this.view = v;
-            this.menu = false;
-            this.previewLink?.navigate(v, this.table);
-            this.requestUpdate();
-        }}>${t(v === 'local' ? 'Local' : 'Global')}</button>`)}
-      <span class="secondary-nav">${local ? [false, true].map(v => b `<button title=${t(v ? 'Table' : 'Diagram')} aria-pressed=${this.table === v}
-        @click=${() => { this.table = v; this.menu = false; this.previewLink?.navigate(this.view, v); this.requestUpdate(); }}><ha-icon .icon=${v ? 'mdi:table' : 'mdi:home-outline'}></ha-icon></button>`) : A}</span>
+        return b `<nav @click=${(e) => e.stopPropagation()}>${['Local', 'Table', 'Global'].map(label => {
+            const v = label.toLowerCase();
+            return b `<button type="button" aria-pressed=${this.view === v} @click=${() => {
+                this.view = v;
+                this.menu = false;
+                this.previewLink?.navigate(v);
+                this.requestUpdate();
+            }}>${t(label)}</button>`;
+        })}
+      <span class="secondary-nav"></span>
       <button title=${t('Display options')} aria-expanded=${this.menu} @click=${() => { this.menu = !this.menu; this.requestUpdate(); }}><ha-icon icon="mdi:tune"></ha-icon></button>
       ${path ? b `<button title=${t('Edit')} @click=${() => this.dispatchEvent(new CustomEvent('ll-edit-card', { detail: { path }, bubbles: true, composed: true }))}><ha-icon icon="mdi:cog"></ha-icon></button>` : A}
       ${this.menu ? b `<div class="options">${Object.keys(settings).map(k => b `<label><input type="checkbox" .checked=${current[k]}

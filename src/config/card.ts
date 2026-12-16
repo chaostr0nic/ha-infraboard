@@ -30,7 +30,7 @@ export const defaultColors={lan:'#3788d8',poe:'#facc15',wlan:'#8995a5',wan:'#d97
 export interface CardConfig {
   devices:DeviceConfig[];local:Building;
   global:{name:string;home:{enabled:boolean;name:string};connections:{source:string;target:string;name:string;status?:Mapping}[]};
-  defaultView:'local'|'global';animations:boolean;offline:boolean;colors:Partial<typeof defaultColors>;
+  defaultView:'local'|'table'|'global';animations:boolean;offline:boolean;colors:Partial<typeof defaultColors>;
 }
 function fields(input:unknown,path:string,keys:string) {
   const obj=object(input,path);
@@ -226,7 +226,7 @@ export function parseCard(input:unknown):CardConfig {
       fail(p,'expected home or location → global server');
     return {source,target,name:optional(v.name,p+'.name')??'VPN',status:status(v.status,p+'.status')};
   });
-  return {devices,colors,defaultView:choice(general.default_view??'local','default_view',['local','global'] as const),
+  return {devices,colors,defaultView:choice(general.default_view??'local','default_view',['local','table','global'] as const),
     animations:flag(general.animations,'animations',true),
     offline:flag(a.show_offline_wlan,'show_offline_wlan'),global:{name:optional(global.name,'global.name')??'Global',home:{enabled,name:optional(home.name,'home.name')??'Home'},connections:vpn},
     local:{title:optional(l.name,'local.name')??'HOME NETWORK',subnet:optional(l.subnet,'subnet'),floors,groups,connections,wan,

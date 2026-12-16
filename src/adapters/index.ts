@@ -189,11 +189,13 @@ export const adapters:Record<Domain,Adapter>={
     const items=[...c.entries,...children.flatMap(d=>c.reg.entries(d.id,'asustor'))];
     for(const [key,label] of [['volume_free','Free'],['volume_status','Volume'],['disk_status','HDD']]){
       const matches=items.filter(e=>keyOf(e)===key && domainOf(e)==='sensor');
-      if(!matches.length)c.warn(`${key}: missing`);
+      if(!matches.length&&key!=='disk_status')c.warn(`${key}: missing`);
       matches.forEach((e,i)=>{
-        if(e.disabled_by){c.warn(`${e.entity_id}: disabled`);return;}
+        if(e.disabled_by){if(key!=='disk_status')c.warn(`${e.entity_id}: disabled`);return;}
+        c.out.dependencies.add(e.entity_id);
         if(key!=='volume_free'&&/\b(degraded|failed|failing|failure|error|critical|faulty|unhealthy|abnormal|crashed)\b/i.test(c.read(e)??''))c.out.warning=true;
-        c.metric(`nas.${key}.${stable(e)}`,matches.length>1?`${label} ${i+1}`:label,e,key==='volume_free'?'gb':undefined);
+        const metric=`nas.${key}.${stable(e)}`;
+        if(key!=='disk_status'||c.config.metrics.overrides[metric])c.metric(metric,matches.length>1?`${label} ${i+1}`:label,e,key==='volume_free'?'gb':undefined);
       });
     }
   },
@@ -250,7 +252,7 @@ const preferredName:Record<string,Domain>={
 export function discover(config:DeviceConfig,reg:Registry):Contribution {
   const out:Contribution={metrics:[],warnings:[],links:[],dependencies:new Set()};
   const sources=[...config.sources];
-  if(config.auto_links&&sources.length){
+  if(config.scope!=='global'&&config.auto_links&&sources.length){
     for(const integration of ['fritz','unifi'] as const){
       if(integration==='unifi'&&(config.type==='desktop'||sources.some(s=>s.integration==='reolink'&&
         !hasWifi(reg.entries(s.device_id,'reolink')))))continue;

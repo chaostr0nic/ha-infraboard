@@ -119,7 +119,7 @@ export function diagram(g: Geometry, internetLabel = 'Internet', animations=true
   const targets=new Map<string,string>();
   if (config) {
     config.groups.forEach((item,i)=>targets.set(item.id,`groups/${i}`));
-    for(const r of g.rows)targets.set(r.device.id,`device/${r.device.id}`);
+    for(const r of g.rows)targets.set(r.device.id,`device/${r.device.config.id}`);
   }
   const colors = { lan:'var(--infraboard-lan,#3788d8)', logical:'var(--infraboard-wlan,#8995a5)',
     wan:g.wan?.online===false ? 'var(--infraboard-offline,#dc4545)' : 'var(--infraboard-wan,#d97706)' };

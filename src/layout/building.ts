@@ -1,4 +1,5 @@
 import type { LiveDevice, Resolved } from '../state/resolve.js';
+import {dockerGroups} from '../state/docker.js';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Row extends Box { device: LiveDevice; style: 'ap' | 'card' | 'rack' | 'child'; metricLines:LiveDevice['readings'][]; headerHeight:number; stackedAddress:boolean; address?:string; textInset:number; rightInset:number }
@@ -103,16 +104,22 @@ export function layout(model: Resolved) {
     return y+h;
   }
   const collator = new Intl.Collator('en', { numeric: true });
-  function sorted(items: LiveDevice[]) {
+  function sorted(items: LiveDevice[], tieBreak:'id'|'name'='id') {
     return [...items].sort((a,b) => Number(!a.address)-Number(!b.address) ||
-      collator.compare(a.address ?? '', b.address ?? '') || collator.compare(a.id,b.id));
+      collator.compare(a.address ?? '', b.address ?? '') || collator.compare(a[tieBreak],b[tieBreak]));
   }
-  function logical(parent: LiveDevice, x: number, y: number, right: number): number {
+  function logical(parent: LiveDevice, x: number, y: number, right: number,members?:LiveDevice[]): number {
     let next = y;
-    for (const child of sorted(children(parent.id))) {
+    const items=members??children(parent.id);
+    const containers=items.filter(d=>d.type==='docker-container');
+    const others=sorted(items.filter(d=>d.type!=='docker-container'));
+    for (const item of members??[...others,...dockerGroups(containers)]) {
+      const child='members' in item?{...parent,id:`stack/${parent.id}/${item.name}`,name:item.name,
+        type:'docker-stack',icon:'mdi:layers-triple-outline',status:item.status,readings:[],
+        address:undefined,domain:undefined,hostname:item.name}:item;
       const bottom = row(child, x + 20, next, right - x - 20, 20, 'child');
       addPath(`M${x+10} ${y} V${(next+bottom)/2} H${x+20}`, 'logical');
-      next = logical(child, x + 12, bottom, right);
+      next = logical(child, x + 12, bottom, right,'members' in item?item.members:undefined);
     }
     return next;
   }
@@ -149,7 +156,7 @@ export function layout(model: Resolved) {
       y = Math.max(y, wirelessY);
       wirelessY = y;
       const clients = members.filter(d => wireless.some(c => c.source === ap.id && c.target === d.id));
-      for (const d of clients) placeWireless(d);
+      for (const d of sorted(clients,'name')) placeWireless(d);
       const bottom = row(ap, left, y, wiredWidth, 30, 'ap');
       waves.push({ x: left+wiredWidth+16, y: (y+bottom)/2, active:clients.some(d=>(d.networkOnline??d.online)===true) });
       y = logical(ap, left, bottom, wiredRight);
@@ -164,7 +171,7 @@ export function layout(model: Resolved) {
       }
       y += floor.lan_gap ?? (wiredClients.length ? 7 : 13);
     }
-    for (const d of members.filter(d => !rows.has(d.id) && d.wireless)) placeWireless(d);
+    for (const d of sorted(members.filter(d => !rows.has(d.id) && d.wireless),'name')) placeWireless(d);
     for (const d of members.filter(d => !rows.has(d.id))) {
       const bottom = row(d, left, y, wiredWidth, 30, 'card');
       y = logical(d, left, bottom, wiredRight) + 7;

@@ -4,7 +4,7 @@ import {drives,childType,dockerType} from '../adapters/index.js';
 import {integrations} from '../config/card.js';
 import {applications,domainFor,isGuest,matches,scope,slotFor,slots,sourceFor,type Scope,type Slot} from './presets.js';
 import {deviceName,type HADevice} from '../registry.js';
-import type {LiveDevice} from '../state/resolve.js';
+import {zoneLabel,type LiveDevice} from '../state/resolve.js';
 import {at,items,nextId,record,str,type Path,type Data} from './model.js';
 import type {Controls,Option} from './controls.js';
 import {icons} from '../render/diagram.js';
@@ -16,10 +16,10 @@ export function refs(data:Data,path:Path,except?:string):Option[]{
 }
 type DockerImport={title?:string;create?:boolean};
 function dockerChildren(c:Controls,id:string){
-  return c.registry.children(id,'portainer').filter(x=>{
-    const type=dockerType(c.registry,x);
-    return type==='docker-stack'||type==='docker-container';
-  });
+  const r=c.registry;
+  const containers=r.children(id,'portainer').flatMap(x=>
+    dockerType(r,x)==='docker-stack'?r.children(x.id,'portainer'):[x]);
+  return [...new Set(containers)].filter(x=>dockerType(r,x)==='docker-container');
 }
 export function dockerImports(c:Controls,tab:Scope){
   const {data,registry:r,t}=c;
@@ -31,7 +31,7 @@ export function dockerImports(c:Controls,tab:Scope){
   for(const device of r.devices.values()){
     if(device.disabled_by)continue;
     const type=dockerType(r,device),existing=owners.get(device.id);
-    if(type!=='docker'&&!(type==='docker-stack'&&existing))continue;
+    if(type!=='docker')continue;
     if(existing&&scope(existing)!==tab)continue;
     const parent=existing??{id:nextId(data,'docker'),id_mode:'generated',type:'docker',scope:tab.toLowerCase(),
       sources:[sourceFor('portainer',device.id)]};
@@ -39,39 +39,26 @@ export function dockerImports(c:Controls,tab:Scope){
     const group=importList(c,dockerChildren(c,device.id),parent,false,{title,create:!existing});
     if(group!==nothing)groups.push({id:device.id,group});
   }
-  return groups.length?html`<details><summary>${t('Import Docker stacks and containers')}</summary>
+  return groups.length?html`<details><summary>${t('Import Docker containers')}</summary>
     ${repeat(groups,x=>x.id,x=>x.group)}</details>`:nothing;
 }
 export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=false,portainer?:DockerImport){
   const {data,t,registry:r}=c;
   const devices=items(data.devices);
   const used=new Set(devices.flatMap(d=>items(record(d).sources).map(s=>record(s).device_id)));
-  const stacks=new Map<string,HADevice>();
   const available=candidates.filter(d=>!used.has(d.id)&&!d.disabled_by);
-  if(portainer){
-    for(const stack of [...available]){
-      if(dockerType(r,stack)!=='docker-stack')continue;
-      for(const child of r.children(stack.id,'portainer')){
-        if(used.has(child.id)||dockerType(r,child)!=='docker-container')continue;
-        stacks.set(child.id,stack);available.push(child);
-      }
-    }
-    const path=(x:HADevice)=>stacks.has(x.id)?`${deviceName(stacks.get(x.id)!)} / ${deviceName(x)}`:deviceName(x);
-    available.sort((a,b)=>path(a).localeCompare(path(b)));
-  }
+  if(portainer)available.sort((a,b)=>deviceName(a).localeCompare(deviceName(b)));
   if(!available.length)return nothing;
   const create=portainer?.create&&parent;
   const floors=refs(data,['local','floors']);
   const needsFloor=create&&scope(create)!=='Global';
-  if(portainer&&!create&&!parent?.local&&!parent?.global)return html`<small>${portainer.title??''} ${t('Place the Docker host or stack before importing children.')}</small>`;
+  if(portainer&&!create&&!parent?.local&&!parent?.global)return html`<small>${portainer.title??''} ${t('Place the Docker host before importing containers.')}</small>`;
   const typeOf=(d:HADevice)=>portainer?dockerType(r,d)!:parent?childType(d)!:'client';
-  return html`<details><summary>${portainer?.title??t(portainer?'Import Docker devices':parent?'Children':'Import WLAN devices')} · ${available.length}</summary>
-    ${stacks.size?html`<small>${t('Selecting a container also imports its stack.')}</small>`:nothing}
+  return html`<details><summary>${portainer?.title??t(portainer?'Import Docker containers':parent?'Children':'Import WLAN devices')} · ${available.length}</summary>
     <form @submit=${(e:SubmitEvent)=>{
       e.preventDefault();
       const form=new FormData(e.target as HTMLFormElement),selected=new Set(form.getAll('selected'));
       if(!selected.size)return;
-      for(const [id,stack] of stacks)if(selected.has(id))selected.add(stack.id);
       const list=[...devices];
       let root=parent;
       if(create){
@@ -84,10 +71,8 @@ export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=fa
         if(scope(create)!=='Local')root.global={placement:'server'};
         list.push(root);
       }
-      const imported=new Map<string,Data>();
-      const chosen=available.filter(d=>selected.has(d.id)).sort((a,b)=>Number(stacks.has(a.id))-Number(stacks.has(b.id)));
-      for(const d of chosen){
-        const type=typeOf(d),stack=stacks.get(d.id),owner=stack?imported.get(stack.id):root;
+      for(const d of available.filter(d=>selected.has(d.id))){
+        const type=typeOf(d),owner=root;
         const child:Data={id:nextId({...data,devices:list},type),id_mode:'generated',type,sources:[{integration:portainer?'portainer':parent?'proxmoxve':'unifi',device_id:d.id}]};
         if(owner){
           child.scope=scope(owner).toLowerCase();
@@ -97,7 +82,7 @@ export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=fa
           child.scope=both?'both':'local';
           child.local={connection:'wlan',placement:'automatic'};
         }
-        imported.set(d.id,child);list.push(child);
+        list.push(child);
       }
       (e.target as HTMLFormElement).reset();c.set(['devices'],list);
     }}>
@@ -111,7 +96,7 @@ export function importList(c:Controls,candidates:HADevice[],parent?:Data,both=fa
         inputs.forEach(x=>x.checked=checked);
       }}>${t('Select all')} / ${t('Clear selection')}</button>
       <div class="scroll batch">${repeat(available,d=>d.id,d=>html`<label class="check"><input name="selected" type="checkbox" value=${d.id}>
-        ${stacks.has(d.id)?`${deviceName(stacks.get(d.id)!)} / `:''}${deviceName(d)} · ${parent?t(typeOf(d)):r.entries(d.id,'unifi').find(e=>e.entity_id.startsWith('device_tracker.'))?.entity_id}</label>`)}</div>
+        ${deviceName(d)} · ${parent?t(typeOf(d)):r.entries(d.id,'unifi').find(e=>e.entity_id.startsWith('device_tracker.'))?.entity_id}</label>`)}</div>
       <button type="submit" ?disabled=${needsFloor&&!floors.length}>${t('Import selection')}</button>
     </form></details>`;
 }
@@ -163,13 +148,9 @@ function sourceFields(c:Controls,i:number,d:Data,live:LiveDevice|undefined,extra
     return c.pick(`${label(slot)} · ${t('Entity')}`,str(record(s.entity).entity??s.entity),options(entities.map(e=>e.entity_id)),
       x=>set([...p,j,'entity'],x?{entity:x,registry_id:r.entities.get(x)?.id}:undefined));
   });
-  const main=html`<h3>${t('Data sources')}</h3>
-    ${guest?c.pick('Application',current??'',[['',t('None')],...Object.entries(applications)],x=>{
-      const rest=extra.filter(s=>s!==current);
-      prepare(x?[...rest,x as Slot]:rest);
-      if(current&&sources.some(s=>slotFor(s)===current))set(p,sources.filter(s=>slotFor(s)!==current));
-    },false):nothing}
-    ${fields.filter(slot=>!links.some(x=>x.integration===slot)).map(slot=>{
+  const manualOnly=(slot:Slot)=>scope(d)==='Global'&&(slot==='fritz'||slot==='unifi');
+  const selectors=fields.filter(slot=>!links.some(x=>x.integration===slot));
+  const selector=(slot:Slot)=>{
       const j=sources.findIndex(s=>slotFor(s)===slot),s=sources[j]??{},path=[...p,j];
       const id=str(s.device_id);
       const devices=[...r.devices.values()].filter(x=>matches(r,x,slot,str(d.type))||x.id===id);
@@ -185,11 +166,18 @@ function sourceFields(c:Controls,i:number,d:Data,live:LiveDevice|undefined,extra
           <small>${label(x.integration)}</small>${deviceName(x.device)}</div>`)}
         ${j>=0&&slot==='omv'?c.pick('Drive',str(s.drive_id),picker(drives(r,id)),x=>set([...path,'drive_id'],x||undefined)):nothing}
         ${id&&slot==='proxmoxve'?importList(c,r.children(id,slot).filter(x=>childType(x)),d):nothing}
-        ${id&&slot==='portainer'?importList(c,dockerChildren(c,id),d,false,{}):nothing}
+        ${id&&slot==='portainer'&&d.type!=='docker-stack'?importList(c,dockerChildren(c,id),d,false,{}):nothing}
         ${j<0&&extra.includes(slot)&&!app(slot)?html`<button @click=${()=>prepare(extra.filter(x=>x!==slot))}>${t('Remove')}</button>`:nothing}
       </div>`;
-    })}`;
-  const manual=html`${overrides}
+    };
+  const main=html`<h3>${t('Data sources')}</h3>
+    ${guest?c.pick('Application',current??'',[['',t('None')],...Object.entries(applications)],x=>{
+      const rest=extra.filter(s=>s!==current);
+      prepare(x?[...rest,x as Slot]:rest);
+      if(current&&sources.some(s=>slotFor(s)===current))set(p,sources.filter(s=>slotFor(s)!==current));
+    },false):nothing}
+    ${selectors.filter(s=>!manualOnly(s)).map(selector)}`;
+  const manual=html`${selectors.filter(manualOnly).map(selector)}${overrides}
     ${other.length?html`<details><summary>+ ${t('Add source')}</summary>
       ${other.map(s=>html`<button @click=${()=>prepare([...extra,s])}>${label(s)}</button>`)}</details>`:nothing}`;
   return {main,manual};
@@ -199,7 +187,7 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
   const o=[...p,'overrides'],m=[...p,'metrics'],metrics=record(d.metrics);
   const exclude=items(metrics.exclude);
   const collator=new Intl.Collator(c.ha.language??c.ha.locale?.language??'en',{sensitivity:'base'});
-  const types=Object.keys(icons).sort((a,b)=>collator.compare(t(a),t(b)));
+  const types=Object.keys(icons).filter(x=>x!=='docker-stack').sort((a,b)=>collator.compare(t(a),t(b)));
   const fields=sourceFields(c,i,d,live,extra,prepare);
   const omv=record(record(metrics.overrides)['omv.free']);
   const metricFields=(path:Path)=>html`${c.input([...path,'label'],'Label')}${c.input([...path,'unit'],'Unit')}`;
@@ -211,6 +199,7 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
     ${c.pick('Type',str(d.type),options(types,t),x=>{prepare([]);set([...p,'type'],x);},false)}</div>
     ${fields.main}
     ${live?html`<h3>${t('Detected automatically')}</h3>
+      ${live.out.mobile||live.config.global?.placement==='mobile'?html`<div>${zoneLabel(live,t)}</div>`:nothing}
       ${[live.out.fritz,live.out.unifi,live.out.suggested,live.ap].filter(Boolean).join(' · ')}
       ${live.readings.map(x=>html`<div>${x.text} <small>· ${t(x.key.startsWith('custom.')||record(metrics.overrides)[x.key]?'Manual':'Automatic')}</small></div>`)}
       ${(['ip','hostname','mac'] as const).map(k=>live[k]?html`<div>${live[k]} <small>· ${t(live.origins[k]!)}</small></div>`:nothing)}
@@ -225,7 +214,7 @@ export function devicePanel(c:Controls,i:number,live:LiveDevice|undefined,extra:
           }
           set([...p,'id'],id||undefined);
         }}></label>
-      <small>${t('Automatic')}: ${live?.fritzHostname??t('Generated ID')}</small>
+      <small>${t('Automatic')}: ${live?.identityHostname??t('Generated ID')}</small>
       <label>${t('Name')}<input .value=${str(d.name)} placeholder=${live?.automaticName??str(d.id)}
         @change=${(e:Event)=>set([...p,'name'],(e.target as HTMLInputElement).value.trim()||undefined)}></label>
       <small>${t('Automatic')}: ${live?.automaticName??d.id}</small>

@@ -1,4 +1,13 @@
 # Implementation checklist
+## 0.9.8
+- [x] Add a responsive Table tab with IP sorting, saved column preferences, expandable details and default-view support.
+- [x] Group Docker containers visually per host by prefix, import containers without stack devices and read legacy placements.
+- [x] Skip automatic local trackers and AP detection for global-only devices.
+- [x] Keep ASUSTOR disk warnings without automatic HDD rows.
+- [ ] Confirm responsive table layout and Docker grouping on a deployed Home Assistant dashboard.
+- [x] Show Mobile App presence and known HA zone names in Global and the editor without exposing addresses or coordinates.
+- [x] Sort Local WLAN clients numerically by IP within each AP and the remaining unassigned group, with missing addresses last and names breaking ties.
+
 ## 0.9.7
 - [x] Import Portainer stacks and containers directly from Devices, including required parents.
 - [x] Place away mobiles outside Home in available Global space; keep unknown locations separate.

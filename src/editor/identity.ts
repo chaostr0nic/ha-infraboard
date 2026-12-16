@@ -42,7 +42,7 @@ export function renameDevices(data:Data,changes:Map<string,string>){
 export function suggestions(inventory:LiveDevice[]){
   const ids=new Map<string,string>(),names=new Map<string,string>();
   for(const d of inventory){
-    if(d.fritzHostname&&d.config.id_mode!=='manual'&&d.fritzHostname!==d.id)ids.set(d.id,d.fritzHostname);
+    if(d.identityHostname&&d.config.id_mode!=='manual'&&d.identityHostname!==d.id)ids.set(d.id,d.identityHostname);
     if(d.config.name&&!d.config.manual_name&&d.automaticName)names.set(d.id,d.automaticName);
   }
   return {ids,names};

@@ -27,7 +27,6 @@ export class InfraBoardCard extends LitElement {
   private previewLink?:ReturnType<typeof attachPreview>;
   private selection?:Selection;
   private view='local';
-  private table=false;
   private menu=false;
   private options:Options={};
   private key='';
@@ -37,7 +36,7 @@ export class InfraBoardCard extends LitElement {
     super.connectedCallback();
     this.previewLink=attachPreview(this,s=>{
       this.selection=s;
-      if(s){this.table=s.table??this.table;this.view=s.view;}
+      if(s)this.view=s.view;
       this.requestUpdate();
     });
     this.addEventListener('click',this.edit,true);
@@ -76,6 +75,7 @@ export class InfraBoardCard extends LitElement {
     const key=this.previewLink?'':`infraboard:2:${this.ha.user?.id}:${location.pathname}:${c.local.title}`;
     if(key!==this.key){
       this.key=key;this.options={};
+      this.network.load(key);
       try{if(key)this.options=JSON.parse(localStorage.getItem(key)??'{}')??{};}catch{/* Storage is optional. */}
     }
     this.registry.update(this.ha,c.devices.flatMap(d=>d.sources.map(s=>s.device_id)));
@@ -108,13 +108,15 @@ export class InfraBoardCard extends LitElement {
     const t=translator(this.ha.language??this.ha.locale?.language);
     const local=this.view==='local',path=this.editPath();
     const current={offline:m.config.offline,address:m.show_address,connections:m.show_connections,roof:!!m.roof.length,animations:m.config.animations};
-    const scene=local?this.table?undefined:layout(m):topologyDiagram(resolveTopology(m),'Internet',t);
+    const scene=local?layout(m):this.view==='table'?undefined:topologyDiagram(resolveTopology(m,t),'Internet',t);
     this.ratio=scene?scene.height/scene.width:Math.max(.4,m.devices.length*.09);
-    return html`<nav @click=${(e:Event)=>e.stopPropagation()}>${['local','global'].map(v=>html`<button type="button" aria-pressed=${this.view===v} @click=${()=>{
-      this.view=v;this.menu=false;this.previewLink?.navigate(v,this.table);this.requestUpdate();
-    }}>${t(v==='local'?'Local':'Global')}</button>`)}
-      <span class="secondary-nav">${local?[false,true].map(v=>html`<button title=${t(v?'Table':'Diagram')} aria-pressed=${this.table===v}
-        @click=${()=>{this.table=v;this.menu=false;this.previewLink?.navigate(this.view,v);this.requestUpdate();}}><ha-icon .icon=${v?'mdi:table':'mdi:home-outline'}></ha-icon></button>`):nothing}</span>
+    return html`<nav @click=${(e:Event)=>e.stopPropagation()}>${['Local','Table','Global'].map(label=>{
+      const v=label.toLowerCase();
+      return html`<button type="button" aria-pressed=${this.view===v} @click=${()=>{
+        this.view=v;this.menu=false;this.previewLink?.navigate(v);this.requestUpdate();
+      }}>${t(label)}</button>`;
+    })}
+      <span class="secondary-nav"></span>
       <button title=${t('Display options')} aria-expanded=${this.menu} @click=${()=>{this.menu=!this.menu;this.requestUpdate();}}><ha-icon icon="mdi:tune"></ha-icon></button>
       ${path?html`<button title=${t('Edit')} @click=${()=>this.dispatchEvent(new CustomEvent('ll-edit-card',{detail:{path},bubbles:true,composed:true}))}><ha-icon icon="mdi:cog"></ha-icon></button>`:nothing}
       ${this.menu?html`<div class="options">${(Object.keys(settings) as (keyof Options)[]).map(k=>html`<label><input type="checkbox" .checked=${current[k]}

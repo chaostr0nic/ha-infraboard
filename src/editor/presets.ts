@@ -35,7 +35,8 @@ export function slotFor(s:Data):Slot{
 }
 export function slots(d:Data,extra:Slot[]=[]){
   const defaults=Object.hasOwn(presets,str(d.type))?presets[str(d.type)]:[];
-  return [...new Set([...defaults,...items(d.sources).map(s=>slotFor(record(s))),...extra])];
+  const suggested=scope(d)==='Global'?defaults.filter(s=>s!=='fritz'&&s!=='unifi'):defaults;
+  return [...new Set([...suggested,...items(d.sources).map(s=>slotFor(record(s))),...extra])];
 }
 export function sourceFor(slot:Slot,id:string):Data{
   return slot==='wlan'?{integration:'unifi',role:'wlan',device_id:id}:{integration:slot,device_id:id};

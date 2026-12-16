@@ -1,12 +1,14 @@
-import type {LiveDevice,Resolved} from './resolve.js';
+import {zoneLabel,type LiveDevice,type Resolved} from './resolve.js';
 import {automatic,mapped,rawValue,type Status} from './values.js';
 import {icons} from '../render/diagram.js';
+import {dockerGroups} from './docker.js';
 
 export interface GlobalNode {
+  container?:boolean;
   target?:string;name:string;icon:string;labels:string[];summary:string[];children:GlobalNode[];
   externalIp?:string;subnet?:string;online?:boolean;status?:Status;metricKeys?:string[];
 }
-export function resolveTopology(model:Resolved){
+export function resolveTopology(model:Resolved,t=(key:string)=>key){
   const {config,reg,inventory,router,show_address}=model;
   const {home,connections}=config.global;
   const homes:GlobalNode[]=[],servers:GlobalNode[]=[],mobiles:GlobalNode[]=[],unknown:GlobalNode[]=[];
@@ -21,9 +23,10 @@ export function resolveTopology(model:Resolved){
     const mobile=g.placement==='mobile'||(g.placement==='home'&&
       (d.type==='phone'||d.config.sources.some(s=>s.integration==='mobile_app')||
         d.type==='laptop'&&!!d.config.overrides.presence));
-    const labels=mobile?(d.home?[]:[d.network]):[d.hostname!==d.name?d.hostname:undefined,d.domain,
+    const labels=mobile?[zoneLabel(d,t),d.home?undefined:d.network]:[d.hostname!==d.name?d.hostname:undefined,d.domain,
       show_address?d.ip:undefined,...d.readings.map(r=>r.text)];
     const node:GlobalNode={target:`device/${d.id}`,name:d.name,icon:d.icon??icons[d.type]??'mdi:devices',
+      container:d.type==='docker-container',
       labels:labels.filter((s):s is string=>!!s),online:d.online,status:d.status,summary:g.summary,children:[],
       externalIp:show_address?d.external:undefined,subnet:model.show_subnet?g.subnet:undefined};
     if(!mobile)node.metricKeys=d.readings.map(r=>r.key);
@@ -35,7 +38,7 @@ export function resolveTopology(model:Resolved){
       if(Array.isArray(items))for(const item of items){
         const name=typeof item==='string'?item:item?.[c.name_key]??(c.name_key==='name'?item?.Name??item?.Names?.[0]:undefined);
         const domain=c.domain_key&&item?.[c.domain_key],state=item?.State??item?.state;
-        if(typeof name==='string'&&name.trim())node.children.push({target:node.target,name:name.replace(/^\//,''),icon:'mdi:docker',
+        if(typeof name==='string'&&name.trim())node.children.push({container:true,target:node.target,name:name.replace(/^\//,''),icon:'mdi:docker',
           labels:typeof domain==='string'?[domain]:[],online:typeof state==='string'?
             ['exited','dead','paused'].includes(state)?false:automatic(state):undefined,summary:[],children:[]});
       }
@@ -46,7 +49,23 @@ export function resolveTopology(model:Resolved){
     switch(g.placement){
       case 'server':servers.push(node);break;
       case 'location':homes.push(node);break;
-      case 'parent':nodes.get(model.byId.get((g.parent??d.config.parent)!)!)!.children.push(node);
+      case 'parent':{
+        let parent=model.byId.get((g.parent??d.config.parent)!)!;
+        // Older imports persisted Portainer stack devices. Project their children onto the host.
+        while(parent.type==='docker-stack'&&parent.config.global?.placement==='parent'){
+          parent=model.byId.get((parent.config.global.parent??parent.config.parent)!)!;
+        }
+        if(d.type!=='docker-stack')nodes.get(parent)!.children.push(node);
+      }
+    }
+  }
+  for(const node of nodes.values()){
+    const containers=node.children.filter(n=>n.container);
+    if(!containers.length)continue;
+    node.children=node.children.filter(n=>!n.container);
+    for(const group of dockerGroups(containers)){
+      node.children.push('members' in group?{target:node.target,name:group.name,status:group.status,
+        icon:'mdi:layers-triple-outline',labels:[],summary:[],children:group.members}:group);
     }
   }
   const vpns=connections.map(v=>({name:v.name,source:v.source==='home'?home.name:model.byId.get(v.source)!.name,

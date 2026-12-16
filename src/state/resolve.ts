@@ -7,16 +7,19 @@ import {readings} from './metrics.js';
 import {automatic,mapped,statusOf,upsStatus,value,type Status} from './values.js';
 import {bandText,rate} from './telemetry.js';
 
-function resolveDevice(d:DeviceConfig,reg:Registry,link?:Connection){
+function resolveDevice(d:DeviceConfig,reg:Registry,link:Connection|undefined,zones:Map<string,string>){
   const out=discover(d,reg),o=d.overrides,states=reg.ha.states;
   const read=(s?:Source)=>s?value(reg.bind(s),states):undefined;
   const status=(s:Mapping)=>mapped(reg.bind(s),states);
   const attr=(entity?:string,attribute?:string)=>entity?value({entity,attribute},states):undefined;
   const network=(key:string)=>attr(out.fritz,key)??attr(out.unifi,key);
   const ip=o.ip??(o.ip_entity?read(o.ip_entity):network('ip')??out.localIp);
-  const fritzHostname=[attr(out.fritz,'host_name'),attr(out.fritz,'hostname'),out.hostname].find(name=>
+  const candidates=d.scope==='global'?d.sources.filter(s=>!['fritz','unifi'].includes(s.integration))
+    .flatMap(s=>reg.entries(s.device_id,s.integration).flatMap(e=>[attr(e.entity_id,'hostname'),attr(e.entity_id,'host_name')])):
+    [attr(out.fritz,'host_name'),attr(out.fritz,'hostname'),out.hostname];
+  const identityHostname=candidates.find(name=>
     name&&/^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(name)&&!ipv4(name)&&!/^(unknown|unavailable)$/i.test(name));
-  const hostname=o.hostname??(o.hostname_entity?read(o.hostname_entity):fritzHostname??attr(out.unifi,'host_name'));
+  const hostname=o.hostname??(o.hostname_entity?read(o.hostname_entity):identityHostname??attr(out.fritz,'host_name')??attr(out.unifi,'host_name'));
   const automaticName=out.name??hostname;
   const mac=o.mac??(o.mac_entity?normalizeMac(read(o.mac_entity)):normalizeMac(network('mac'))??out.mac);
   const wlanEvidence=attr(out.unifi,'ap_mac')||attr(out.unifi,'essid')||o.ap_entity||out.suggested==='wlan';
@@ -25,11 +28,13 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link?:Connection){
   if(!d.local&&d.scope!=='global'&&d.auto_place&&!d.parent&&autoPlace){
     d={...d,local:{connection:'wlan',placement:'automatic',ap_map:{}}};
   }
-  const wireless=d.type!=='desktop'&&(d.local?.connection?d.local.connection==='wlan':
+  const wireless=d.scope!=='global'&&d.type!=='desktop'&&(d.local?.connection?d.local.connection==='wlan':
     !!(link||d.local?.ap||d.local?.placement==='automatic'||(out.suggested!=='poe'&&wlanEvidence)));
   const networkOnline=o.network_status?status(o.network_status):automatic(attr(wireless?out.unifi:out.fritz))??automatic(attr(wireless?out.fritz:out.unifi));
   const location=attr(out.mobile);
   const home=o.presence?status(o.presence):location?location==='home':undefined;
+  // Only expose a registered HA zone, never arbitrary location text or GPS attributes.
+  const zone=home===false&&location&&location!=='not_home'&&location!=='home'?zones.get(location.toLowerCase()):undefined;
   const mobile=d.global?.placement==='mobile'||['phone','laptop'].includes(d.type)||!!out.mobile;
   const operational=d.sources.some(s=>s.integration==='proxmoxve'||s.integration==='nut');
   let internet=o.internet?status(o.internet):out.internet;
@@ -46,7 +51,7 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link?:Connection){
   const warning=manualWarning||ups==='warning'||out.warning||(d.type==='router'&&online&&internet===false);
   if(warning&&online===undefined&&!o.status)online=true;
   const displayStatus:Status=warning&&online?'warning':statusOf(online);
-  const current=o.ap_entity?read(o.ap_entity):attr(out.unifi,'ap_mac');
+  const current=d.scope==='global'?undefined:o.ap_entity?read(o.ap_entity):attr(out.unifi,'ap_mac');
   const apKey=normalizeMac(current)??current;
   const ap=wireless?d.local?.ap??link?.source??(apKey&&d.local && Object.hasOwn(d.local.ap_map,apKey)?d.local.ap_map[apKey]:undefined):undefined;
   if(wireless&&out.unifi&&bandText(attr(out.unifi,'radio')))out.metrics.push({key:'wifi.band',entity:out.unifi,attribute:'radio',label:'Band',literal:bandText(attr(out.unifi,'radio'))});
@@ -62,13 +67,16 @@ function resolveDevice(d:DeviceConfig,reg:Registry,link?:Connection){
   for(const [key,s] of Object.entries(o)){
     if(s&&typeof s==='object'&&'entity' in s&&!read(s))out.warnings.push(`${key}: ${s.entity} unavailable`);
   }
-  return {config:d,id:d.id,type:d.type,icon:d.icon,name:d.name??automaticName??d.id,automaticName,fritzHostname,hostname,mac,ip,address:ip,domain:o.domain,
-    online,status:displayStatus,home,networkOnline,network:o.network?read(o.network):out.network,wireless,
+  return {config:d,id:d.id,type:d.type,icon:d.icon,name:d.name??automaticName??d.id,automaticName,identityHostname,hostname,mac,ip,address:ip,domain:o.domain,
+    online,status:displayStatus,home,zone,networkOnline,network:o.network?read(o.network):out.network,wireless,
     ap,apKey,origins,parent:d.local?.group??d.parent,floor:d.local?.floor,readings:metrics,out,
     internet,external:o.external_ip??(o.external_ip_entity?read(o.external_ip_entity):out.external),
     download:o.download??out.download,upload:o.upload??out.upload};
 }
 export type LiveDevice=ReturnType<typeof resolveDevice>;
+export function zoneLabel(d:LiveDevice,t:(key:string)=>string){
+  return `${t('Zone')}: ${d.home===undefined?t('Unknown'):d.home?t('home'):d.zone??t('Away')}`;
+}
 function ipv4(address:string){
   const parts=address.split('.');
   if(parts.length===4&&parts.every(p=>/^\d{1,3}$/.test(p)&&Number(p)<256))return parts.reduce((v,p)=>v*256+Number(p),0);
@@ -76,7 +84,7 @@ function ipv4(address:string){
 export function resolve(config:CardConfig,reg:Registry){
   const l=config.local,states=reg.ha.states;
   const dependencies=new Set<string>();
-  if(config.devices.some(d=>d.sources.length))for(const e of reg.entities.values()){
+  if(config.devices.some(d=>d.scope!=='global'&&d.sources.length&&d.auto_links))for(const e of reg.entities.values()){
     if(e.entity_id.startsWith('device_tracker.')&&['unifi','fritz'].includes(e.platform??''))dependencies.add(e.entity_id);
   }
   function collect(x:unknown){
@@ -85,16 +93,32 @@ export function resolve(config:CardConfig,reg:Registry){
     Object.values(x).forEach(collect);
   }
   collect(config);
-  const inventory=config.devices.map(d=>resolveDevice(d,reg,l.connections.find(c=>c.type==='wlan'&&c.target===d.id)));
+  const zones=new Map<string,string>();
+  if(config.devices.some(d=>d.sources.some(s=>s.integration==='mobile_app'))){
+    for(const id of Object.keys(states)){
+      if(!id.startsWith('zone.')||id==='zone.home')continue;
+      dependencies.add(id);
+      const name=states[id]?.attributes.friendly_name;
+      const label=typeof name==='string'&&name.trim()?name.trim():id.slice(5);
+      for(const key of [id,id.slice(5),label])zones.set(key.toLowerCase(),label);
+    }
+  }
+  const inventory=config.devices.map(d=>resolveDevice(d,reg,l.connections.find(c=>c.type==='wlan'&&c.target===d.id),zones));
   const byId=new Map(inventory.map(d=>[d.id,d]));
-  const local=inventory.filter(d=>d.config.local);
+  // Flatten legacy Portainer imports in the view, retaining their original YAML and IDs.
+  const legacy=new Set(inventory.filter(d=>d.type==='docker-stack'&&d.config.local&&d.config.parent).map(d=>d.id));
+  const local=inventory.filter(d=>d.config.local&&!legacy.has(d.id)).map(d=>{
+    let parent=d.parent;
+    while(parent&&legacy.has(parent))parent=byId.get(parent)!.config.parent;
+    return parent===d.parent?d:{...d,parent};
+  });
   const aps=local.filter(d=>d.type==='access-point');
   const connections=l.connections.filter(c=>c.type!=='wlan'||byId.get(c.target)?.type!=='desktop');
   const [base,bits]=l.subnet?.split('/')??[];
   const subnet=base&&ipv4(base);
   for(const d of inventory){
     d.out.dependencies.forEach(id=>dependencies.add(id));
-    if(!d.config.local)continue;
+    if(!d.config.local||legacy.has(d.id))continue;
     if(d.ip&&local.some(x=>x!==d&&x.ip===d.ip))d.out.warnings.push('Duplicate IP');
     const ip=d.ip&&ipv4(d.ip);
     if(typeof subnet==='number'&&typeof ip==='number'&&Number(bits)>0&&Number(bits)<=32&&
